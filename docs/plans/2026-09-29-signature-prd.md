@@ -2,6 +2,7 @@
 
 **Date:** 2026-09-29 · **Status:** goals agreed with Ayush 2026-09-29. Each goal's details
 get fleshed out in its own grilling session, then specced and ticketed autonomously.
+**Superseded 2026-12-01** by `docs/plans/2026-12-01-kitchen-answers-prd.md`.
 **Replaces:** `docs/plans/2026-09-23-v1-friend-ready-prd.md` as the plan of record. The parts
 listed under "Carries over" still hold.
 
