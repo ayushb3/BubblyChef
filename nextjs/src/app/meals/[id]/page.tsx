@@ -456,10 +456,10 @@ export default function MealDetailPage() {
    * (defensive — a finished session has none in practice), ends the session,
    * and bumps `sessionTick` so the banner disappears without a reload.
    */
-  function handleFinishBannerSkip() {
+  function handleFinishBannerSkip(outcome: 'finished' | 'abandoned' = 'finished') {
     if (!meal || !activeCookSession) return
     for (const timerId of timerIdsToDismiss(activeCookSession)) dismissTimer(timerId)
-    endMealCookSession(meal.id)
+    endMealCookSession(meal.id, outcome)
     setSessionTick((t) => t + 1)
   }
 
@@ -878,7 +878,7 @@ export default function MealDetailPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={handleFinishBannerSkip}
+                  onClick={() => handleFinishBannerSkip()}
                   className="min-h-[44px] px-3 rounded-full text-sm font-bold"
                   style={{ color: 'var(--color-muted)' }}
                 >
@@ -917,7 +917,7 @@ export default function MealDetailPage() {
                     no pantry write, the session and its timers end. */}
                 <button
                   type="button"
-                  onClick={handleFinishBannerSkip}
+                  onClick={() => handleFinishBannerSkip('abandoned')}
                   className="min-h-[44px] px-3 rounded-full text-sm font-bold"
                   style={{ color: 'var(--color-muted)' }}
                   data-testid="meal-cook-resume-stop"

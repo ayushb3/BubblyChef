@@ -170,10 +170,8 @@ test.describe('one cook path (stubbed, CI-safe)', () => {
     await expect.poll(() => seen.feedback.length).toBe(1);
     expect(seen.feedback[0]).toEqual({
       recipe_id: RECIPE_ID,
-      meal_id: null,
-      rating: 'up',
+      thumb: 'up',
       would_make_again: true,
-      deducted: true,
     });
     await expect(page.getByTestId('guided-cook-flow')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Cook this recipe' })).toBeVisible();

@@ -28,6 +28,7 @@ import CookPantryCheck from '@/components/cook/CookPantryCheck'
 import { clearActiveCookSession, getAmendedIngredients } from '@/lib/cook-session'
 import { toRecipeIngredients } from '@/lib/cook-amendment'
 import { submitFeedback } from '@/lib/api/feedback'
+import { track } from '@/lib/analytics/track'
 import { promoteRecipeDraft } from '@/lib/api/recipes'
 import { useCookingTimers } from '@/lib/useCookingTimers'
 import type { Recipe } from '@/components/recipes/RecipePage'
@@ -71,12 +72,16 @@ export default function RecipeCookAlong({
   }
 
   const abandon = () => {
+    track('cook_abandoned', { kind: 'recipe', target_id: recipe.id })
     clearActiveCookSession(recipe.id)
     clearFinishedTimers()
     onClose('abandoned')
   }
 
   const finishWithoutPantry = () => {
+    // A finish with a pantry update is counted by `endCookSession` (CookModal's
+    // confirm); this is the other way to reach the end of the cook.
+    track('cook_finished', { kind: 'recipe', target_id: recipe.id })
     clearActiveCookSession(recipe.id)
     clearFinishedTimers()
     setDeducted(false)

@@ -604,7 +604,7 @@ export default function MealCookPage() {
     if (session) {
       for (const timerId of timerIdsToDismiss(session)) dismissTimer(timerId)
     }
-    endMealCookSession(id)
+    endMealCookSession(id, 'abandoned')
     router.push(`/meals/${id}`)
   }
 

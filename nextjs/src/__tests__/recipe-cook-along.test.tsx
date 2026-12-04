@@ -52,6 +52,9 @@ jest.mock('@/lib/api/feedback', () => ({
   submitFeedback: jest.fn(() => Promise.resolve(false)),
 }))
 
+const track = jest.fn()
+jest.mock('@/lib/analytics/track', () => ({ track: (...a: unknown[]) => track(...a) }))
+
 jest.mock('@/hooks/useGroceryCount', () => ({
   fetchUserId: jest.fn(() => Promise.resolve('user-1')),
 }))
@@ -242,6 +245,9 @@ describe('RecipeCookAlong — finish, deduct, feedback', () => {
       wouldMakeAgain: null,
       deducted: false,
     })
+    // Reaching the end counts as a finished cook, pantry update or not.
+    expect(track).toHaveBeenCalledWith('cook_finished', { kind: 'recipe', target_id: 'r1' })
+    expect(track).not.toHaveBeenCalledWith('cook_abandoned', expect.anything())
   })
 
   it('cancelling the deduction sheet returns to the done screen', async () => {
@@ -268,5 +274,7 @@ describe('RecipeCookAlong — abandon', () => {
     expect(getActiveCookSession('r1')).toBeNull()
     expect(confirmCookMock).not.toHaveBeenCalled()
     expect(screen.queryByTestId('cook-feedback')).not.toBeInTheDocument()
+    expect(track).toHaveBeenCalledWith('cook_abandoned', { kind: 'recipe', target_id: 'r1' })
+    expect(track).not.toHaveBeenCalledWith('cook_finished', expect.anything())
   })
 })

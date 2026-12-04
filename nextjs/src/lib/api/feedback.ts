@@ -12,6 +12,7 @@
  */
 
 import { createClient } from '@/lib/supabase/client'
+import { track } from '@/lib/analytics/track'
 
 const AI_SERVICE_URL = process.env.NEXT_PUBLIC_AI_SERVICE_URL || 'http://localhost:8888'
 
@@ -26,19 +27,32 @@ export interface CookFeedback {
   rating: FeedbackRating | null
   /** "Would make again"; null when not answered. */
   wouldMakeAgain: boolean | null
-  /** Whether finishing updated the pantry (false: finished without a deduction). */
+  /**
+   * Whether finishing updated the pantry (false: finished without a deduction).
+   * Kept on the client for the caller's own use; `POST /v1/feedback` does not
+   * take it (its request model forbids extra keys).
+   */
   deducted: boolean
 }
 
-/** The JSON body `POST /v1/feedback` receives. */
+/**
+ * The JSON body `POST /v1/feedback` receives (`FeedbackRequest` in
+ * `ai-service/bubbly_chef/models/feedback.py`): exactly one of recipe_id /
+ * meal_id, and `thumb` (not "rating"). Unset fields are left out rather than
+ * sent as null; the model forbids any key it does not know.
+ */
 export function feedbackBody(feedback: CookFeedback) {
-  return {
-    recipe_id: feedback.recipeId ?? null,
-    meal_id: feedback.mealId ?? null,
-    rating: feedback.rating,
-    would_make_again: feedback.wouldMakeAgain,
-    deducted: feedback.deducted,
-  }
+  const body: {
+    recipe_id?: string
+    meal_id?: string
+    thumb?: FeedbackRating
+    would_make_again?: boolean
+  } = {}
+  if (feedback.recipeId) body.recipe_id = feedback.recipeId
+  else if (feedback.mealId) body.meal_id = feedback.mealId
+  if (feedback.rating !== null) body.thumb = feedback.rating
+  if (feedback.wouldMakeAgain !== null) body.would_make_again = feedback.wouldMakeAgain
+  return body
 }
 
 /** True when there is something to send: an empty answer is a skip. */
@@ -72,6 +86,15 @@ export async function submitFeedback(feedback: CookFeedback): Promise<boolean> {
     if (!res.ok) {
       console.warn(`[feedback] not saved: ${res.status}`)
       return false
+    }
+    // The analytics vocabulary (`lib/analytics/events.ts`) records a recipe's
+    // thumbs; a meal, or an answer with no thumb, has no event shape yet.
+    if (feedback.recipeId && feedback.rating !== null) {
+      track('feedback_submitted', {
+        recipe_id: feedback.recipeId,
+        rating: feedback.rating,
+        ...(feedback.wouldMakeAgain !== null ? { would_make_again: feedback.wouldMakeAgain } : {}),
+      })
     }
     return true
   } catch (err) {
