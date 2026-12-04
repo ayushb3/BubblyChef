@@ -69,3 +69,27 @@ describe('RecipeDetailPage — Make it a meal (#651 PR B)', () => {
     expect(screen.queryByRole('link', { name: /make it a meal/i })).toBeNull()
   })
 })
+
+describe('RecipeDetailPage — the one Cook button (Kitchen Answers)', () => {
+  beforeEach(() => {
+    global.fetch = jest.fn()
+  })
+
+  it('leads straight to the cook-along', async () => {
+    mockFetchOnce({ id: 'recipe-1', title: 'Mac & Cheese', ingredients: [], instructions: ['Boil'] })
+
+    render(withClient(<RecipeDetailPage />))
+
+    const cook = await screen.findByRole('link', { name: 'Cook this recipe' })
+    expect(cook).toHaveAttribute('href', '/recipes/recipe-1/cook')
+  })
+
+  it('is absent on the 404 screen', async () => {
+    mockFetchOnce({}, 404)
+
+    render(withClient(<RecipeDetailPage />))
+
+    expect(await screen.findByText('Recipe not found')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Cook this recipe' })).toBeNull()
+  })
+})

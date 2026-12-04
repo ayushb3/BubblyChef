@@ -255,6 +255,22 @@ export default function RecipeDetailPage() {
               work and two taps give the same URL. Not in the header, where a
               third button would wrap at 375px beside Edit with AI and Delete. */}
           <FadeInView delay={0.09}>
+            {/* The one Cook button (Kitchen Answers PRD, "One cook path"): the
+                home answer card's picks open this page, and Cook goes straight
+                to the cook-along (pantry check, steps with timers, finish). */}
+            <Link
+              href={`/recipes/${encodeURIComponent(id)}/cook`}
+              aria-label="Cook this recipe"
+              className="flex min-h-11 items-center justify-center gap-1.5 w-full py-2.5 px-3 rounded-full text-sm font-extrabold border-2 mb-2 transition-transform active:scale-95"
+              style={{
+                background: 'var(--color-primary)',
+                borderColor: 'var(--color-text)',
+                color: 'var(--color-text)',
+              }}
+            >
+              <span aria-hidden>🍳</span>
+              <span>Cook</span>
+            </Link>
             <Link
               href={makeMealHref(id, recipe.title)}
               className="flex items-center justify-center gap-1.5 w-full py-2 px-3 rounded-full text-sm font-semibold border mb-4 transition-colors hover:opacity-80 active:scale-95"

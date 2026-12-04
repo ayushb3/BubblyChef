@@ -120,7 +120,10 @@ test.describe('home answer card', () => {
     await picks.first().click();
     await expect(page).toHaveURL(new RegExp(`/recipes/${RECIPE_ID}$`));
     await expect(page.getByText(RECIPE.title).first()).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Cook this recipe' })).toBeVisible();
+    const cook = page.getByRole('link', { name: 'Cook this recipe' });
+    await expect(cook).toHaveAttribute('href', `/recipes/${RECIPE_ID}/cook`);
+    await cook.click();
+    await expect(page).toHaveURL(new RegExp(`/recipes/${RECIPE_ID}/cook$`));
   });
 
   test('an empty pantry asks to scan, and the scan button opens the scan sheet', async ({ page }) => {
