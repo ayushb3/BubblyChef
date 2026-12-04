@@ -108,6 +108,8 @@ export default function AskBubblesHost() {
   useEffect(() => {
     setAskBubblesOpen(open)
   }, [open])
+  // An unmounted host leaves nothing marked open (the nav key unpressed).
+  useEffect(() => () => setAskBubblesOpen(false), [])
   useEffect(
     () =>
       subscribeAskBubblesOpen(() => {
@@ -154,6 +156,8 @@ export default function AskBubblesHost() {
       const href = chatLinkHref(event)
       if (!href) return
       event.preventDefault()
+      // Deliberate: the Link's own handler must not also run, or it would
+      // client-navigate to /chat (and bounce home) under the open sheet.
       event.stopPropagation()
       openAskBubbles({ href })
     }

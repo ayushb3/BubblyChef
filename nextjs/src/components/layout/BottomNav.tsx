@@ -12,8 +12,9 @@
  *
  * Scan is not a tab any more: it is one tap from home (the add sheet's scan tab,
  * and the answer card's button). Grocery and Profile stay reachable from home
- * (the bell, the storage rows' cart key, the header's profile button) and from
- * the cook-along (the pantry check's grocery link, and Kitchen here).
+ * (the bell, the storage rows' cart key, the header's profile button). Inside
+ * the fullscreen guided cook flow only Grocery is linked (the pantry check);
+ * leaving the flow returns to the recipe page, where this nav is back.
  *
  * Drawn to the board: a 3 px ink rule on top, a surface bar, and the current
  * surface as a pressed key (the primary fill with a 2 px ink edge). Colours are
