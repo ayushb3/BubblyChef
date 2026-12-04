@@ -34,6 +34,12 @@ export async function POST(request: Request): Promise<NextResponse> {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url }),
     })
+    if (res.status === 404) {
+      // Vercel and Railway deploy separately: an AI service that predates
+      // /v1/import answers 404 (route missing). Fall back to the old dispatcher
+      // so link import never breaks in that window; source_platform is then null.
+      res = await legacyIngest(url)
+    }
   } catch (e) {
     // AI service down (connection refused): a known reason, never the raw error.
     console.log('[import] AI service unreachable: %s', e instanceof Error ? e.name : 'unknown')
@@ -76,4 +82,15 @@ export async function POST(request: Request): Promise<NextResponse> {
   console.log('[import] AI service ok: platform=%s thumbnail_url=%s image_url=%s',
     sourcePlatform, (recipe as Record<string, unknown>).thumbnail_url, (recipe as Record<string, unknown>).image_url)
   return NextResponse.json({ ...recipe, source_platform: sourcePlatform })
+}
+
+/** The pre-/v1/import path, reshaped into /v1/import's response. */
+async function legacyIngest(url: string): Promise<Response> {
+  const form = new FormData()
+  form.append('text', url)
+  const res = await aiProxyFetch('/v1/ingest', { method: 'POST', body: form })
+  if (!res.ok) return res
+  const envelope = (await res.json().catch(() => ({}))) as Record<string, unknown>
+  const proposal = (envelope?.proposal ?? {}) as Record<string, unknown>
+  return Response.json({ recipe: proposal.recipe ?? null, source_url: url, source_platform: null })
 }

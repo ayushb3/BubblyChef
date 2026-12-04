@@ -82,3 +82,13 @@ it('a missing url is a 400 without calling the AI service', async () => {
   expect(res.status).toBe(400)
   expect(mockAiProxyFetch).not.toHaveBeenCalled()
 })
+
+it('an AI service without /v1/import (404) falls back to /v1/ingest', async () => {
+  mockAiProxyFetch
+    .mockResolvedValueOnce(json(404, { detail: 'Not Found' }))
+    .mockResolvedValueOnce(json(200, { proposal: { recipe: { title: 'Old Path' } } }))
+  const res = await POST(req({ url: 'https://example.com/r' }))
+  expect(res.status).toBe(200)
+  expect(await res.json()).toEqual({ title: 'Old Path', source_platform: null })
+  expect(mockAiProxyFetch.mock.calls[1][0]).toBe('/v1/ingest')
+})
