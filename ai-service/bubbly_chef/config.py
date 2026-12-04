@@ -142,6 +142,13 @@ class Settings(BaseSettings):
     # arg). Empty by default so a plain `docker build`/local run never fails.
     git_sha: str = ""
 
+    # Sentry error reporting (Kitchen Answers PRD, "Production before friends").
+    # Empty DSN = Sentry off, so local dev, tests and CI need no keys. See
+    # bubbly_chef/observability.py for what is (not) sent.
+    sentry_dsn: str = ""
+    sentry_environment: str = "production"
+    sentry_traces_sample_rate: float = 0.1
+
     model_config = {"env_prefix": "BUBBLY_", "env_file": ".env"}
 
     @property

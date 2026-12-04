@@ -2,6 +2,7 @@ import type { MealCookIngredient } from '@/types/meals'
 import { isMealCookIngredient } from '@/lib/meal-cook-session'
 import { sanitizeMealCookIngredients } from '@/lib/meal-cook-deduction'
 import { notifyCookSessionChanged } from '@/lib/cook-session-signal'
+import { track } from '@/lib/analytics/track'
 
 /**
  * Issue #440 — cook-session lifecycle, tracked independently of any single
@@ -269,6 +270,7 @@ export function startCookSession(recipeId: string): void {
   // A fresh cook starts from the recipe as written (#489): an amendment left by
   // an abandoned earlier cook of this recipe must not follow it.
   clearAmendedCook(recipeId)
+  track('cook_started', { kind: 'recipe', target_id: recipeId })
 }
 
 /**
@@ -311,6 +313,7 @@ export function endCookSession(recipeId: string): void {
   // #489 — the amendment was part of the cook that just ended; a later cook of
   // this recipe starts from the original list.
   clearAmendedCook(recipeId)
+  track('cook_finished', { kind: 'recipe', target_id: recipeId })
 }
 
 /**

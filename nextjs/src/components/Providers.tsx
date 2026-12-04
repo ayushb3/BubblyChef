@@ -8,6 +8,7 @@ import { TourOverlay } from './onboarding/TourOverlay'
 import StaplesStep from './onboarding/StaplesStep'
 import BubblePop from './ui/BubblePop'
 import UndoToastHost from './pantry/UndoToastHost'
+import AnalyticsIdentity from './AnalyticsIdentity'
 import { CookingTimersProvider } from '@/lib/useCookingTimers'
 import TimerDock from './timers/TimerDock'
 import { TimerDockLayerProvider } from './timers/TimerDockLayer'
@@ -45,6 +46,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
       <BubblePop />
       {/* "Used it" undo toast (#851): at the root so it outlives the page. */}
       <UndoToastHost />
+      {/* PostHog + Sentry user id; a no-op without their env vars. */}
+      <AnalyticsIdentity />
     </QueryClientProvider>
   )
 }

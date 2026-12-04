@@ -40,6 +40,7 @@
 import type { MealCookIngredient } from '@/types/meals'
 import { clearPlannedTonight } from '@/lib/kitchen/planned-tonight'
 import { notifyCookSessionChanged } from '@/lib/cook-session-signal'
+import { track } from '@/lib/analytics/track'
 
 export interface MealCookStepRecord {
   status: 'done' | 'skipped' | 'running'
@@ -234,6 +235,7 @@ export function startMealCookSession(
     ingredient_amendments: {},
   }
   writeActiveSession(session)
+  track('cook_started', { kind: 'meal', target_id: mealId })
   return session
 }
 
@@ -381,6 +383,7 @@ export function endMealCookSession(mealId: string): void {
   // Issue #755 — a cooked dinner is no longer "planned for tonight": the Bubbles
   // card must not still say "Start the rice at 6:15" after the meal is done.
   clearPlannedTonight(mealId)
+  track('cook_finished', { kind: 'meal', target_id: mealId })
 }
 
 /**

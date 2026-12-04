@@ -14,11 +14,13 @@
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",
+    "@sentry/nextjs": "^11.23.0",
     "@supabase/ssr": "^0.10.0",
     "@supabase/supabase-js": "^2.101.1",
     "@tanstack/react-query": "^5.96.1",
     "framer-motion": "^12.38.0",
     "next": "16.2.2",
+    "posthog-js": "^1.457.5",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "react-kawaii": "^1.6.0",
