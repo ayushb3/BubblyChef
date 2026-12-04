@@ -69,6 +69,29 @@ export interface StreamExtras {
    * the caller stop waiting for a `follow_ups` event that will never come.
    */
   onStreamEnd?: () => void
+  /**
+   * How long the stream may go silent (no response headers yet, or no new
+   * bytes) before it is given up on. Defaults to `CHAT_STREAM_IDLE_TIMEOUT_MS`.
+   */
+  idleTimeoutMs?: number
+}
+
+/**
+ * A chat stream that goes this long without a byte is treated as hung (Kitchen
+ * Answers PRD, known friction: "chat streams can hang with no timeout"). The
+ * clock restarts on every chunk, so a long reply that keeps streaming is never
+ * cut off; only silence is. Generous, because a recipe or meal reply can think
+ * for a while before its first token.
+ */
+export const CHAT_STREAM_IDLE_TIMEOUT_MS = 60_000
+
+/** `Error.name` of the error `onError` gets when a stream times out. */
+export const CHAT_STREAM_TIMEOUT_ERROR = 'ChatStreamTimeoutError'
+
+function streamTimeoutError(): Error {
+  const err = new Error('Bubbly took too long to answer.')
+  err.name = CHAT_STREAM_TIMEOUT_ERROR
+  return err
 }
 
 export async function streamChatMessage(
@@ -79,26 +102,62 @@ export async function streamChatMessage(
   signal?: AbortSignal,
   extra?: StreamExtras,
 ): Promise<void> {
+  // The idle watchdog aborts this request, not the caller's: the caller's own
+  // abort (Stop, a new chat) stays a silent, deliberate end, while a timeout
+  // ends in `onError`, so the turn shows Retry / Dismiss instead of spinning.
+  if (signal?.aborted) return
+  const controller = new AbortController()
+  const onCallerAbort = () => controller.abort()
+  signal?.addEventListener('abort', onCallerAbort, { once: true })
+  const idleMs = extra?.idleTimeoutMs ?? CHAT_STREAM_IDLE_TIMEOUT_MS
+  let timedOut = false
+  let idleTimer: ReturnType<typeof setTimeout> | null = null
+  let cancelReader: (() => void) | null = null
+  const stopWatchdog = () => {
+    if (idleTimer) clearTimeout(idleTimer)
+    idleTimer = null
+    signal?.removeEventListener('abort', onCallerAbort)
+  }
+  const armWatchdog = () => {
+    if (idleTimer) clearTimeout(idleTimer)
+    idleTimer = setTimeout(() => {
+      timedOut = true
+      controller.abort()
+      cancelReader?.()
+    }, idleMs)
+  }
+  armWatchdog()
+
   let response: Response
   try {
     response = await aiFetch('/v1/chat/stream', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(request),
-      signal,
+      signal: controller.signal,
     })
   } catch (err) {
+    stopWatchdog()
+    if (timedOut) {
+      onError(streamTimeoutError())
+      return
+    }
     if ((err as DOMException)?.name === 'AbortError') return
     onError(err instanceof Error ? err : new Error(String(err)))
     return
   }
 
   if (!response.ok || !response.body) {
+    stopWatchdog()
     onError(new Error(`Chat request failed: ${response.status}`))
     return
   }
 
   const reader = response.body.getReader()
+  cancelReader = () => {
+    reader.cancel().catch(() => {})
+  }
+  armWatchdog()
   const decoder = new TextDecoder()
   let buffer = ''
 
@@ -118,6 +177,7 @@ export async function streamChatMessage(
     for (;;) {
       const { done, value } = await reader.read()
       if (done) break
+      armWatchdog()
 
       buffer += decoder.decode(value, { stream: true })
       const lines = buffer.split('\n')
@@ -207,16 +267,29 @@ export async function streamChatMessage(
   } catch (err) {
     // An abort is a deliberate user action; the caller already reset its own
     // state when it aborted, so mark this settled without firing a callback.
+    if (timedOut) {
+      settle(() => onError(streamTimeoutError()))
+      return
+    }
     if ((err as DOMException)?.name === 'AbortError') {
       settled = true
       return
     }
     settle(() => onError(err instanceof Error ? err : new Error(String(err))))
   } finally {
-    reader.releaseLock()
-    // Reached when the body closed cleanly but no envelope ever arrived.
+    stopWatchdog()
+    try {
+      reader.releaseLock()
+    } catch {
+      // Already released by a cancel; nothing to do.
+    }
+    // Reached when the body closed (or the watchdog cut it) with no envelope.
     settle(() =>
-      onError(new Error('The response ended unexpectedly. Please try again.')),
+      onError(
+        timedOut
+          ? streamTimeoutError()
+          : new Error('The response ended unexpectedly. Please try again.'),
+      ),
     )
     extra?.onStreamEnd?.()
   }

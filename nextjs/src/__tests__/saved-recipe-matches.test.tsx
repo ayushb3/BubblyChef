@@ -62,7 +62,7 @@ describe('SavedRecipeMatches', () => {
   it('calls onSelect with the match when Cook this is tapped (single match)', () => {
     // PR #614 round 4: the single-match card's Cook this button must route
     // through the exact same onSelect callback the many-match tap uses —
-    // one function (handlePickSavedRecipe in app/chat/page.tsx) owns
+    // one function (handlePickSavedRecipe in components/ask/ChatSurface.tsx) owns
     // starting the cook session, clearing a stale dismissal, and pinning
     // via router.replace, so the two entry points cannot drift out of sync
     // again the way they did across rounds 2 and 3 (each fix landed in only

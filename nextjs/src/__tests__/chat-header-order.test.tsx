@@ -1,6 +1,7 @@
 /**
- * Issue #906 — through the real ChatPage: the header controls read, left to
- * right, New Chat, then the notification bell, then the profile icon.
+ * Issue #906 — through the real chat surface: the header controls read, left to
+ * right, New Chat, then the notification bell, then (as the Ask Bubbles overlay,
+ * Kitchen Answers PRD) the close key where the profile icon was.
  */
 import React from 'react'
 import { render, screen } from '@testing-library/react'
@@ -62,7 +63,7 @@ jest.mock('@/lib/api/recipes', () => ({
 jest.mock('@/lib/api/meals', () => ({ createMeal: jest.fn(), updateMeal: jest.fn() }))
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const ChatPage = require('@/app/chat/page').default as () => React.JSX.Element
+const ChatPage = require('@/test-utils/ChatSurfaceHarness').default as () => React.JSX.Element
 
 beforeAll(() => {
   window.matchMedia = ((query: string) => ({
@@ -84,7 +85,7 @@ beforeEach(() => {
 })
 
 describe('chat header order (issue #906)', () => {
-  it('lays out New Chat, then the bell, then the profile icon', async () => {
+  it('lays out New Chat, then the bell, then the close key', async () => {
     render(
       <ThemeProvider>
         <ChatPage />
@@ -94,11 +95,11 @@ describe('chat header order (issue #906)', () => {
 
     const newChat = await screen.findByRole('button', { name: /^New Chat$/i })
     const bell = screen.getByTestId('notification-bell')
-    const profile = screen.getByRole('link', { name: 'Profile' })
+    const close = screen.getByRole('button', { name: 'Close Ask Bubbles' })
 
     const follows = (a: Node, b: Node) =>
       Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
     expect(follows(newChat, bell)).toBe(true)
-    expect(follows(bell, profile)).toBe(true)
+    expect(follows(bell, close)).toBe(true)
   })
 })

@@ -1,0 +1,223 @@
+'use client'
+
+/**
+ * Ask Bubbles — the chat overlay, mounted once in the root layout (Kitchen
+ * Answers PRD, "Structure": "A chat overlay you can open from any screen, for
+ * questions and tweaks"). Open it with `openAskBubbles(context?)` from
+ * `lib/ask-bubbles.ts`; there is nothing to wrap or pass down.
+ *
+ * - Lazy: nothing mounts until the first open. After that the conversation
+ *   stays mounted while the sheet is closed, so a reply keeps streaming and
+ *   reopening shows it where it was.
+ * - A request with context (a seed, a cook pin, `fresh`) remounts the
+ *   conversation, the way arriving on `/chat?…` used to mount a fresh page.
+ *   A bare open keeps whatever is there.
+ * - Leaving for another page from inside it (a recipe, the cook-along, a meal)
+ *   closes it; so does any route change, except the `/chat` redirect that
+ *   opened it.
+ * - In-app links to `/chat?…` (the seed links in `lib/chat-seed.ts`, used by
+ *   the kitchen wall, storage sheet, bell and home card) open the overlay in
+ *   place instead of navigating. A link opened in a new tab still goes to
+ *   `/chat`, which redirects home and opens it there.
+ */
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { usePathname, useRouter } from 'next/navigation'
+import { motion, useReducedMotion } from 'framer-motion'
+import { X } from '@phosphor-icons/react/dist/ssr'
+import ChatSurface from './ChatSurface'
+import type { ChatLocation } from './chat-location'
+import {
+  ASK_BUBBLES_PATH,
+  openAskBubbles,
+  setAskBubblesOpen,
+  subscribeAskBubblesOpen,
+  subscribeAskBubblesRequests,
+  isAskBubblesOpen,
+  type AskBubblesRequest,
+} from '@/lib/ask-bubbles'
+
+interface Conversation {
+  /** Bumped by every request with context: the surface remounts on it. */
+  key: number
+  query: string
+  requestContext?: Record<string, unknown>
+}
+
+/** A plain left click on a same-origin `/chat` link, or null. */
+function chatLinkHref(event: MouseEvent): string | null {
+  if (event.defaultPrevented || event.button !== 0) return null
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return null
+  const target = event.target
+  if (!(target instanceof Element)) return null
+  const anchor = target.closest('a[href]')
+  if (!(anchor instanceof HTMLAnchorElement)) return null
+  if (anchor.target && anchor.target !== '_self') return null
+  if (anchor.hasAttribute('download')) return null
+  let url: URL
+  try {
+    url = new URL(anchor.href, window.location.href)
+  } catch {
+    return null
+  }
+  if (url.origin !== window.location.origin || url.pathname !== ASK_BUBBLES_PATH) return null
+  return `${url.pathname}${url.search}`
+}
+
+/** The sheet's close key, the header's right slot. */
+export function AskBubblesCloseButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label="Close Ask Bubbles"
+      className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--color-text)] hover:bg-[var(--color-border)]"
+    >
+      <X size={22} weight="bold" />
+    </button>
+  )
+}
+
+export default function AskBubblesHost() {
+  const router = useRouter()
+  const pathname = usePathname()
+  const reduceMotion = useReducedMotion()
+  const [conversation, setConversation] = useState<Conversation | null>(null)
+  const [open, setOpen] = useState(false)
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const returnFocusRef = useRef<HTMLElement | null>(null)
+
+  const close = useCallback(() => setOpen(false), [])
+
+  // The nav reads the open state; keep the module's copy in step both ways
+  // (`closeAskBubbles()` writes there).
+  useEffect(() => {
+    setAskBubblesOpen(open)
+  }, [open])
+  useEffect(
+    () =>
+      subscribeAskBubblesOpen(() => {
+        if (!isAskBubblesOpen()) setOpen(false)
+      }),
+    [],
+  )
+
+  useEffect(
+    () =>
+      subscribeAskBubblesRequests((request: AskBubblesRequest) => {
+        if (document.activeElement instanceof HTMLElement) {
+          returnFocusRef.current = document.activeElement
+        }
+        setConversation((current) => {
+          if (request.query) {
+            return {
+              key: (current?.key ?? 0) + 1,
+              query: request.query,
+              requestContext: request.requestContext,
+            }
+          }
+          return current ?? { key: 1, query: '' }
+        })
+        setOpen(true)
+      }),
+    [],
+  )
+
+  // Any route change closes the sheet, except the `/chat` redirect that opened
+  // it (that hop goes `/chat` → `/` with the request already delivered).
+  // Adjusting state while rendering (the documented pattern for state that
+  // follows a prop), so the sheet is already closed on the new page's first paint.
+  const [lastPath, setLastPath] = useState(pathname)
+  if (lastPath !== pathname) {
+    setLastPath(pathname)
+    if (lastPath !== ASK_BUBBLES_PATH) setOpen(false)
+  }
+
+  // In-app `/chat?…` links open the overlay in place. Capture on window, so it
+  // runs before the Link's own client navigation.
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => {
+      const href = chatLinkHref(event)
+      if (!href) return
+      event.preventDefault()
+      event.stopPropagation()
+      openAskBubbles({ href })
+    }
+    window.addEventListener('click', onClick, true)
+    return () => window.removeEventListener('click', onClick, true)
+  }, [])
+
+  // Escape closes, unless a dialog inside the sheet (the cook sheet) has it.
+  useEffect(() => {
+    if (!open) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      if (dialogRef.current?.querySelector('[role="dialog"]')) return
+      setOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open])
+
+  // Focus moves into the sheet on open and back to the opener on close.
+  useEffect(() => {
+    if (open) {
+      dialogRef.current?.focus({ preventScroll: true })
+    } else if (returnFocusRef.current) {
+      const back = returnFocusRef.current
+      returnFocusRef.current = null
+      if (back.isConnected) back.focus({ preventScroll: true })
+    }
+  }, [open])
+
+  const query = conversation?.query ?? ''
+  const params = useMemo(() => new URLSearchParams(query), [query])
+  const location = useMemo<ChatLocation>(
+    () => ({
+      params,
+      replaceQuery: (next) =>
+        setConversation((current) => (current ? { ...current, query: next } : current)),
+      dropParams: () =>
+        setConversation((current) => (current ? { ...current, query: '' } : current)),
+      navigate: (href) => {
+        setOpen(false)
+        router.push(href)
+      },
+    }),
+    [params, router],
+  )
+
+  if (!conversation) return null
+
+  return (
+    <motion.div
+      ref={dialogRef}
+      role="dialog"
+      aria-modal={open ? 'true' : undefined}
+      aria-label="Ask Bubbles"
+      aria-hidden={open ? undefined : 'true'}
+      tabIndex={-1}
+      data-testid="ask-bubbles"
+      initial={false}
+      animate={
+        open
+          ? { opacity: 1, y: 0, display: 'flex' }
+          : { opacity: 0, y: 24, transitionEnd: { display: 'none' } }
+      }
+      transition={{ duration: reduceMotion ? 0 : 0.2, ease: 'easeOut' }}
+      // Above the bottom nav (z-50) and the timer dock (z-40), and stopping at
+      // the dock's top so a running timer stays visible (issue #848).
+      className="fixed inset-x-0 top-0 z-[60] flex-col bg-[var(--color-bg)] outline-none"
+      style={{ bottom: 'var(--timer-dock-h, 0px)', display: 'none' }}
+    >
+      <ChatSurface
+        key={conversation.key}
+        location={location}
+        seedContext={conversation.requestContext}
+        active={open}
+        className="h-full mx-auto w-full max-w-[640px]"
+        headerRightSlot={<AskBubblesCloseButton onClick={close} />}
+      />
+    </motion.div>
+  )
+}

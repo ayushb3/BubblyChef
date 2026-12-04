@@ -1,8 +1,8 @@
 'use client'
 
+import { openAskBubbles } from '@/lib/ask-bubbles'
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import { AnimatePresence } from 'framer-motion'
-import { useRouter } from 'next/navigation'
 import { useQueryClient } from '@tanstack/react-query'
 import type { Recipe } from './RecipePage'
 import RecipeCard from './RecipeCard'
@@ -55,7 +55,6 @@ export default function RecipeBook({
   onSearchChange,
   favoritesOnly = false,
 }: RecipeBookProps) {
-  const router = useRouter()
   const queryClient = useQueryClient()
   const [search, setSearch] = useState(initialSearch)
   // The recipe opened in place (issue #801); null is the list. Edit and delete are
@@ -544,9 +543,9 @@ export default function RecipeBook({
             headerLabel="Your Recipe Book"
             headline="No recipes yet"
             subline="Ask Bubbly what to cook, or import a recipe with the link button above."
-            ctaLabel="Chat with Bubbly"
+            ctaLabel="Ask Bubbles"
             ctaEmoji="💬"
-            onCta={() => router.push('/chat')}
+            onCta={() => openAskBubbles()}
           />
         </>
       ) : (

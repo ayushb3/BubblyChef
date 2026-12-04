@@ -1,6 +1,6 @@
 /**
  * Issue #651 — page-level coverage for the predictive-pills wiring in
- * `app/chat/page.tsx`, on top of the unit coverage in
+ * the Ask Bubbles surface (`components/ask/ChatSurface.tsx`), on top of the unit coverage in
  * `chat-chip-resolver.test.ts` / `starter-pills.test.ts`. Mirrors the mocking
  * style of `chat-meal-card-actions.test.tsx` / `chat-saved-recipe-redismiss.test.tsx`:
  * `@/hooks/useChat` is mocked directly, and `messages` is a mutable
@@ -78,7 +78,7 @@ jest.mock('@/lib/api/meals', () => ({
 }))
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const ChatPage = require('@/app/chat/page').default as () => React.JSX.Element
+const ChatPage = require('@/test-utils/ChatSurfaceHarness').default as () => React.JSX.Element
 
 function renderChat() {
   return render(

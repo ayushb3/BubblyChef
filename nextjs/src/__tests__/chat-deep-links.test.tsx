@@ -61,7 +61,7 @@ const fetchRecipe = jest.fn()
 jest.mock('@/lib/api/recipes', () => ({ fetchRecipe: (id: string) => fetchRecipe(id) }))
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const ChatPage = require('@/app/chat/page').default as () => React.JSX.Element
+const ChatPage = require('@/test-utils/ChatSurfaceHarness').default as () => React.JSX.Element
 
 /**
  * The header's ThemePicker needs the real provider (see ThemePicker.test.tsx).
@@ -108,7 +108,7 @@ describe('bare /chat — no context bleed', () => {
   it('sends nothing and shows no context card', async () => {
     renderChat()
 
-    await waitFor(() => expect(screen.getByText('Chat with Bubbly')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Ask Bubbles')).toBeInTheDocument())
     expect(sendMessage).not.toHaveBeenCalled()
     expect(screen.queryByText(/Today's tip/i)).toBeNull()
     expect(screen.queryByText(/Using your/i)).toBeNull()
@@ -118,7 +118,7 @@ describe('bare /chat — no context bleed', () => {
     withParams('mode=recipe')
     renderChat()
 
-    await waitFor(() => expect(screen.getByText('Chat with Bubbly')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Ask Bubbles')).toBeInTheDocument())
     expect(sendMessage).not.toHaveBeenCalled()
   })
 })
@@ -307,7 +307,7 @@ describe('a consumed seed is stripped from the URL (#854)', () => {
     // A refresh: a fresh mount at the stripped URL.
     first.unmount()
     renderChat()
-    await waitFor(() => expect(screen.getByText('Chat with Bubbly')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Ask Bubbles')).toBeInTheDocument())
     expect(sendMessage).toHaveBeenCalledTimes(1)
   })
 
@@ -350,7 +350,7 @@ describe('/chat?new=1 — Home input, submitted empty (#854)', () => {
     withParams('new=1')
     renderChat()
 
-    await waitFor(() => expect(screen.getByText('Chat with Bubbly')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Ask Bubbles')).toBeInTheDocument())
     expect(sendMessage).not.toHaveBeenCalled()
     expect(useChatOptions).toHaveBeenCalledWith(expect.objectContaining({ skipResume: true }))
     // The starter chips are the empty state's affordance.
@@ -359,7 +359,7 @@ describe('/chat?new=1 — Home input, submitted empty (#854)', () => {
 
   it('a bare /chat still resumes', async () => {
     renderChat()
-    await waitFor(() => expect(screen.getByText('Chat with Bubbly')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Ask Bubbles')).toBeInTheDocument())
     expect(useChatOptions).toHaveBeenCalledWith(expect.objectContaining({ skipResume: false }))
   })
 })
@@ -393,7 +393,7 @@ describe('/chat?meal= — recipe page make-it-a-meal handoff (#651 PR B)', () =>
     withParams('meal=nope')
     renderChat()
 
-    await waitFor(() => expect(screen.getByText('Chat with Bubbly')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Ask Bubbles')).toBeInTheDocument())
     expect(sendMessage).not.toHaveBeenCalled()
   })
 

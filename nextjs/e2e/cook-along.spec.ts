@@ -186,7 +186,10 @@ test.describe('one cook path (stubbed, CI-safe)', () => {
     await expect(page.getByTestId('guided-cook-step-1')).toBeVisible();
 
     await page.getByTestId('guided-cook-exit-header').click();
-    await expect(page).toHaveURL(/\/chat/);
+    // Back to the conversation: `/chat` hands off to the Ask Bubbles overlay over
+    // the kitchen home (Kitchen Answers PRD), resuming the thread.
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole('dialog', { name: 'Ask Bubbles' })).toBeVisible();
     expect(seen.confirm).toBeNull();
     expect(seen.feedback).toHaveLength(0);
   });

@@ -69,18 +69,22 @@ const shot = async (page, name) => {
   if (dir) await page.screenshot({ path: `${dir}/${name}.png` });
 };
 
-/** Gap in px between the composer's bottom edge and the bottom nav's top edge. */
+/**
+ * Gap in px between the composer's bottom edge and the bottom of the Ask Bubbles
+ * sheet. The sheet covers the page and the nav (Kitchen Answers PRD), so the
+ * composer sits on the sheet's bottom edge, as it used to sit on the nav.
+ */
 async function gapAboveNav(page) {
   return page.evaluate(() => {
     const input = document.querySelector('input[aria-label="Message Bubbly"]');
     const bar = input.parentElement.parentElement; // the composer row
-    const nav = document.querySelector('nav');
-    return Math.round(nav.getBoundingClientRect().top - bar.getBoundingClientRect().bottom);
+    const sheet = document.querySelector('[data-testid="ask-bubbles"]');
+    return Math.round(sheet.getBoundingClientRect().bottom - bar.getBoundingClientRect().bottom);
   });
 }
 
 test.describe('chat cooking banner layout (#900)', () => {
-  test('banner showing: composer sits on the nav, and dismissing does not move it', async ({ page }) => {
+  test('banner showing: composer sits on the sheet bottom, and dismissing does not move it', async ({ page }) => {
     await stub(page);
     await page.goto(`/chat?cooking=${RECIPE_ID}`);
     await expect(page.getByText('Cooking now')).toBeVisible();
@@ -136,7 +140,7 @@ test.describe('chat cooking banner layout (#900)', () => {
     await expect(page.getByText('Answer 10:').first()).toBeInViewport();
     await page.waitForTimeout(1000);
 
-    const list = page.locator('div.overflow-y-auto').first();
+    const list = page.getByTestId('ask-bubbles').locator('div.overflow-y-auto').first();
     const listHeight = (await list.boundingBox()).height;
 
     await page.mouse.move(206, 400);

@@ -28,6 +28,12 @@ jest.mock('framer-motion', () => {
 })
 
 const push = jest.fn()
+const mockOpenAsk = jest.fn()
+// The hand-off opens the Ask Bubbles overlay with the cook pinned (no /chat page any more).
+jest.mock('@/lib/ask-bubbles', () => ({
+  ...jest.requireActual('@/lib/ask-bubbles'),
+  openAskBubbles: (...args: unknown[]) => mockOpenAsk(...args),
+}))
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push }) }))
 jest.mock('@/lib/api/recipes', () => ({
   cookRecipe: jest.fn(),
@@ -135,7 +141,7 @@ describe('CookModal — skipped deductions (issue #621)', () => {
     act(() => {
       jest.advanceTimersByTime(1200)
     })
-    expect(push).not.toHaveBeenCalled()
+    expect(mockOpenAsk).not.toHaveBeenCalled()
     expect(onCooked).not.toHaveBeenCalled()
   })
 
@@ -146,12 +152,12 @@ describe('CookModal — skipped deductions (issue #621)', () => {
     act(() => {
       jest.advanceTimersByTime(1200)
     })
-    expect(push).not.toHaveBeenCalled()
+    expect(mockOpenAsk).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
     expect(onCooked).toHaveBeenCalledTimes(1)
     expect(onClose).toHaveBeenCalledTimes(1)
-    expect(push).toHaveBeenCalledWith('/chat?cooking=r1')
+    expect(mockOpenAsk).toHaveBeenCalledWith({ cookingRecipeId: 'r1' })
   })
 
   it('the close button runs the same hand-off', async () => {
@@ -161,7 +167,7 @@ describe('CookModal — skipped deductions (issue #621)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
     expect(onCooked).toHaveBeenCalledTimes(1)
     expect(onClose).toHaveBeenCalledTimes(1)
-    expect(push).toHaveBeenCalledWith('/chat?cooking=r1')
+    expect(mockOpenAsk).toHaveBeenCalledWith({ cookingRecipeId: 'r1' })
   })
 
   it('Escape runs the same hand-off', async () => {
@@ -171,7 +177,7 @@ describe('CookModal — skipped deductions (issue #621)', () => {
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(onCooked).toHaveBeenCalledTimes(1)
     expect(onClose).toHaveBeenCalledTimes(1)
-    expect(push).toHaveBeenCalledWith('/chat?cooking=r1')
+    expect(mockOpenAsk).toHaveBeenCalledWith({ cookingRecipeId: 'r1' })
   })
 
   it('Continue then Escape calls onCooked once', async () => {
@@ -182,7 +188,7 @@ describe('CookModal — skipped deductions (issue #621)', () => {
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(onCooked).toHaveBeenCalledTimes(1)
     expect(onClose).toHaveBeenCalledTimes(1)
-    expect(push).toHaveBeenCalledTimes(1)
+    expect(mockOpenAsk).toHaveBeenCalledTimes(1)
   })
 
   it('a draft with the notice keeps its own exits: the close button only calls onClose', async () => {
@@ -196,7 +202,7 @@ describe('CookModal — skipped deductions (issue #621)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
     expect(onClose).toHaveBeenCalledTimes(1)
     expect(onCooked).not.toHaveBeenCalled()
-    expect(push).not.toHaveBeenCalled()
+    expect(mockOpenAsk).not.toHaveBeenCalled()
   })
 
   it('an empty skipped list keeps today\'s auto-redirect and shows no notice', async () => {
@@ -205,14 +211,14 @@ describe('CookModal — skipped deductions (issue #621)', () => {
     await confirm()
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
     expect(screen.getByText(/taking you to chat/i)).toBeInTheDocument()
-    expect(push).not.toHaveBeenCalled()
+    expect(mockOpenAsk).not.toHaveBeenCalled()
 
     act(() => {
       jest.advanceTimersByTime(1200)
     })
     expect(onCooked).toHaveBeenCalledTimes(1)
     expect(onClose).toHaveBeenCalledTimes(1)
-    expect(push).toHaveBeenCalledWith('/chat?cooking=r1')
+    expect(mockOpenAsk).toHaveBeenCalledWith({ cookingRecipeId: 'r1' })
   })
 
   it('a confirm that resolves nothing still redirects', async () => {
@@ -222,7 +228,7 @@ describe('CookModal — skipped deductions (issue #621)', () => {
     act(() => {
       jest.advanceTimersByTime(1200)
     })
-    expect(push).toHaveBeenCalledWith('/chat?cooking=r1')
+    expect(mockOpenAsk).toHaveBeenCalledWith({ cookingRecipeId: 'r1' })
   })
 
   it('counts a refused id it cannot name', async () => {

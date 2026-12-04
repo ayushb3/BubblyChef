@@ -1,7 +1,7 @@
 'use client'
 
+import { openAskBubbles } from '@/lib/ask-bubbles'
 import React, { useState, useEffect, useRef } from 'react'
-import { useRouter } from 'next/navigation'
 import { useQueryClient } from '@tanstack/react-query'
 import BubblesMascot from '@/components/ui/BubblesMascot'
 import { cookRecipe, confirmCook } from '@/lib/api/recipes'
@@ -119,7 +119,6 @@ export default function CookModal({
   onDone,
   layer = 'sheet',
 }: CookModalProps) {
-  const router = useRouter()
   const queryClient = useQueryClient()
   const [state, setState] = useState<ModalState>('loading')
   const [proposal, setProposal] = useState<CookProposal | null>(null)
@@ -176,7 +175,7 @@ export default function CookModal({
     onCooked()
     onClose()
     if (onDone) onDone()
-    else router.push(`/chat?cooking=${encodeURIComponent(recipeId)}`)
+    else openAskBubbles({ cookingRecipeId: recipeId })
   }
   const dismiss = () => {
     if (pausedForNotice) continueToChat()

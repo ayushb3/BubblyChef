@@ -277,7 +277,7 @@ describe('RecipeBook resume gating (#441 / PR #475 Bug 2)', () => {
   })
 
   it('a chat-started cook session is not visible to the no-argument resume lookup RecipeBook uses on mount', () => {
-    // Mirrors app/chat/page.tsx's onStartCooking handler, which only calls
+    // Mirrors components/ask/ChatSurface.tsx's onStartCooking handler, which only calls
     // startCookSession — never startGuidedCookSession.
     startCookSession('r1')
     expect(getActiveCookSession()).toBeNull()

@@ -11,7 +11,7 @@
  * The fix re-checks `isCookSessionEnded` at two points instead of trusting
  * the stale render-time value:
  *   1. The instant "Finished cooking →" is tapped (`onFinishCooking` in
- *      `app/chat/page.tsx`) — if the session already ended, the confirm
+ *      the Ask Bubbles surface (`components/ask/ChatSurface.tsx`)) — if the session already ended, the confirm
  *      sheet never opens and the banner is dismissed instead.
  *   2. The instant the confirm button inside `CookModal` is tapped
  *      (`handleConfirm`) — closes the gap between opening the sheet and
@@ -95,7 +95,7 @@ jest.mock('@/lib/api/recipes', () => ({
 }))
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const ChatPage = require('@/app/chat/page').default as () => React.JSX.Element
+const ChatPage = require('@/test-utils/ChatSurfaceHarness').default as () => React.JSX.Element
 
 function renderChat() {
   return render(

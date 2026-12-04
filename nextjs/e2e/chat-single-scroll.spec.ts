@@ -39,8 +39,18 @@ async function stubChat(page, { seeded }) {
   }, seeded);
 }
 
+/**
+ * Ask Bubbles is a sheet over the kitchen home (Kitchen Answers PRD), so the
+ * document under it is as tall as the home. What #731 needs is that it cannot
+ * scroll while the sheet is up: locked, and still at the top.
+ */
 const pageScrolls = (page) =>
-  page.evaluate(() => document.scrollingElement.scrollHeight > window.innerHeight);
+  page.evaluate(
+    () =>
+      window.scrollY !== 0 ||
+      (getComputedStyle(document.documentElement).overflow !== 'hidden' &&
+        document.scrollingElement.scrollHeight > window.innerHeight),
+  );
 
 test.describe('chat scrolls in one place only (#731)', () => {
   test('a 30-message conversation: the page does not scroll, the header and composer stay put', async ({ page }) => {
