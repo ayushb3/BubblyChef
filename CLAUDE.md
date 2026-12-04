@@ -205,6 +205,11 @@ POST  /v1/ingest
 # this is only a saved meal's missing ingredients, proxied at /api/ai/grocery/meal-to-buy
 POST  /v1/grocery/meal-to-buy
 
+# Kitchen Answers direct endpoints (PRD 2026-12-01): home-card picks and post-cook
+# feedback, no chat router. Contract: docs/plans/2026-12-03-kitchen-answers-endpoints-api.md
+GET   /v1/suggestions                    # 3 time-aware picks (?tz=, ?variant= for "show me others")
+POST  /v1/feedback                       # thumbs + would_make_again for a recipe or meal
+
 # Apply proposal (human-reviewed → DB)
 POST  /v1/workflows/apply
 ```

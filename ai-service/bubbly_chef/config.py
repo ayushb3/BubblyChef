@@ -129,6 +129,19 @@ class Settings(BaseSettings):
     dashboard_expiry_urgent_days: int = 3
     dashboard_expiry_soon_days: int = 7
 
+    # Home answer card, GET /v1/suggestions (Kitchen Answers PRD, 2026-12-01).
+    # Meal windows by local start time ("HH:MM"); each runs until the next one
+    # starts, and the late snack runs past midnight until breakfast. PRD
+    # decision 1: breakfast 05:00, lunch 10:30, dinner 15:00, late snack 21:30.
+    suggestion_window_breakfast_start: str = "05:00"
+    suggestion_window_lunch_start: str = "10:30"
+    suggestion_window_dinner_start: str = "15:00"
+    suggestion_window_late_snack_start: str = "21:30"
+    # score = w_pantry*pantry_fit + w_expiry*expiry_urgency (weeks 1-2). The
+    # taste term joins in week 3 (PRD "Ranking": roughly 0.4/0.4/0.2).
+    suggestion_weight_pantry: float = 0.6
+    suggestion_weight_expiry: float = 0.4
+
     @property
     def auto_apply_confidence_threshold(self) -> float:
         """Alias used by ingest workflows."""
