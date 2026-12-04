@@ -10,6 +10,9 @@ from datetime import date
 
 from langgraph.graph import END, StateGraph
 
+from bubbly_chef.ai.manager import NoProviderAvailableError
+from bubbly_chef.ai.provider import StructuredOutputError
+from bubbly_chef.api.deps import get_ai_manager
 from bubbly_chef.domain.normalizer import normalize_food_name, resolve_category
 from bubbly_chef.models.base import ProposalEnvelope
 from bubbly_chef.models.pantry import (
@@ -20,7 +23,6 @@ from bubbly_chef.prompts.ingest import (
     PRODUCT_PARSE_USER_PROMPT_TEMPLATE,
 )
 from bubbly_chef.tools.expiry import get_expiry_heuristics
-from bubbly_chef.tools.llm_client import LLMError, get_ollama_client
 from bubbly_chef.tools.product_lookup import get_product_lookup
 from bubbly_chef.workflows.ingest_spine import (
     build_actions_from_normalized,
@@ -124,23 +126,28 @@ async def parse_description_llm(state: ProductWorkflowState) -> ProductWorkflowS
             "errors": state.get("errors", []) + ["No product description or barcode provided"],
         }
 
-    llm = get_ollama_client()
-    prompt = PRODUCT_PARSE_USER_PROMPT_TEMPLATE.format(description=description)
+    # Through AIManager (Gemini, then Ollama), like every other AI call: this
+    # used to call Ollama directly, so it failed whenever Ollama was not running.
+    llm = get_ai_manager()
+    prompt = (
+        PRODUCT_PARSE_SYSTEM_PROMPT
+        + "\n\n"
+        + PRODUCT_PARSE_USER_PROMPT_TEMPLATE.format(description=description)
+    )
 
     try:
-        result, error = await llm.generate_structured(
+        result = await llm.complete(
             prompt=prompt,
-            response_model=LLMParsedItem,
-            system_prompt=PRODUCT_PARSE_SYSTEM_PROMPT,
+            response_schema=LLMParsedItem,
             temperature=0.1,
         )
 
-        if error or result is None:
-            logger.warning(f"LLM parse error: {error}")
+        if not isinstance(result, LLMParsedItem):
+            logger.warning("LLM parse error: non-structured response")
             return {
                 **state,
                 "parsed_items": [],
-                "parse_error": error or "No result from LLM",
+                "parse_error": "No result from LLM",
                 "confidence": 0.3,
                 "errors": state.get("errors", []) + ["Could not parse product description"],
             }
@@ -164,7 +171,7 @@ async def parse_description_llm(state: ProductWorkflowState) -> ProductWorkflowS
             "confidence": 0.7,  # Lower confidence for LLM parsing
         }
 
-    except LLMError as e:
+    except (NoProviderAvailableError, StructuredOutputError) as e:
         logger.error(f"LLM error: {e}")
         return {
             **state,

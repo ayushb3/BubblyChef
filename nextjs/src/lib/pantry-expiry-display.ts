@@ -1,6 +1,6 @@
 /**
  * How a pantry item's expiry is presented and ordered, shared by the pantry
- * grid (`/pantry`) and the Use Soon triage view (`/pantry/use-soon`).
+ * list surfaces.
  *
  * These live here rather than in the page files because Next.js 16's generated
  * route-type check only allows a page module to export the known page exports

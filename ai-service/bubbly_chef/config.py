@@ -5,6 +5,8 @@ import os
 from pydantic import Field
 from pydantic_settings import BaseSettings
 
+from bubbly_chef.domain.expiry_priority import EXPIRY_SOON_DAYS, EXPIRY_URGENT_DAYS
+
 
 class Settings(BaseSettings):
     """Settings for the BubblyChef AI microservice."""
@@ -126,8 +128,9 @@ class Settings(BaseSettings):
     # <= urgent_days -> urgency 1.0, <= soon_days -> urgency 0.5. Tunable for the
     # same reason the weights are: they carry real behavioural weight (they
     # decide what counts as "expiring soon" for ranking purposes).
-    dashboard_expiry_urgent_days: int = 3
-    dashboard_expiry_soon_days: int = 7
+    # Defaults come from the one expiry rule in domain/expiry_priority.py.
+    dashboard_expiry_urgent_days: int = EXPIRY_URGENT_DAYS
+    dashboard_expiry_soon_days: int = EXPIRY_SOON_DAYS
 
     @property
     def auto_apply_confidence_threshold(self) -> float:

@@ -2,6 +2,7 @@
 
 from datetime import date, timedelta
 
+from bubbly_chef.domain.expiry_priority import expiry_band
 from bubbly_chef.models.pantry import FoodCategory, StorageLocation
 
 
@@ -159,20 +160,18 @@ class ExpiryHeuristics:
         """
         Get expiry status string.
 
-        Returns: "expired", "expiring_soon" (within 3 days), "fresh", or "unknown"
+        Returns: "expired", "expiring_soon" (the urgent band of the shared expiry
+        rule, `domain/expiry_priority.py`), "fresh", or "unknown"
         """
         if expiry_date is None:
             return "unknown"
 
-        today = date.today()
-        days_until = (expiry_date - today).days
-
-        if days_until < 0:
+        band = expiry_band((expiry_date - date.today()).days)
+        if band == "expired":
             return "expired"
-        elif days_until <= 3:
+        if band == "urgent":
             return "expiring_soon"
-        else:
-            return "fresh"
+        return "fresh"
 
     def days_until_expiry(self, expiry_date: date | None) -> int | None:
         """Get number of days until expiry, negative if expired."""
