@@ -237,3 +237,71 @@ export async function fetchRecipeCookMeta(): Promise<{ last_cooked_at: string | 
   const data = await res.json().catch(() => ({ recipes: [] }))
   return data.recipes ?? []
 }
+
+// ─── Link import (Kitchen Answers PRD, "Import") ──────────────────────────────
+
+/** A recipe pulled from a link, not saved yet, with the platform it came from. */
+export type ImportedRecipe = Partial<Recipe> & { image_url?: string | null }
+
+/** A link import or save that failed; `reason` keys `IMPORT_ERROR_MESSAGES`. */
+export class RecipeImportFailure extends Error {
+  constructor(public readonly reason: string) {
+    super(reason)
+    this.name = 'RecipeImportFailure'
+  }
+}
+
+/**
+ * Extract a recipe from a link via POST /api/recipes/import (→ AI service
+ * POST /v1/import). Nothing is saved. Throws `RecipeImportFailure`.
+ */
+export async function importRecipeFromLink(
+  url: string,
+  signal?: AbortSignal,
+): Promise<ImportedRecipe> {
+  const res = await fetch('/api/recipes/import', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url }),
+    signal,
+  })
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>
+  if (!res.ok) {
+    throw new RecipeImportFailure(typeof data.reason === 'string' ? data.reason : 'fetch_failed')
+  }
+  return data as ImportedRecipe
+}
+
+export type SaveImportedResult =
+  | { status: 'saved'; id: string }
+  | { status: 'already_saved'; id: string }
+
+/**
+ * Save an imported recipe to the user's book (POST /api/recipes), which
+ * de-duplicates by `source_url`: a link already saved answers with the existing
+ * recipe instead of a second copy. Throws `RecipeImportFailure('save_failed')`.
+ */
+export async function saveImportedRecipe(
+  recipe: ImportedRecipe,
+  sourceUrl: string,
+): Promise<SaveImportedResult> {
+  const res = await fetch('/api/recipes', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      ...recipe,
+      // Scrapers return image_url; the recipes table keeps thumbnail_url.
+      thumbnail_url: recipe.thumbnail_url ?? recipe.image_url ?? null,
+      source_url: sourceUrl,
+      source_platform: recipe.source_platform ?? null,
+      source_type: 'url',
+      is_draft: false,
+    }),
+  })
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>
+  if (res.status === 409 && typeof data.existing_id === 'string') {
+    return { status: 'already_saved', id: data.existing_id }
+  }
+  if (!res.ok || typeof data.id !== 'string') throw new RecipeImportFailure('save_failed')
+  return { status: 'saved', id: data.id }
+}

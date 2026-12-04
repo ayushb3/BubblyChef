@@ -16,6 +16,8 @@
  * Where each event is (or still needs to be) sent: docs/analytics-events.md.
  */
 
+import type { SourcePlatform } from '@/lib/source-platform'
+
 /** What a cook was of: one recipe, or a whole meal (main plus sides). */
 export type CookKind = 'recipe' | 'meal'
 
@@ -55,6 +57,21 @@ export interface AnalyticsEvents {
     /** The thumbs; the PRD's feedback is thumbs plus "would make again". */
     rating: 'up' | 'down'
     would_make_again?: boolean
+  }
+  /** A link shared into the app (Android share target) was imported and saved. */
+  recipe_imported: {
+    /** How the link arrived. Only the share target sends this today. */
+    entry: 'share'
+    /** Null when the import answered without a known platform. */
+    source_platform: SourcePlatform | null
+    /** The link was already in the book, so nothing new was saved. */
+    already_saved: boolean
+  }
+  /** A shared link could not be imported or saved. */
+  recipe_import_failed: {
+    entry: 'share'
+    /** The AI service's typed reason (`not_a_recipe`, `video_timeout`, ...) or `no_link`. */
+    reason: string
   }
 }
 

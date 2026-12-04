@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from 'react'
 import BubblesMascot from '@/components/ui/BubblesMascot'
 import { type Recipe } from './RecipePage'
 import PixelSheet from '@/components/ui/PixelSheet'
+import { IMPORT_ERROR_MESSAGES, IMPORT_TIMEOUT_MS } from '@/lib/recipe-import-errors'
 
 interface RecipeImportModalProps {
   onImported: (recipe: Partial<Recipe>, sourceUrl: string) => void
@@ -12,21 +13,7 @@ interface RecipeImportModalProps {
 
 type ImportState = 'idle' | 'loading' | 'error'
 
-const ERROR_MESSAGES: Record<string, string> = {
-  invalid_url: "That doesn't look like a valid URL.",
-  fetch_failed: "We couldn't reach that page. Check the URL and try again.",
-  paywalled: "That page is behind a paywall and can't be imported.",
-  not_a_recipe: "We couldn't find a recipe in that link.",
-  // Typed reasons for YouTube video import (issue #528)
-  video_unavailable: "We couldn't open that video. It may be private, age-restricted or removed.",
-  video_timeout: 'That took too long. Please try again in a moment.',
-  video_failed: "We couldn't watch that video right now. Please try again in a moment.",
-}
-
-// A video import is Gemini watching the clip, which takes longer than reading a
-// page. The server gives up well inside this (60s video call); this is the
-// backstop so the modal can never spin forever if the request hangs.
-const IMPORT_TIMEOUT_MS = 90_000
+const ERROR_MESSAGES = IMPORT_ERROR_MESSAGES
 
 const isYouTubeUrl = (s: string) => /^https?:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//i.test(s.trim())
 

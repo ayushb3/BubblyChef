@@ -278,35 +278,10 @@ export default function RecipeBook({
   }
 
   const handleImported = (extracted: Partial<Recipe>, sourceUrl: string) => {
-    let platform: string | null = null
-    try {
-      const hostname = new URL(sourceUrl).hostname.replace(/^www\./, '')
-      const PLATFORM_NAMES: Record<string, string> = {
-        'allrecipes.com': 'AllRecipes',
-        'food.com': 'Food.com',
-        'foodnetwork.com': 'Food Network',
-        'bbcgoodfood.com': 'BBC Good Food',
-        'seriouseats.com': 'Serious Eats',
-        'bonappetit.com': 'Bon Appétit',
-        'epicurious.com': 'Epicurious',
-        'delish.com': 'Delish',
-        'tasty.co': 'Tasty',
-        'cooking.nytimes.com': 'NYT Cooking',
-        'skinnytaste.com': 'Skinnytaste',
-        'halfbakedharvest.com': 'Half Baked Harvest',
-        'thekitchn.com': 'The Kitchn',
-        'simplyrecipes.com': 'Simply Recipes',
-        'smittenkitchen.com': 'Smitten Kitchen',
-        'youtube.com': 'YouTube',
-        'm.youtube.com': 'YouTube',
-        'youtu.be': 'YouTube',
-      }
-      platform = PLATFORM_NAMES[hostname] ?? hostname
-    } catch {
-      // malformed URL — leave platform null
-    }
+    // /api/recipes/import names the platform (tiktok | instagram | youtube | web);
+    // the "🔗 source" label is derived from it at display time (lib/source-platform).
     setImportOpen(false)
-    setImportDraft({ ...extracted, source_url: sourceUrl, source_platform: platform })
+    setImportDraft({ ...extracted, source_url: sourceUrl, source_platform: extracted.source_platform ?? null })
   }
 
   const handleImportSave = async (updates: Partial<Recipe>) => {
