@@ -33,9 +33,11 @@ import PutAwayFlight, { type PutAwayHop } from '@/components/kitchen/PutAwayFlig
 import { usePendingPutAway } from '@/hooks/usePendingPutAway'
 import { incomingByPlace } from '@/lib/kitchen/pending-putaway'
 import HomeCardSlot from '@/components/kitchen/HomeCardSlot'
-import type { ExpiringItem } from '@/lib/kitchen/home-card'
 import { DEFAULT_EXPIRY_PRIORITY, type ExpiryPriority } from '@/lib/expiry-priority'
 import DinnerInput from '@/components/kitchen/DinnerInput'
+import KitchenAnswers from '@/components/kitchen/KitchenAnswers'
+import { rescueItems } from '@/lib/kitchen/answer-card'
+import { SUGGESTIONS_KEY } from '@/lib/api/suggestions'
 import KitchenHeader from '@/components/kitchen/KitchenHeader'
 import KitchenThemePicker from '@/components/kitchen/KitchenThemePicker'
 import KitchenThemeUnlockCard from '@/components/kitchen/KitchenThemeUnlockCard'
@@ -43,8 +45,6 @@ import { useKitchenTheme } from '@/hooks/useKitchenTheme'
 
 interface HomeData {
   totalCount: number
-  /** Food that expires within three days, for the Bubbles card (#755). */
-  expiring: ExpiringItem[]
   /** Today's tip from the daily-tip endpoint; `null` when it could not be reached. */
   tip: string | null
   /** True when the pantry has an expired item that hasn't been used up (issue #525). */
@@ -62,8 +62,8 @@ interface HeroHomeProps {
   /** `user_metadata.kitchen_theme` as read server-side (#523), or `null` if never set. */
   initialKitchenTheme?: string | null
   /**
-   * `user_profiles.expiry_priority` as read server-side (#502, #755): Off skips the
-   * Bubbles card's "food expires today" case. Gentle when never set.
+   * `user_profiles.expiry_priority` as read server-side (#502, #755): Off hides the
+   * rescue strip (Kitchen Answers). Gentle when never set.
    */
   initialExpiryPriority?: ExpiryPriority
 }
@@ -95,10 +95,10 @@ export default function HeroHome({
   initialExpiryPriority = DEFAULT_EXPIRY_PRIORITY,
 }: HeroHomeProps) {
   const router = useRouter()
+  const queryClient = useQueryClient()
   const [loading, setLoading] = useState(true)
   const [data, setData] = useState<HomeData>({
     totalCount: 0,
-    expiring: [],
     tip: null,
     hasUnusedExpired: false,
     items: null,
@@ -110,7 +110,7 @@ export default function HeroHome({
   const [flightHops, setFlightHops] = useState<PutAwayHop[] | null>(null)
   const [landed, setLanded] = useState<Record<PlaceKey, number> | null>(null)
 
-  // The pantry, dashboard and expiring reads. `reload` runs it again behind an
+  // The pantry and dashboard reads. `reload` runs it again behind an
   // open sheet (an edit or an add changed the rows): the skeletons are the first
   // load's only, so the home does not flash while the counts catch up.
   const [reloadTick, setReloadTick] = useState(0)
@@ -121,40 +121,21 @@ export default function HeroHome({
   useEffect(() => {
     const fetchAll = async () => {
       try {
-        const [pantryRes, expiringRes, dashboardDaily] = await Promise.all([
+        const [pantryRes, dashboardDaily] = await Promise.all([
           fetch('/api/pantry'),
-          fetch('/api/pantry/expiring?days=3'),
           // The daily tip (the card's quiet moment). A failure here degrades to the
           // card's own fallback tips: it must never take down the rest of home.
           fetchDashboardDaily().catch(() => null),
         ])
-        const [pantryData, expiringData] = await Promise.all([
-          pantryRes.ok ? pantryRes.json() : { items: [], total_count: 0 },
-          expiringRes.ok ? expiringRes.json() : { items: [], count: 0 },
-        ])
+        const pantryData = pantryRes.ok ? await pantryRes.json() : { items: [], total_count: 0 }
 
         const allItems: EnrichedPantryItem[] = pantryData.items ?? []
-        const expiringItems: EnrichedPantryItem[] = expiringData.items ?? []
-
-        // Days until expiry goes negative once an item is past its date, and the
-        // card only speaks for food that is still good (today or tomorrow, which
-        // the picker narrows to): an expired item is surfaced on /pantry with an
-        // "Expired" badge and gets no cook-this-now nudge (#146).
-        const expiring: ExpiringItem[] = expiringItems
-          .filter((item) => item.days_until_expiry !== null && item.days_until_expiry >= 0)
-          .map((item) => ({
-            name: item.name,
-            daysUntil: item.days_until_expiry as number,
-            expiryDate: item.expiry_date ?? null,
-          }))
-
         // #525 — Bubbles goes "worried" when there's expired food sitting
         // unused (still has quantity) rather than already used up or cleared.
         const hasUnusedExpired = allItems.some((item) => item.is_expired && item.quantity > 0)
 
         setData({
           totalCount: pantryData.total_count ?? allItems.length,
-          expiring,
           tip: dashboardDaily?.tip?.text ?? null,
           hasUnusedExpired,
           // A failed pantry fetch is "unknown", not "empty": the wall then shows
@@ -187,7 +168,7 @@ export default function HeroHome({
   }, [])
 
   const eyebrow = clockReady ? kitchenEyebrow(new Date()) : ''
-  const { totalCount: loadedCount, expiring, tip, hasUnusedExpired, items: loadedItems } = data
+  const { totalCount: loadedCount, tip, hasUnusedExpired, items: loadedItems } = data
 
   // "Used it" (#851): a row waiting out its undo window is hidden everywhere the
   // home reads the pantry (the wall's counts and sprites, the storage sheet), as if
@@ -206,6 +187,12 @@ export default function HeroHome({
   const places = useMemo(() => (items ? summarizePlaces(items) : null), [items])
   // What each place draws (category sprites and up to 3 wilting items).
   const stock = useMemo(() => (items ? kitchenStock(items) : null), [items])
+  // The rescue strip (Kitchen Answers): the 3 soonest-expiring items. Expiry
+  // priority Off is a "don't nudge me about expiry", so the strip stays away.
+  const rescue = useMemo(
+    () => (items && initialExpiryPriority !== 'off' ? rescueItems(items) : []),
+    [items, initialExpiryPriority],
+  )
   useEffect(
     () =>
       onResolveSettled((event) => {
@@ -226,7 +213,16 @@ export default function HeroHome({
 
   // A pantry write from outside the home (first-run stocking, a chat add, a cook,
   // an undo): re-read, so the counts and the Bubbles card follow (#916).
-  useEffect(() => onPantryChanged(reload), [reload])
+  // The picks follow the pantry too: an empty-pantry card turns into picks once
+  // food is in (the server caches per meal window, so this is cheap).
+  useEffect(
+    () =>
+      onPantryChanged(() => {
+        reload()
+        queryClient.invalidateQueries({ queryKey: SUGGESTIONS_KEY })
+      }),
+    [reload, queryClient],
+  )
 
   // Kitchen scene (#521): `decorations` rows use `name`/`decoration_type`;
   // KitchenScene expects `id`/`slot`. The balance is `null` until `/api/bubbles`
@@ -290,7 +286,6 @@ export default function HeroHome({
   // `?add=scan|type` opens the add sheet on that tab (#750: where the old
   // /pantry?add= lands).
   const searchParams = useSearchParams()
-  const queryClient = useQueryClient()
   const [sheet, setSheet] = useState<{
     place: PlaceKey
     view: StorageView
@@ -345,6 +340,7 @@ export default function HeroHome({
     reload()
     queryClient.invalidateQueries({ queryKey: ['pantry'] })
     queryClient.invalidateQueries({ queryKey: ['bubbles'] })
+    queryClient.invalidateQueries({ queryKey: SUGGESTIONS_KEY })
   }
 
   // The List's bulk edits and per-row resolves: the existing per-item endpoints,
@@ -425,6 +421,14 @@ export default function HeroHome({
         />
       )}
 
+      {/* The answer card and the rescue strip (Kitchen Answers PRD): what to cook
+          from what you have, and the food to use first. */}
+      <KitchenAnswers
+        rescue={rescue}
+        onScan={() => setAddSheet({ tab: 'scan' })}
+        onAddByHand={() => setAddSheet({ tab: 'type' })}
+      />
+
       {/* A place to type straight away (#854); the door on the wall still works. */}
       <DinnerInput />
 
@@ -493,9 +497,6 @@ export default function HeroHome({
           the milestone unlock offer (#522) in its place while one is pending. */}
       <HomeCardSlot
         loaded={!loading}
-        pantryCount={items ? totalCount : null}
-        expiring={expiring}
-        expiryPriority={initialExpiryPriority}
         tip={tip}
         pending={pending}
         hasUnusedExpired={hasUnusedExpired}
