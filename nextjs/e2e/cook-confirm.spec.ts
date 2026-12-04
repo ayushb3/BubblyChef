@@ -114,7 +114,9 @@ function proposal(matches, missing = []) {
 async function stubCookFlow(page, cookProposal, confirmStatus = 200) {
   let captured = null;
 
-  await page.route('/api/recipes', async (route) => {
+  // The list is fetched paginated (`/api/recipes?limit=…&offset=…`), which an
+  // exact '/api/recipes' glob never matches: match on the path instead.
+  await page.route((url) => url.pathname === '/api/recipes', async (route) => {
     if (route.request().method() === 'GET') {
       await route.fulfill({
         status: 200,
