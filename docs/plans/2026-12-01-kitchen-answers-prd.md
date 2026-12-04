@@ -1,7 +1,7 @@
 # BubblyChef: Kitchen Answers PRD
 
-**Date:** 2026-12-01 · **Status:** draft. Direction agreed with Ayush on 2026-11-30. The
-open questions at the end get settled in one grilling session before week 1 slices are cut.
+**Date:** 2026-12-01 · **Status:** plan of record. Direction agreed with Ayush on 2026-11-30. The
+open questions were settled on 2026-12-03 by adopting the defaults (see "Decisions" at the end).
 **Replaces:** `docs/plans/2026-09-29-signature-prd.md` as the plan of record. Its built work
 carries over (see "What each module becomes"); its unfinished goals are re-scoped here.
 
@@ -70,8 +70,8 @@ from home and from the cook-along.
 
 ### The answer card
 
-- The headline follows the clock: breakfast, lunch, dinner or a late snack. Time windows are
-  a product call for the grilling session; defaults below.
+- The headline follows the clock: breakfast, lunch, dinner or a late snack. Time windows are in
+  "Decisions" at the end.
 - It shows 3 picks. Each pick is a saved recipe, an imported recipe or a generated one, and
   says why it was picked in a few words ("uses your spinach", "like your saved carbonara").
 - Tapping a pick opens the recipe. Every recipe has one Cook button.
@@ -258,21 +258,24 @@ free. Nothing in weeks 1 to 6 builds payments.
   and merges. Reversible product calls get logged in the sprint doc; changes to this PRD's
   goals go to Ayush.
 
-## Open questions (for the grilling session)
+## Decisions (2026-12-03, defaults adopted; reversible)
 
-1. **Time windows** for the headline. Default proposal: breakfast 5 to 10:30, lunch 10:30 to
-   15:00, dinner 15:00 to 21:30, late snack after.
-2. **What a pick can be.** Saved and imported recipes only, or generated ones too? Default
-   proposal: at least 2 of 3 from saved or imported, at most 1 generated, labelled.
-3. **Meals on the card.** Can a pick be a full meal (main plus sides), or only single recipes
-   with "make it a meal" inside? Default proposal: single recipes on the card, meal from the
-   recipe.
-4. **Refresh.** When do picks change: on open, on a swipe, or once per meal window? Default
-   proposal: fixed per meal window, with a "show me others" action.
-5. **Feedback timing.** Ask right after cooking, or the next time the app opens? Default
-   proposal: right after, skippable, asked again once on next open.
-6. **Taste screen edits.** Remove and boost only, or free text too? Default proposal: remove
-   and boost only in v1.
-7. **Scan placement.** Button on the home card, floating action button, or both?
-8. **What happens to the Recipes tab name.** "Saved" or keep "Recipes"?
-9. **Friend data.** Friends' taste profiles stay private to them; confirm no sharing in v1.
+Ayush said "go ahead and build" without a grilling session, so each open question takes its
+default proposal. Questions 7 and 8 had no default; Claude picked the answers below. All of
+these are reversible product calls: Ayush can overturn any of them and the build follows.
+
+1. **Time windows** for the headline: breakfast 5:00 to 10:30, lunch 10:30 to 15:00, dinner
+   15:00 to 21:30, late snack after 21:30 (until 5:00).
+2. **What a pick can be:** at least 2 of the 3 picks come from saved or imported recipes; at
+   most 1 is generated, and it is labelled as generated.
+3. **Meals on the card:** single recipes only; "make it a meal" lives inside the recipe.
+4. **Refresh:** picks are fixed for the meal window, with a "show me others" action.
+5. **Feedback timing:** asked right after cooking, skippable; if skipped, asked again once on
+   the next open.
+6. **Taste screen edits:** remove and boost only in v1; no free text.
+7. **Scan placement:** a button on the home answer card. No floating action button.
+   (Claude's pick: one entry point keeps the card the single place to act; a FAB can follow
+   if scanning proves hard to find.)
+8. **Recipes tab name:** renamed to "Saved". (Claude's pick: the card answers "what to cook",
+   so the tab is the user's library; "Saved" says that.)
+9. **Friend data:** friends' taste profiles stay private to them; no sharing in v1.
