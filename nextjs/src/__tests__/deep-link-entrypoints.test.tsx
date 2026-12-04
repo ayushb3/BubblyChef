@@ -82,17 +82,15 @@ describe('home card: food expiring tomorrow (#138, #755)', () => {
     }) as unknown as typeof fetch
   })
 
-  it('seeds a plan-dinner chat with the item, name verbatim', async () => {
+  // The Bubbles card's expiring case moved to the rescue strip (Kitchen Answers
+  // PRD): the item is named verbatim there, and "Use this" narrows the picks.
+  it('names the item verbatim on the rescue strip', async () => {
     renderHero()
 
-    const cta = await screen.findByRole('link', { name: 'Dinner with the large free-range eggs' })
-    const params = hrefParams(cta)
-    expect(cta.getAttribute('href')).toMatch(/^\/chat\?/)
-    expect(params.get('plan')).toBe('dinner')
-    expect(params.get('with')).toBe('large free-range eggs')
-    expect(screen.getByTestId('bubbles-card-message')).toHaveTextContent(
-      'Your large free-range eggs need using by tomorrow.',
-    )
+    const strip = await screen.findByTestId('rescue-strip')
+    expect(strip).toHaveTextContent('large free-range eggs')
+    expect(strip).toHaveTextContent('expires tomorrow')
+    expect(screen.getByRole('button', { name: /use the large free-range eggs/i })).toBeInTheDocument()
   })
 })
 

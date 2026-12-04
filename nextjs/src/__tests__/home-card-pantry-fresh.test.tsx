@@ -1,7 +1,7 @@
 /**
- * The Bubbles card must follow the pantry (issue #916). After first-run setup (or
- * any add) the home used to keep saying "Your kitchen's empty": the home reads the
- * pantry into its own state, and the card latched the empty prompt for the visit.
+ * The home must follow the pantry (issue #916). After first-run setup (or any add)
+ * the home used to keep saying "Your kitchen's empty". The empty prompt lives on the
+ * answer card now (Kitchen Answers PRD): a pantry change re-asks for the picks.
  */
 import React from 'react'
 import { act, render, screen, waitFor } from '@testing-library/react'
@@ -38,7 +38,24 @@ beforeEach(() => {
         default_servings: 2,
       })
     }
-    if (url.includes('/api/pantry/expiring')) return jsonResponse({ items: [], count: 0 })
+    if (url.includes('/api/ai/suggestions')) {
+      return jsonResponse({
+        state: pantryEmpty ? 'empty_pantry' : 'ok',
+        window: 'dinner',
+        window_date: '2026-12-03',
+        variant: 0,
+        generated_at: '2026-12-03T18:00:00Z',
+        picks: pantryEmpty
+          ? []
+          : [
+              {
+                kind: 'saved', generated: false, recipe_id: 'r1', title: 'Fried rice',
+                why: 'uses your rice', total_time_minutes: 15, uses: ['rice'],
+                missing_count: 0, ingredients: [],
+              },
+            ],
+      })
+    }
     if (url.includes('/api/pantry')) {
       return pantryEmpty
         ? jsonResponse({ items: [], total_count: 0 })
@@ -62,8 +79,8 @@ it('stops saying the kitchen is empty once the pantry has something in it', asyn
     </QueryClientProvider>,
   )
 
-  const first = await screen.findByTestId('bubbles-card')
-  expect(first).toHaveAttribute('data-card-kind', 'empty')
+  expect(await screen.findByTestId('answer-card-empty')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /scan a receipt/i })).toBeInTheDocument()
 
   // First-run setup stocks the kitchen, then announces it.
   pantryEmpty = false
@@ -71,8 +88,7 @@ it('stops saying the kitchen is empty once the pantry has something in it', asyn
     notifyPantryChanged(client)
   })
 
-  await waitFor(() =>
-    expect(screen.getByTestId('bubbles-card')).not.toHaveAttribute('data-card-kind', 'empty'),
-  )
-  expect(screen.getByTestId('bubbles-card-message').textContent).not.toMatch(/empty/i)
+  await waitFor(() => expect(screen.queryByTestId('answer-card-empty')).not.toBeInTheDocument())
+  expect(await screen.findByText('Fried rice')).toBeInTheDocument()
+  expect(screen.queryByText(/kitchen is empty/i)).not.toBeInTheDocument()
 })

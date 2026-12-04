@@ -1,7 +1,9 @@
 /**
  * The Bubbles card on the kitchen home (issue #755), end to end through `HeroHome`:
- * the five cases as a user meets them, where every key goes, the once-a-day rule,
- * Not now, expiry priority Off and the unlock offer taking the card's place.
+ * the cases as a user meets them, where every key goes, the once-a-day rule,
+ * Not now and the unlock offer taking the card's place. The empty-pantry, expiring
+ * and mealtime cases moved to the answer card and rescue strip (Kitchen Answers
+ * PRD; kitchen-answers.test.tsx).
  *
  * Fetches are mocked (pantry, recipes, meals, starter context, daily tip, offer);
  * no model is called. Local storage is the real jsdom one, because the cook
@@ -9,7 +11,7 @@
  * Only `Date` is faked, so React Query and waitFor keep their timers.
  */
 import React from 'react'
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import HeroHome from '@/components/dashboard/HeroHome'
 import { getActiveCookSession, saveCookProgress, startGuidedCookSession } from '@/lib/cook-session'
@@ -359,125 +361,18 @@ describe("case 2: tonight's planned meal", () => {
   })
 })
 
-describe('case 3: food expires today or tomorrow', () => {
-  const romaine = {
-    id: 'p-r',
-    name: 'romaine',
-    days_until_expiry: 0,
-    is_expiring_soon: true,
-    expiry_date: '2026-10-01',
-  }
-
-  it('offers dinner around it, a quick one, the recent dish again, and a whole dinner', async () => {
-    mockWorld({ expiring: [romaine] })
-    renderHome()
-
-    const c = await card()
-    expect(message()).toBe('Your romaine needs using today. Want me to plan dinner around it?')
-    expect(keys()).toEqual([
-      'Dinner with the romaine',
-      'Something in 20 minutes',
-      'Make the Lemon pasta again',
-      'Plan a whole dinner',
-    ])
-    expect(within(c).getByRole('link', { name: 'Dinner with the romaine' })).toHaveAttribute(
-      'href',
-      '/chat?plan=dinner&with=romaine',
-    )
-    expect(within(c).getByRole('link', { name: 'Plan a whole dinner' })).toHaveAttribute(
-      'href',
-      '/chat?plan=dinner',
-    )
-    const quick = within(c).getByRole('link', { name: 'Something in 20 minutes' })
-    expect(quick.getAttribute('href')).toMatch(/^\/chat\?ask=/)
-  })
-
-  it('is skipped when expiry priority is Off', async () => {
-    mockWorld({ expiring: [romaine] })
-    renderHome({ initialExpiryPriority: 'off' })
-
-    await card()
-    expect(screen.getByTestId('bubbles-card')).toHaveAttribute('data-card-kind', 'quiet')
-    expect(screen.queryByText(/romaine/)).not.toBeInTheDocument()
-  })
-})
-
-describe('case 4: mealtime, nothing urgent', () => {
-  it('asks what you are in the mood for, with the ranked pills and Surprise me', async () => {
-    fixClock(DINNER)
-    mockWorld()
-    renderHome()
-
-    const c = await card()
-    expect(message()).toBe('Dinner time! What are you in the mood for?')
-    expect(keys()).toEqual([
-      'Make the Lemon pasta again',
-      'Something Italian tonight?',
-      'Surprise me',
-      'Plan a whole dinner',
-    ])
-    expect(within(c).getByRole('link', { name: 'Surprise me' }).getAttribute('href')).toMatch(
-      /^\/chat\?ask=Surprise/,
-    )
-    expect(within(c).getByRole('link', { name: 'Plan a whole dinner' })).toHaveAttribute(
-      'href',
-      '/chat?plan=dinner',
-    )
-  })
-
-  it.each([
-    ['08:00', 'Breakfast time!'],
-    ['12:00', 'Lunch time!'],
-  ])('at %s it says %s', async (time, word) => {
-    fixClock(`2026-10-01T${time}:00`)
-    mockWorld()
-    renderHome()
-    await card()
-    expect(message()).toMatch(new RegExp(`^${word}`))
-  })
-})
-
-describe('an empty pantry: the first-run prompt', () => {
-  it('says so with Scan receipt, and beats mealtime and the tip', async () => {
+describe('an empty pantry: the answer card asks for food, not the Bubbles card', () => {
+  it('the Bubbles card stays on its quiet moment', async () => {
     fixClock(DINNER)
     mockWorld({ pantry: 'empty' })
     renderHome()
-
-    const c = await card()
-    expect(c).toHaveAttribute('data-card-kind', 'empty')
-    expect(message()).toBe("Your kitchen's empty. Let's stock up!")
-    expect(keys()).toEqual(['Add by hand', 'Scan receipt'])
-    expect(within(c).getByRole('link', { name: 'Scan receipt' })).toHaveAttribute('href', '/?add=scan')
-  })
-
-  it('beats the tip between meals too', async () => {
-    mockWorld({ pantry: 'empty' })
-    renderHome()
-    expect(await card()).toHaveAttribute('data-card-kind', 'empty')
+    expect(await card()).toHaveAttribute('data-card-kind', 'quiet')
   })
 
   it('a pantry that failed to load is not called empty', async () => {
     mockWorld({ pantry: 'failed' })
     renderHome()
     expect(await card()).toHaveAttribute('data-card-kind', 'quiet')
-  })
-
-  it('Not now holds for the day, and it asks again tomorrow', async () => {
-    mockWorld({ pantry: 'empty' })
-    const first = renderHome()
-    fireEvent.click(within(await card()).getByRole('button', { name: 'Not now' }))
-    await waitFor(() => expect(screen.queryByTestId('bubbles-card')).not.toBeInTheDocument())
-    first.unmount()
-
-    renderHome()
-    await card()
-    expect(screen.getByTestId('bubbles-card')).toHaveAttribute('data-card-kind', 'quiet')
-    jest.useRealTimers()
-    cleanup()
-
-    fixClock('2026-10-02T15:30:00')
-    renderHome()
-    expect(await card()).toHaveAttribute('data-card-kind', 'empty')
   })
 })
 
@@ -511,12 +406,16 @@ describe('case 5: a quiet moment', () => {
 
 describe('once a day, per nudge', () => {
   it('a nudge stays up for its visit and the next visit that day falls through', async () => {
+    savePlannedTonight({
+      v: 1, mealId: 'm-1', title: 'Pasta night', servings: 2,
+      serveAtMs: at(19), startAtMs: at(18, 15), startDish: 'Rice',
+    })
     fixClock(DINNER)
     mockWorld()
     const first = renderHome()
 
     await card()
-    expect(screen.getByTestId('bubbles-card')).toHaveAttribute('data-card-kind', 'mealtime')
+    expect(screen.getByTestId('bubbles-card')).toHaveAttribute('data-card-kind', 'planned')
     first.unmount()
 
     renderHome()
@@ -563,27 +462,6 @@ describe('once a day, per nudge', () => {
 })
 
 describe('Not now', () => {
-  it('a dismissed mealtime card is back tomorrow, not never', async () => {
-    fixClock(DINNER)
-    mockWorld()
-    const first = renderHome()
-    fireEvent.click(within(await card()).getByRole('button', { name: 'Not now' }))
-    await waitFor(() => expect(screen.queryByTestId('bubbles-card')).not.toBeInTheDocument())
-    first.unmount()
-
-    // Same evening, another visit: away.
-    const second = renderHome()
-    await card()
-    expect(screen.getByTestId('bubbles-card')).toHaveAttribute('data-card-kind', 'quiet')
-    second.unmount()
-
-    // The next evening, same slot: back.
-    jest.useRealTimers()
-    fixClock('2026-10-02T18:30:00')
-    renderHome()
-    expect(await card()).toHaveAttribute('data-card-kind', 'mealtime')
-  })
-
   it('hides the card, and it stays hidden until what it is about changes', async () => {
     startGuidedCookSession('r-lemon')
     saveCookProgress('r-lemon', 3)
@@ -642,14 +520,15 @@ describe('one card, always', () => {
 
   it('an offer in the cards place does not use up the days nudge: it is not recorded as seen', async () => {
     const picks = CATALOG.slice(0, 3)
-    const romaine = {
-      id: 'i-1', name: 'romaine', days_until_expiry: 0, is_expiring_soon: true, expiry_date: '2026-10-01',
-    }
+    savePlannedTonight({
+      v: 1, mealId: 'm-1', title: 'Pasta night', servings: 2,
+      serveAtMs: at(19), startAtMs: at(18, 15), startDish: 'Rice',
+    })
     const offer = {
       milestone_key: 'm25', threshold: 25,
       options: picks.map(({ id, name, slot, emoji }) => ({ id, name, slot, emoji })),
     }
-    mockWorld({ expiring: [romaine], offer })
+    mockWorld({ offer })
     renderHome()
 
     await screen.findByTestId('unlock-offer')
@@ -658,12 +537,12 @@ describe('one card, always', () => {
     expect(readHomeCardRecords().seen).toEqual({})
     expect(window.localStorage.getItem(HOME_CARD_KEY)).toBeNull()
 
-    // The offer is claimed and resolves: now the expiring card shows, and only now is it seen.
-    mockWorld({ expiring: [romaine], offer: null })
+    // The offer is claimed and resolves: now tonight's plan shows, and only now is it seen.
+    mockWorld({ offer: null })
     fireEvent.click(within(screen.getByTestId('unlock-offer')).getByRole('button', { name: new RegExp(picks[0].name) }))
-    expect(await screen.findByText(/Your romaine needs using today/)).toBeInTheDocument()
+    expect(await screen.findByText(/^Dinner for two at 7:00/)).toBeInTheDocument()
     await waitFor(() =>
-      expect(readHomeCardRecords().seen).toEqual({ 'expiring:romaine:2026-10-01': '2026-10-01' }),
+      expect(readHomeCardRecords().seen).toEqual({ [`planned:m-1:${at(19)}`]: '2026-10-01' }),
     )
   })
 

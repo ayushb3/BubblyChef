@@ -100,26 +100,6 @@ describe('the old suggestion card is gone (#554, #593)', () => {
     expect(document.querySelector('a[href="/recipes/recipe-abc-123"]')).toBeNull()
   })
 
-  it('expiring food leads, not the suggestion (#347, now the card\'s case 3)', async () => {
-    mockDaily({
-      daily: daily('Great tip!', { ...SUGGESTION, copy: 'A quick frittata for your spinach.' }),
-      expiring: [
-        {
-          id: 'item-1',
-          name: 'spinach',
-          days_until_expiry: 0,
-          is_expiring_soon: true,
-          expiry_date: '2026-10-01',
-        },
-      ],
-    })
-    renderHero()
-
-    expect(await screen.findByText(/Your spinach needs using today/)).toBeInTheDocument()
-    expect(screen.queryByText(/quick frittata/i)).toBeNull()
-    expect(screen.getAllByTestId('bubbles-card')).toHaveLength(1)
-  })
-
   it('no suggestion, no problem', async () => {
     mockDaily({ daily: daily('Taste as you cook.', null) })
     expect(() => renderHero()).not.toThrow()
