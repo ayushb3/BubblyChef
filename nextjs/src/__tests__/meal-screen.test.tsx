@@ -623,6 +623,24 @@ describe('meal screen — cook-along entry (issue #653)', () => {
     expect(getActiveMealCookSession('meal-1')).not.toBeNull()
   })
 
+  it('Stop on the Resume banner abandons the cook: session ended, Start cooking back (one cook path)', async () => {
+    fetchMeal.mockResolvedValue(baseMeal())
+    startMealCookSession(
+      'meal-1',
+      ['r-main', 'r-side1', 'r-side2'],
+      Date.now(),
+      dishStepSignaturesForMeal(baseMeal()),
+    )
+
+    renderPage()
+    await screen.findByTestId('meal-cook-resume-banner')
+    fireEvent.click(screen.getByTestId('meal-cook-resume-stop'))
+
+    expect(getActiveMealCookSession('meal-1')).toBeNull()
+    await waitFor(() => expect(screen.queryByTestId('meal-cook-resume-banner')).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: /Start cooking/ })).toBeInTheDocument()
+  })
+
   it('an ended session cannot be resumed — Start cooking shows again, not the banner', async () => {
     fetchMeal.mockResolvedValue(baseMeal())
     startMealCookSession(

@@ -114,7 +114,9 @@ function proposal(matches, missing = []) {
 async function stubCookFlow(page, cookProposal, confirmStatus = 200) {
   let captured = null;
 
-  await page.route('/api/recipes', async (route) => {
+  // The list is fetched paginated (`/api/recipes?limit=…&offset=…`), which an
+  // exact '/api/recipes' glob never matches: match on the path instead.
+  await page.route((url) => url.pathname === '/api/recipes', async (route) => {
     if (route.request().method() === 'GET') {
       await route.fulfill({
         status: 200,
@@ -245,8 +247,10 @@ test.describe('4b — cook confirm (stubbed, CI-safe)', () => {
     expect(byId['pantry-butter'].deduct_qty).toBe(20);
     expect(byId['pantry-butter'].base_unit).toBe('g');
 
-    // Success hands off to chat with this recipe as context (issue #122).
-    await expect(page).toHaveURL(new RegExp(`/chat\\?cooking=${RECIPE_ID}`), { timeout: 8_000 });
+    // One cook path (Kitchen Answers PRD): success hands off to the feedback
+    // step inside the cook-along, not to chat (it used to, issue #122).
+    await expect(page.getByTestId('cook-feedback')).toBeVisible({ timeout: 8_000 });
+    await expect(page).toHaveURL(/\/recipes/);
   });
 
   test('two recipe lines on one pantry row are summed into a single deduction', async ({ page }) => {

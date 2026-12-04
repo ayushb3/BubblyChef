@@ -370,7 +370,11 @@ export function clearActiveMealCookSession(mealId: string): void {
  * reload right after ending has no stale record to race a fresh
  * `startMealCookSession` for a different meal.
  */
-export function endMealCookSession(mealId: string): void {
+export function endMealCookSession(
+  mealId: string,
+  /** 'abandoned': stopped before the finished screen (Stop cooking). */
+  outcome: 'finished' | 'abandoned' = 'finished',
+): void {
   const ids = readEndedMealIds().filter((id) => id !== mealId)
   ids.push(mealId)
   writeEndedMealIds(ids.slice(-MAX_ENDED_RECORDS))
@@ -383,7 +387,10 @@ export function endMealCookSession(mealId: string): void {
   // Issue #755 — a cooked dinner is no longer "planned for tonight": the Bubbles
   // card must not still say "Start the rice at 6:15" after the meal is done.
   clearPlannedTonight(mealId)
-  track('cook_finished', { kind: 'meal', target_id: mealId })
+  track(outcome === 'abandoned' ? 'cook_abandoned' : 'cook_finished', {
+    kind: 'meal',
+    target_id: mealId,
+  })
 }
 
 /**

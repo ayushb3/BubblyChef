@@ -113,7 +113,11 @@ function TimerBadge({
           ? { opacity: 1, y: 0, scale: [1, expanded ? 1.02 : 1.05, 1] }
           : { opacity: 1, y: 0, scale: 1 }
       }
-      exit={{ opacity: 0, scale: 0.9 }}
+      // Issue #913 — the exit carries its own finite transition. Without it a
+      // finished chip's exit inherited the pulse's `repeat: Infinity`, so the
+      // fade never completed, AnimatePresence never removed the chip, and a
+      // faded ghost stayed in the dock until a reload.
+      exit={{ opacity: 0, scale: 0.9, transition: { duration: reduced ? 0 : 0.15 } }}
       transition={
         isCompleted && !reduced
           ? {

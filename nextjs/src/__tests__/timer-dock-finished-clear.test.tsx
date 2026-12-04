@@ -5,7 +5,7 @@
  */
 
 import React from 'react'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import TimerDock from '@/components/timers/TimerDock'
 import { useCookingTimers, type CookingTimer } from '@/lib/useCookingTimers'
 
@@ -60,5 +60,24 @@ describe('TimerDock finished chips (issue #757)', () => {
     render(<TimerDock />)
     fireEvent.click(screen.getByTestId('timer-badge-t1'))
     expect(dismiss).not.toHaveBeenCalled()
+  })
+
+  // Issue #913: a dismissed finished chip left a faded ghost in the dock until a
+  // reload. Its exit inherited the finished pulse's `repeat: Infinity`, so the
+  // exit animation never completed and AnimatePresence never removed it.
+  it('a dismissed finished chip leaves the dock, with no ghost, while others stay', async () => {
+    const finished = timer({ id: 't1', status: 'completed', remainingSeconds: 0 })
+    const running = timer({ id: 't2', label: 'Rice', status: 'running' })
+    mockTimers([finished, running])
+    const { rerender } = render(<TimerDock />)
+    expect(screen.getByTestId('timer-badge-t1')).toBeInTheDocument()
+
+    mockTimers([running])
+    rerender(<TimerDock />)
+
+    await waitFor(() => expect(screen.queryByTestId('timer-badge-t1')).not.toBeInTheDocument(), {
+      timeout: 2000,
+    })
+    expect(screen.getByTestId('timer-badge-t2')).toBeInTheDocument()
   })
 })

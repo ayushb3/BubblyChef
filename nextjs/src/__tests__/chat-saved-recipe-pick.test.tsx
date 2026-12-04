@@ -169,7 +169,7 @@ describe('saved_recipe_lookup many-match tap acts by id (issue #494)', () => {
     expect(screen.getByRole('button', { name: 'Cook this' })).toBeInTheDocument()
   })
 
-  it('navigates to /chat?cooking=<id> (via replace) once Cook this is pressed in the expanded card, and never sends the title as chat text', async () => {
+  it('opens the cook-along by id once Cook this is pressed in the expanded card, and never sends the title as chat text', async () => {
     renderChat()
 
     const card = await screen.findByRole('button', { name: 'Show options for Chicken Tikka Masala' })
@@ -177,34 +177,27 @@ describe('saved_recipe_lookup many-match tap acts by id (issue #494)', () => {
     const cookButton = await screen.findByRole('button', { name: 'Cook this' })
     fireEvent.click(cookButton)
 
-    // router.replace, not push — consistent with every other ?cooking= pin
-    // (the "Start cooking" handler in app/chat/page.tsx) so the back button
-    // doesn't land on the un-pinned screen (PR #614 re-review, finding 3).
-    expect(routerReplace).toHaveBeenCalledWith('/chat?cooking=r2', { scroll: false })
-    expect(routerPush).not.toHaveBeenCalled()
+    // One cook path (Kitchen Answers PRD): Cook this opens the cook-along like
+    // every other Cook button (it used to pin the recipe to chat via
+    // `?cooking=`), still by id, and comes back to chat when the cook is over.
+    expect(routerPush).toHaveBeenCalledWith('/recipes/r2/cook?from=chat')
+    expect(routerReplace).not.toHaveBeenCalled()
     expect(sendMessage).not.toHaveBeenCalled()
     expect(sendMessage).not.toHaveBeenCalledWith('Chicken Tikka Masala')
   })
 
-  it('clears a stale ended-cook record once Cook this pins a previously-cooked recipe', async () => {
-    // Regression for PR #614 re-review finding 1: without startCookSession(id)
-    // before the navigation, isCookSessionEnded(id) — localStorage-backed,
-    // survives across sessions — would make the ?cooking= param get stripped
-    // straight back out by the effect in app/chat/page.tsx that guards
-    // against resurrecting an already-finished cook, so the tap would be a
-    // silent no-op for exactly the recipes users look up most: the ones
-    // they've already cooked.
+  it('opens the cook-along for a previously-cooked recipe too', async () => {
+    // Regression guard carried over from PR #614: a recipe whose last cook
+    // ended must not turn Cook this into a silent no-op. The cook-along route
+    // starts a fresh session itself (`startGuidedCookSession`).
     endCookSession('r2')
-    expect(isCookSessionEnded('r2')).toBe(true)
 
     renderChat()
     const card = await screen.findByRole('button', { name: 'Show options for Chicken Tikka Masala' })
     fireEvent.click(card)
-    const cookButton = await screen.findByRole('button', { name: 'Cook this' })
-    fireEvent.click(cookButton)
+    fireEvent.click(await screen.findByRole('button', { name: 'Cook this' }))
 
-    expect(isCookSessionEnded('r2')).toBe(false)
-    expect(routerReplace).toHaveBeenCalledWith('/chat?cooking=r2', { scroll: false })
+    expect(routerPush).toHaveBeenCalledWith('/recipes/r2/cook?from=chat')
   })
 
   it('still renders the saved_recipe_lookup follow-up chips alongside the cards', async () => {

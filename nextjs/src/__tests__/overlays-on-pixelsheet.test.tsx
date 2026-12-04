@@ -234,12 +234,13 @@ describe('one PixelSheet (source guard)', () => {
   }
   const rel = (p: string) => path.relative(root, p).replace(/\\/g, '/')
 
-  it('only PixelSheet, the tour spotlight layers and GuidedCookFlow draw a fixed inset-0 layer', () => {
+  it('only PixelSheet, the tour spotlight layers and the cook-along draw a fixed inset-0 layer', () => {
     const hits = files(root)
       .filter((f) => /fixed inset-0/.test(fs.readFileSync(f, 'utf8')))
       .map(rel)
       .sort()
     expect(hits).toEqual([
+      'cook/RecipeCookAlong.tsx', // the cook-along's feedback screen: the same full-screen cook surface
       'kitchen/PutAwayFlight.tsx', // pointer-events-none effects layer for the hop animation (#754), never a modal
       'onboarding/TourOverlay.tsx', // spotlight dim + ring (the cut-out is the tour's own)
       'recipes/GuidedCookFlow.tsx', // full-screen cook surface, not a sheet

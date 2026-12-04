@@ -32,7 +32,7 @@
  *  amendment cards, and a single recipe has no ingredient store to apply one to.
  */
 
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, type ReactNode } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useQuery } from '@tanstack/react-query'
 import BubblesMascot from '@/components/ui/BubblesMascot'
@@ -214,7 +214,17 @@ function ProgressDots({ steps, idx }: { steps: CookStep[]; idx: number }) {
 // Done state
 // ---------------------------------------------------------------------------
 
-function DoneState({ recipe, onExit, onFinish }: { recipe: Recipe; onExit: () => void; onFinish?: () => void }) {
+function DoneState({
+  recipe,
+  onExit,
+  onFinish,
+  onFinishWithoutPantry,
+}: {
+  recipe: Recipe
+  onExit: () => void
+  onFinish?: () => void
+  onFinishWithoutPantry?: () => void
+}) {
   return (
     // Issue #812: same PixelPanel + keycaps as the meal cook's finish screen.
     <PixelPanel
@@ -247,10 +257,14 @@ function DoneState({ recipe, onExit, onFinish }: { recipe: Recipe; onExit: () =>
         <SpringButton
           variant={onFinish ? 'secondary' : 'primary'}
           fullWidth
-          onClick={onExit}
+          onClick={onFinishWithoutPantry ?? onExit}
           data-testid="guided-cook-exit"
         >
-          {onFinish ? 'Skip for now' : 'Back to recipe'}
+          {onFinishWithoutPantry
+            ? 'Finish without updating pantry'
+            : onFinish
+              ? 'Skip for now'
+              : 'Back to recipe'}
         </SpringButton>
       </div>
     </PixelPanel>
@@ -289,6 +303,23 @@ export interface GuidedCookFlowProps {
    * purely a same-session cache, not a write.
    */
   onStepsResolved?: (steps: Step[]) => void
+  /**
+   * The first screen's content (One cook path, Kitchen Answers PRD): the
+   * pantry check. Replaces the plain "Get your ingredients ready" list, and the
+   * screen stops being labelled optional. Omitted: the old prep screen.
+   */
+  prep?: ReactNode
+  /**
+   * The header ✕: stop cooking without finishing. Defaults to `onExit`. Split
+   * out so a host can tell "abandoned mid-cook" from the done screen's exit.
+   */
+  onAbandon?: () => void
+  /**
+   * The done screen's secondary action when given: finish the cook without a
+   * pantry update (still a finish, so the host can ask for feedback). Omitted:
+   * that button calls `onExit` ("Skip for now").
+   */
+  onFinishWithoutPantry?: () => void
 }
 
 export default function GuidedCookFlow({
@@ -297,6 +328,9 @@ export default function GuidedCookFlow({
   onFinish,
   initialStep,
   onStepsResolved,
+  prep,
+  onAbandon,
+  onFinishWithoutPantry,
 }: GuidedCookFlowProps) {
   const { springs } = useMotionConfig()
   const [idx, setIdx] = useState<number>(initialStep ?? PREP)
@@ -398,7 +432,12 @@ export default function GuidedCookFlow({
         data-testid="guided-cook-flow"
       >
         <div className="flex-1 flex items-center justify-center px-5">
-          <DoneState recipe={recipe} onExit={onExit} onFinish={onFinish} />
+          <DoneState
+            recipe={recipe}
+            onExit={onExit}
+            onFinish={onFinish}
+            onFinishWithoutPantry={onFinishWithoutPantry}
+          />
         </div>
       </div>
     )
@@ -421,7 +460,7 @@ export default function GuidedCookFlow({
           {/* Locked recipe card header (#269 — flow replaces card as strongest lock) */}
           <div className="flex items-center gap-2 mb-1">
             <button
-              onClick={onExit}
+              onClick={onAbandon ?? onExit}
               className="-ml-3 flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 text-xs font-semibold active:opacity-70 transition-opacity"
               style={{ color: 'var(--color-muted)' }}
               aria-label="Exit guided cooking"
@@ -469,20 +508,20 @@ export default function GuidedCookFlow({
                   className="text-xs font-bold uppercase tracking-wide mb-1"
                   style={{ color: 'var(--color-muted)' }}
                 >
-                  Before you start &middot; optional
+                  {prep ? 'Before you start · pantry check' : <>Before you start &middot; optional</>}
                 </p>
                 <h2
                   className="text-xl font-extrabold mb-3"
                   style={{ color: 'var(--color-text)' }}
                 >
-                  Get your ingredients ready 🧺
+                  {prep ? 'What you have 🧺' : 'Get your ingredients ready 🧺'}
                 </h2>
                 {recipe.servings && (
                   <p className="text-xs mb-2" style={{ color: 'var(--color-muted)' }}>
                     Serves {recipe.servings}
                   </p>
                 )}
-                <PrepIngredientList recipe={recipe} />
+                {prep ?? <PrepIngredientList recipe={recipe} />}
                </PixelPanel>
               </motion.div>
             )}
@@ -589,7 +628,12 @@ export default function GuidedCookFlow({
                 animate={{ opacity: 1, scale: 1 }}
                 transition={springs.snappy}
               >
-                <DoneState recipe={recipe} onExit={onExit} onFinish={onFinish} />
+                <DoneState
+            recipe={recipe}
+            onExit={onExit}
+            onFinish={onFinish}
+            onFinishWithoutPantry={onFinishWithoutPantry}
+          />
               </motion.div>
             )}
           </AnimatePresence>
@@ -619,10 +663,20 @@ export default function GuidedCookFlow({
               onClick={goNext}
               className="flex-[2] inline-flex items-center justify-center px-4 py-2.5 text-sm leading-5 text-center"
               data-testid="guided-cook-next"
-              aria-label={isPrep ? 'Skip prep and start cooking' : idx === steps.length - 1 ? 'Finish cooking' : 'Next step'}
+              aria-label={
+                isPrep
+                  ? prep
+                    ? 'Start cooking'
+                    : 'Skip prep and start cooking'
+                  : idx === steps.length - 1
+                    ? 'Finish cooking'
+                    : 'Next step'
+              }
             >
               {isPrep
-                ? 'Skip prep — start cooking'
+                ? prep
+                  ? 'Start cooking →'
+                  : 'Skip prep — start cooking'
                 : idx === steps.length - 1
                 ? 'Finish cooking 🎉'
                 : 'Next step →'}

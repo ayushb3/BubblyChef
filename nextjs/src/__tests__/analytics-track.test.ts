@@ -98,4 +98,13 @@ describe('analytics with a key', () => {
       ['cook_finished', { kind: 'meal', target_id: 'm1' }],
     ])
   })
+
+  it('a meal cook stopped mid-way sends cook_abandoned, not cook_finished', () => {
+    startMealCookSession('m1', ['r1', 'r2'], 0, ['a', 'b'])
+    endMealCookSession('m1', 'abandoned')
+    expect(mocked.capture.mock.calls).toEqual([
+      ['cook_started', { kind: 'meal', target_id: 'm1' }],
+      ['cook_abandoned', { kind: 'meal', target_id: 'm1' }],
+    ])
+  })
 })

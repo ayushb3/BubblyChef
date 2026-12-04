@@ -89,7 +89,7 @@ describe('timer chips link back to their cook (issue #848)', () => {
 
     expect(screen.getByRole('link', { name: /simmer sauce/i })).toHaveAttribute(
       'href',
-      '/recipes?resume=r-lemon',
+      '/recipes/r-lemon/cook',
     )
   })
 

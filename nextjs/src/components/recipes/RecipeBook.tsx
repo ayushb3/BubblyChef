@@ -12,8 +12,7 @@ import EmptyState from '@/components/ui/EmptyState'
 import RecipeEditModal from './RecipeEditModal'
 import RecipeDeleteConfirm from './RecipeDeleteConfirm'
 import RecipeImportModal from './RecipeImportModal'
-import CookModal from './CookModal'
-import GuidedCookFlow from './GuidedCookFlow'
+import RecipeCookAlong from '@/components/cook/RecipeCookAlong'
 import {
   startGuidedCookSession,
   getActiveCookSession,
@@ -21,9 +20,7 @@ import {
   markGuidedFlowOpen,
   clearGuidedFlowOpen,
   wasGuidedFlowOpen,
-  getAmendedIngredients,
 } from '@/lib/cook-session'
-import { toRecipeIngredients } from '@/lib/cook-amendment'
 import SpringButton from '@/components/ui/SpringButton'
 import { cookedLabel, searchRecipes } from '@/lib/recipe-search'
 
@@ -68,10 +65,14 @@ export default function RecipeBook({
   const [editId, setEditId] = useState<string | null>(null)
   const [deleteId, setDeleteId] = useState<string | null>(null)
   const [importOpen, setImportOpen] = useState(false)
-  const [cookOpen, setCookOpen] = useState(false)
   const [guidedCookOpen, setGuidedCookOpen] = useState(false)
   const [resumeStep, setResumeStep] = useState<number | null>(null)
   const resumeCheckedRef = useRef(false)
+  // Set when the cook-along's deduction lands. The list refresh (`onMutate`)
+  // waits for the cook-along to close: the loader shows its loading state while
+  // it refetches, which unmounts this book and would drop the cook-along before
+  // its feedback step.
+  const cookedInAlongRef = useRef(false)
   // "Resume cooking?" banner (PR #475) — set on a fresh visit that finds a
   // saved session that was NOT left open in this tab (see the fresh-visit
   // vs. reload rule on the resume-check effect below). Null when there is
@@ -125,22 +126,10 @@ export default function RecipeBook({
   const selectedRecipe = recipesWithOverrides.find((r) => r.id === selectedId) ?? null
   const editRecipe = recipesWithOverrides.find((r) => r.id === editId) ?? null
 
-  // #489/#490: a mid-cook amendment confirmed in chat for the recipe being
-  // cooked. It is an overlay on what this cook shows and deducts, read when a
-  // cook surface opens; it is never merged into `recipesWithOverrides`, so the
-  // saved recipe (card, detail, edit) is never changed by it.
-  const selectedRecipeId = selectedRecipe?.id ?? null
-  const amendedIngredients = useMemo(
-    () => (selectedRecipeId && (cookOpen || guidedCookOpen) ? getAmendedIngredients(selectedRecipeId) : null),
-    [selectedRecipeId, cookOpen, guidedCookOpen],
-  )
-  const guidedRecipe = useMemo(
-    () =>
-      selectedRecipe && amendedIngredients
-        ? { ...selectedRecipe, ingredients: toRecipeIngredients(amendedIngredients) }
-        : selectedRecipe,
-    [selectedRecipe, amendedIngredients],
-  )
+  // #489/#490: a mid-cook amendment confirmed in chat is read by the cook-along
+  // itself (`RecipeCookAlong`) when it opens; it is never merged into
+  // `recipesWithOverrides`, so the saved recipe (card, detail, edit) is never
+  // changed by it.
 
   // Issue #441 / PR #475 — resume an in-progress guided cook after a full
   // page reload, but only *directly* re-open the flow when this looks like
@@ -631,44 +620,29 @@ export default function RecipeBook({
         />
       )}
 
-      {/* Cook modal — pantry deduction flow (unchanged) */}
-      {cookOpen && selectedRecipe && (
-        <CookModal
-          recipeId={selectedRecipe.id}
-          recipeTitle={selectedRecipe.title}
-          amendedIngredients={amendedIngredients}
-          onClose={() => setCookOpen(false)}
-          onCooked={() => {
-            onMutate?.()
-          }}
-        />
-      )}
-
-      {/* Guided cook flow — step-by-step Variant E flow (#263).
-          Finishing the flow hands off to CookModal so pantry deduction (the
-          coherent end of the cook story) stays reachable from the library —
-          without it the guided flow would displace the only deduction path. */}
+      {/* The cook-along (One cook path, Kitchen Answers PRD): pantry check,
+          the steps with timers, the deduction and post-cook feedback, all in
+          one place. Abandoning or finishing it comes back to the recipe. */}
       {guidedCookOpen && selectedRecipe && (
-        <GuidedCookFlow
+        <RecipeCookAlong
           key={selectedRecipe.id}
-          recipe={guidedRecipe ?? selectedRecipe}
+          recipe={selectedRecipe}
           initialStep={resumeStep ?? undefined}
           onStepsResolved={(steps) =>
             setStepsOverrides((prev) => ({ ...prev, [selectedRecipe.id]: steps }))
           }
-          onExit={() => {
-            // Deliberate exit back to the plain recipe view — nothing left
-            // to resume (#441). Not the same as `endCookSession`: a later
-            // re-open of guided cook for this recipe should still work.
-            clearActiveCookSession(selectedRecipe.id)
-            setResumeStep(null)
-            setGuidedCookOpen(false)
+          onCooked={() => {
+            cookedInAlongRef.current = true
           }}
-          onFinish={() => {
-            clearActiveCookSession(selectedRecipe.id)
+          onClose={() => {
+            if (cookedInAlongRef.current) {
+              cookedInAlongRef.current = false
+              onMutate?.()
+            }
+            // The cook-along already cleared the resumable session (#441); this
+            // only closes it. A later re-open of this recipe starts fresh.
             setResumeStep(null)
             setGuidedCookOpen(false)
-            setCookOpen(true)
           }}
         />
       )}
