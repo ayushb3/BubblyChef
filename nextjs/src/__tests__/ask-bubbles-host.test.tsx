@@ -185,6 +185,22 @@ describe('AskBubblesHost', () => {
     expect(isShown()).toBe(true)
   })
 
+  it("still runs the link's own click handler (the bell closes its dropdown)", () => {
+    const onNavigate = jest.fn()
+    renderHost(
+      <a href="/chat" data-testid="nudge" onClick={onNavigate}>
+        Low on milk
+      </a>,
+    )
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })
+    act(() => {
+      screen.getByTestId('nudge').dispatchEvent(event)
+    })
+    expect(event.defaultPrevented).toBe(true)
+    expect(onNavigate).toHaveBeenCalledTimes(1)
+    expect(isShown()).toBe(true)
+  })
+
   it('leaves a modified click (new tab) to the browser', () => {
     renderHost(<a href="/chat?ask=x" data-testid="l">x</a>)
     const event = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, metaKey: true })
@@ -211,6 +227,22 @@ describe('AskBubblesHost', () => {
     // Same surface instance re-rendered, not a fresh conversation.
     expect(useChatOptions.mock.calls.every((c) => (c[0] as { skipResume: boolean }).skipResume === false)).toBe(true)
     expect(useChatOptions.mock.calls.length).toBeGreaterThanOrEqual(mounts)
+  })
+
+  it('forgets the conversation on reaching the sign-in page (no thread for the next user)', () => {
+    const { rerender } = renderHost()
+    act(() => openAskBubbles())
+    expect(dialog()).not.toBeNull()
+    mockPathname = '/login'
+    rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <ThemeProvider>
+          <AskBubblesHost />
+        </ThemeProvider>
+      </QueryClientProvider>,
+    )
+    expect(dialog()).toBeNull()
+    expect(isAskBubblesOpen()).toBe(false)
   })
 
   it('closes when the route changes under it', () => {

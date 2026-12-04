@@ -881,7 +881,15 @@ export default function StorageSheet<T extends StoredItem>({
           )}
         </p>
       )}
+      {/* A `/chat` seed link in here (Plan dinner around these, a row's Cook
+          this) opens Ask Bubbles over the kitchen, so the sheet steps aside
+          first: otherwise its focus trap and Escape stay armed behind it. The
+          link itself stays the keyboard target; this only listens. */}
       <div
+        onClick={(event) => {
+          const target = event.target
+          if (target instanceof Element && target.closest('a[href^="/chat"]')) onClose()
+        }}
         id={panelId}
         role={searching ? undefined : 'tabpanel'}
         aria-labelledby={searching ? undefined : tabId(place)}

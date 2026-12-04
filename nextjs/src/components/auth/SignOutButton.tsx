@@ -6,6 +6,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { SignOut } from '@phosphor-icons/react/dist/ssr'
 import { createClient } from '@/lib/supabase/client'
 import SpringButton from '@/components/ui/SpringButton'
+import { clearStoredConversationId } from '@/hooks/chat/conversation-storage'
 
 export default function SignOutButton() {
   const router = useRouter()
@@ -27,6 +28,8 @@ export default function SignOutButton() {
     // particular derives an award popup from the bubbles balance delta, so
     // a stale cache can show user B an award computed off user A's balance.
     queryClient.clear()
+    // Same for the chat thread Ask Bubbles resumes (it is not user-scoped).
+    clearStoredConversationId()
     router.push('/login')
     router.refresh()
   }

@@ -170,6 +170,16 @@ describe('Scene view', () => {
     expect(params.get('with')).toBe('romaine|chicken thighs')
   })
 
+  it('steps aside when one of its /chat links is tapped (Ask Bubbles opens over the kitchen)', () => {
+    const onClose = jest.fn()
+    render(<Harness onClose={onClose} />)
+    const link = screen.getByRole('link', { name: 'Plan dinner around these' })
+    // The Ask Bubbles host prevents the navigation; the sheet only listens.
+    link.addEventListener('click', (e) => e.preventDefault())
+    fireEvent.click(link)
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
   it('shows no Use first row when nothing needs using', () => {
     render(<Harness initialPlace="shelves" />)
     expect(screen.queryByRole('region', { name: 'Use first' })).not.toBeInTheDocument()

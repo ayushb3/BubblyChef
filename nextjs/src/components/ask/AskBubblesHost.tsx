@@ -14,7 +14,7 @@
  *   A bare open keeps whatever is there.
  * - Leaving for another page from inside it (a recipe, the cook-along, a meal)
  *   closes it; so does any route change, except the `/chat` redirect that
- *   opened it.
+ *   opened it. Reaching the sign-in page drops the conversation entirely.
  * - In-app links to `/chat?…` (the seed links in `lib/chat-seed.ts`, used by
  *   the kitchen wall, storage sheet, bell and home card) open the overlay in
  *   place instead of navigating. A link opened in a new tab still goes to
@@ -62,6 +62,11 @@ function chatLinkHref(event: MouseEvent): string | null {
   }
   if (url.origin !== window.location.origin || url.pathname !== ASK_BUBBLES_PATH) return null
   return `${url.pathname}${url.search}`
+}
+
+/** The sign-in pages: reaching one means nobody is signed in. */
+function isSignInPath(pathname: string | null): boolean {
+  return pathname === '/login' || (pathname?.startsWith('/auth') ?? false)
 }
 
 /** The sheet's close key, the header's right slot. */
@@ -147,6 +152,9 @@ export default function AskBubblesHost() {
   if (lastPath !== pathname) {
     setLastPath(pathname)
     if (lastPath !== ASK_BUBBLES_PATH) setOpen(false)
+    // Signed out: forget the thread, so the next person to sign in on this
+    // tab never sees it (sign-out and sign-in are client navigations).
+    if (isSignInPath(pathname)) setConversation(null)
   }
 
   // In-app `/chat?…` links open the overlay in place. Capture on window, so it
@@ -155,10 +163,10 @@ export default function AskBubblesHost() {
     const onClick = (event: MouseEvent) => {
       const href = chatLinkHref(event)
       if (!href) return
+      // preventDefault only: the link's own onClick still runs (the bell
+      // closes its dropdown, the storage sheet steps aside), and Next's Link
+      // skips its navigation for a default-prevented click.
       event.preventDefault()
-      // Deliberate: the Link's own handler must not also run, or it would
-      // client-navigate to /chat (and bounce home) under the open sheet.
-      event.stopPropagation()
       openAskBubbles({ href })
     }
     window.addEventListener('click', onClick, true)
