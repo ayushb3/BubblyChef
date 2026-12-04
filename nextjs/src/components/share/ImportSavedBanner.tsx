@@ -8,12 +8,19 @@
  */
 
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'next/navigation'
+
+type SavedKind = 'new' | 'existing'
+
+// Read once, client side. The recipe page mounts this only after its recipe
+// has loaded in the browser, so there is no server render to mismatch.
+function readSavedParam(): SavedKind | null {
+  if (typeof window === 'undefined') return null
+  const saved = new URLSearchParams(window.location.search).get('saved')
+  return saved === 'new' || saved === 'existing' ? saved : null
+}
 
 export default function ImportSavedBanner() {
-  const params = useSearchParams()
-  const saved = params.get('saved')
-  const [kind] = useState(saved === 'new' || saved === 'existing' ? saved : null)
+  const [kind] = useState(readSavedParam)
   const [open, setOpen] = useState(kind !== null)
 
   useEffect(() => {

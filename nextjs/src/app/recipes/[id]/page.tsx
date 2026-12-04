@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -232,9 +232,7 @@ export default function RecipeDetailPage() {
           </FadeInView>
 
           {/* "Saved" after a shared import (?saved=new|existing). */}
-          <Suspense>
-            <ImportSavedBanner />
-          </Suspense>
+          <ImportSavedBanner />
 
           {/* Title */}
           <FadeInView delay={0.05}>
