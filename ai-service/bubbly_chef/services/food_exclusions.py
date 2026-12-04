@@ -16,6 +16,7 @@ raises: an exclusions lookup failure must not break recipe generation or chat.
 
 import logging
 from dataclasses import dataclass
+from typing import Any
 
 from bubbly_chef.domain.diet_terms import norm_label
 from bubbly_chef.prompts.recipe import ALLERGY_NEVER_TEMPLATE, DISLIKES_TEMPLATE
@@ -66,6 +67,16 @@ async def get_stored_food_exclusions(user_id: str) -> FoodExclusions:
         logger.warning("Could not fetch food exclusions for %s: %s", user_id, e)
         return FoodExclusions()
 
+    return exclusions_from_profile(profile)
+
+
+def exclusions_from_profile(profile: dict[str, Any] | None) -> FoodExclusions:
+    """The allergies and dislikes on an already-read profile row (no I/O).
+
+    For callers that read the profile once for several settings. A missing row or
+    column means "nothing stored". An entry that is both an allergy and a dislike
+    is an allergy only.
+    """
     if not profile:
         return FoodExclusions()
 

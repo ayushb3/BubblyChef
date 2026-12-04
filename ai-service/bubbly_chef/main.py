@@ -22,12 +22,14 @@ import bubbly_chef.services.url_extractor as _url_extractor_registration  # noqa
 from bubbly_chef.api.routes import (
     chat,
     dashboard,
+    feedback,
     grocery,
     ingest,
     meals_ai,
     pantry,
     recipes_ai,
     scan,
+    suggestions,
     workflows,
 )
 from bubbly_chef.config import settings
@@ -139,6 +141,8 @@ def create_app() -> FastAPI:
     app.include_router(pantry.router)
     app.include_router(dashboard.router)
     app.include_router(grocery.router)
+    app.include_router(suggestions.router)
+    app.include_router(feedback.router)
 
     return app
 
