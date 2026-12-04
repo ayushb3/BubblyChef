@@ -68,6 +68,11 @@ export default function RecipeBook({
   const [guidedCookOpen, setGuidedCookOpen] = useState(false)
   const [resumeStep, setResumeStep] = useState<number | null>(null)
   const resumeCheckedRef = useRef(false)
+  // Set when the cook-along's deduction lands. The list refresh (`onMutate`)
+  // waits for the cook-along to close: the loader shows its loading state while
+  // it refetches, which unmounts this book and would drop the cook-along before
+  // its feedback step.
+  const cookedInAlongRef = useRef(false)
   // "Resume cooking?" banner (PR #475) — set on a fresh visit that finds a
   // saved session that was NOT left open in this tab (see the fresh-visit
   // vs. reload rule on the resume-check effect below). Null when there is
@@ -626,8 +631,14 @@ export default function RecipeBook({
           onStepsResolved={(steps) =>
             setStepsOverrides((prev) => ({ ...prev, [selectedRecipe.id]: steps }))
           }
-          onCooked={() => onMutate?.()}
+          onCooked={() => {
+            cookedInAlongRef.current = true
+          }}
           onClose={() => {
+            if (cookedInAlongRef.current) {
+              cookedInAlongRef.current = false
+              onMutate?.()
+            }
             // The cook-along already cleared the resumable session (#441); this
             // only closes it. A later re-open of this recipe starts fresh.
             setResumeStep(null)
