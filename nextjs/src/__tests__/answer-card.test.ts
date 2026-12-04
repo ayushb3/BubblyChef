@@ -123,6 +123,18 @@ describe('picksUsing', () => {
     expect(picksUsing(more, 'Eggplants').map((p) => p.title)).toEqual(['Roast eggplant'])
   })
 
+  it('matches plurals either way: apples/apple, tomatoes/tomato, cheeses/cheese', () => {
+    const idea = pick({
+      kind: 'generated', generated: true, recipe_id: null, title: 'Apple crumble', why: 'a new idea',
+      uses: [], ingredients: ['apple', 'flour', 'tomato', 'cheese'],
+    })
+    expect(picksUsing([idea], 'Apples')).toHaveLength(1)
+    expect(picksUsing([idea], 'tomatoes')).toHaveLength(1)
+    expect(picksUsing([idea], 'cheeses')).toHaveLength(1)
+    expect(picksUsing([pick({ uses: ['grapes'] })], 'grape')).toHaveLength(1)
+    expect(picksUsing([idea], 'apricots')).toEqual([])
+  })
+
   it('is empty when nothing uses it', () => {
     expect(picksUsing(picks, 'kale')).toEqual([])
   })

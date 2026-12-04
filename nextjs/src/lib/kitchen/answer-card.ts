@@ -84,14 +84,27 @@ export function rescueLabel(daysUntil: number): string {
   return `expires in ${daysUntil} days`
 }
 
-/** Lower-case words, each with a plural "s"/"es" taken off ("Eggs" -> "egg"). */
+/** Lower-case words: "Baby Spinach!" -> ["baby", "spinach"]. */
 function words(s: string): string[] {
-  return s
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter(Boolean)
-    .map((w) => (w.length > 3 && w.endsWith('es') && !w.endsWith('ses') ? w.slice(0, -2) : w))
-    .map((w) => (w.length > 2 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w))
+  return s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
+}
+
+/**
+ * The forms a word could be the plural of: itself, less an "s", less an "es".
+ * No single stemming rule gets apples/apple, tomatoes/tomato and cheeses/cheese
+ * all right, but comparing these small sets does.
+ */
+function forms(w: string): string[] {
+  const out = [w]
+  if (w.length > 2 && w.endsWith('s')) out.push(w.slice(0, -1))
+  if (w.length > 3 && w.endsWith('es')) out.push(w.slice(0, -2))
+  return out
+}
+
+/** Same word, allowing for a plural on either side. */
+function sameWord(a: string, b: string): boolean {
+  const fa = forms(a)
+  return forms(b).some((f) => fa.includes(f))
 }
 
 /**
@@ -102,8 +115,8 @@ function words(s: string): string[] {
 function mentions(text: string, item: string): boolean {
   const need = words(item)
   if (need.length === 0) return false
-  const have = new Set(words(text))
-  return need.every((w) => have.has(w))
+  const have = words(text)
+  return need.every((w) => have.some((h) => sameWord(w, h)))
 }
 
 /** Either name covers the other: "baby spinach" and "spinach" are one food. */
