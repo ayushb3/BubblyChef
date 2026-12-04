@@ -16,6 +16,12 @@ requires-python = ">=3.11"
 # re-run the full test suite against the frozen versions before committing.
 dependencies = [
     "fastapi>=0.110.0",
+    # Temporary cap: opentelemetry-api 1.46 deprecated `opentelemetry._logs`, and
+    # fastapi's telemetry module (0.164+) then calls get_logger with arguments the
+    # 1.46 shim rejects, which breaks every streamed route
+    # (test_chat_stream_returns_sse). Lift it once fastapi or opentelemetry fixes
+    # that clash upstream. Production installs requirements.lock, unaffected.
+    "opentelemetry-api<1.46",
     "uvicorn[standard]>=0.27.0",
     "pydantic>=2.0",
     "pydantic-settings>=2.0",
