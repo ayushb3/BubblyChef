@@ -84,6 +84,20 @@ export default function AskBubblesHost() {
   const reduceMotion = useReducedMotion()
   const [conversation, setConversation] = useState<Conversation | null>(null)
   const [open, setOpen] = useState(false)
+  // True from a close until its animation ends: the sheet stays drawn (fading
+  // out) but takes no taps. Adjusted while rendering when `open` turns false.
+  const [closing, setClosing] = useState(false)
+  const [wasOpen, setWasOpen] = useState(open)
+  if (wasOpen !== open) {
+    setWasOpen(open)
+    setClosing(!open && !reduceMotion)
+  }
+  // Backstop: a close always ends, even if the animation never reports back.
+  useEffect(() => {
+    if (!closing) return
+    const timer = setTimeout(() => setClosing(false), 400)
+    return () => clearTimeout(timer)
+  }, [closing])
   const dialogRef = useRef<HTMLDivElement>(null)
   const returnFocusRef = useRef<HTMLElement | null>(null)
 
@@ -199,16 +213,22 @@ export default function AskBubblesHost() {
       tabIndex={-1}
       data-testid="ask-bubbles"
       initial={false}
-      animate={
-        open
-          ? { opacity: 1, y: 0, display: 'flex' }
-          : { opacity: 0, y: 24, transitionEnd: { display: 'none' } }
-      }
+      animate={open ? { opacity: 1, y: 0 } : { opacity: 0, y: 24 }}
       transition={{ duration: reduceMotion ? 0 : 0.2, ease: 'easeOut' }}
+      onAnimationComplete={() => {
+        if (!open) setClosing(false)
+      }}
       // Above the bottom nav (z-50) and the timer dock (z-40), and stopping at
       // the dock's top so a running timer stays visible (issue #848).
       className="fixed inset-x-0 top-0 z-[60] flex-col bg-[var(--color-bg)] outline-none"
-      style={{ bottom: 'var(--timer-dock-h, 0px)', display: 'none' }}
+      // Shown while open and while the close animation plays; never takes a tap
+      // once closing starts. React owns `display`, not the animation, so a closed
+      // sheet can never sit invisible over the page and swallow its taps.
+      style={{
+        bottom: 'var(--timer-dock-h, 0px)',
+        display: open || closing ? 'flex' : 'none',
+        pointerEvents: open ? 'auto' : 'none',
+      }}
     >
       <ChatSurface
         key={conversation.key}

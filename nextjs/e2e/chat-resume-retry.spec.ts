@@ -14,6 +14,7 @@
 // NOTE: @ts-nocheck matches the other specs — '@playwright/test' has no type
 // declarations in this repo yet (issue #149). Do NOT fix here.
 import { test, expect } from './fixtures/auth';
+import { isAiServiceRoute } from './support/ai-routes';
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -76,7 +77,7 @@ const okReply = (text) =>
 async function stub(page, { history, stream }) {
   // Block every AI route first; Playwright runs the most recently registered
   // handler first, so the specific stubs below win and anything else is cut off.
-  await page.route('**/v1/**', (route) => route.abort('blockedbyclient'));
+  await page.route(isAiServiceRoute, (route) => route.abort('blockedbyclient'));
   await page.route('**/health/ai', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ai_available: true }) }),
   );

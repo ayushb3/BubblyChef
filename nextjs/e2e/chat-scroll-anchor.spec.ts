@@ -162,7 +162,7 @@ test.describe('chat anchors a new reply to the top (#811)', () => {
     await expect(page.getByTestId('jump-to-latest')).toBeVisible();
 
     await page.getByRole('button', { name: 'New Chat' }).click();
-    await expect(page.getByText('Ask Bubbles', { exact: true })).toBeVisible();
+    await expect(page.getByTestId('ask-bubbles').getByText('Ask Bubbles', { exact: true })).toBeVisible();
     await expect(page.getByTestId('jump-to-latest')).toHaveCount(0);
   });
 });

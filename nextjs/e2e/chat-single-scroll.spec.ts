@@ -63,7 +63,7 @@ test.describe('chat scrolls in one place only (#731)', () => {
 
     expect(await pageScrolls(page)).toBe(false);
 
-    const header = page.getByRole('heading', { name: 'BubblyChef' });
+    const header = page.getByTestId('ask-bubbles').getByRole('heading', { name: 'BubblyChef' });
     const composer = page.getByLabel('Message Bubbly');
     const headerTop = (await header.boundingBox()).y;
     const composerTop = (await composer.boundingBox()).y;

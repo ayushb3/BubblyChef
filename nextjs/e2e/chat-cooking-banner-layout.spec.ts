@@ -15,6 +15,7 @@
 // NOTE: @ts-nocheck matches the other specs — '@playwright/test' has no type
 // declarations in this repo yet (issue #149). Do NOT fix here.
 import { test, expect } from './fixtures/auth';
+import { isAiServiceRoute } from './support/ai-routes';
 
 const RECIPE_ID = 'e2e-900-recipe';
 
@@ -43,7 +44,7 @@ test.use({ viewport: { width: 412, height: 915 } });
 
 async function stub(page) {
   // Block every AI route by default; allow only what is stubbed below.
-  await page.route('**/v1/**', (route) =>
+  await page.route(isAiServiceRoute, (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }),
   );
   await page.route('**/v1/chat/history/**', (route) =>
@@ -90,7 +91,7 @@ test.describe('chat cooking banner layout (#900)', () => {
     await expect(page.getByText('Cooking now')).toBeVisible();
     await page.waitForTimeout(1000);
 
-    const header = page.getByRole('heading', { name: 'BubblyChef' });
+    const header = page.getByTestId('ask-bubbles').getByRole('heading', { name: 'BubblyChef' });
     expect(await page.evaluate(() => document.scrollingElement.scrollTop)).toBe(0);
     await expect(header).toBeInViewport();
     expect(await gapAboveNav(page)).toBeLessThanOrEqual(1);
@@ -130,7 +131,7 @@ test.describe('chat cooking banner layout (#900)', () => {
 
     await shot(page, 'banner-after-document-scroll');
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
-    await expect(page.getByRole('heading', { name: 'BubblyChef' })).toBeInViewport();
+    await expect(page.getByTestId('ask-bubbles').getByRole('heading', { name: 'BubblyChef' })).toBeInViewport();
     expect(await gapAboveNav(page)).toBeLessThanOrEqual(1);
   });
 

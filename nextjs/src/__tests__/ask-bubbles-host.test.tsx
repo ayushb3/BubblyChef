@@ -193,13 +193,16 @@ describe('AskBubblesHost', () => {
     expect(dialog()).toBeNull()
   })
 
-  it('closes on the close key and on Escape, keeping the conversation mounted', () => {
+  it('closes on the close key and on Escape, keeping the conversation mounted', async () => {
     renderHost()
     act(() => openAskBubbles())
     act(() => screen.getByRole('button', { name: 'Close Ask Bubbles' }).click())
     expect(isAskBubblesOpen()).toBe(false)
     expect(dialog()).not.toBeNull()
     expect(dialog()).toHaveAttribute('aria-hidden', 'true')
+    // A closed sheet never takes a tap, and stops being drawn once it has faded.
+    expect(dialog()).toHaveStyle({ pointerEvents: 'none' })
+    await waitFor(() => expect(dialog()).toHaveStyle({ display: 'none' }))
     const mounts = useChatOptions.mock.calls.length
     act(() => openAskBubbles())
     expect(isShown()).toBe(true)
