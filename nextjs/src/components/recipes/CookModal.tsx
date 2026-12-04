@@ -64,6 +64,16 @@ interface CookModalProps {
    * for the recipe as saved, before any amendment).
    */
   amendedIngredients?: MealCookIngredient[] | null
+  /**
+   * Where a confirmed cook goes next (One cook path, Kitchen Answers PRD). When
+   * given, the success state hands off here (after the same short pause, or on
+   * Continue / Not now / Add to library) instead of redirecting to chat; the
+   * cook-along uses it to show the feedback step. Called once, after `onCooked`
+   * and `onClose`.
+   */
+  onDone?: () => void
+  /** PixelSheet stacking layer: `'cook'` when opened over the full-screen cook-along. */
+  layer?: 'sheet' | 'cook'
 }
 
 type ModalState = 'loading' | 'review' | 'confirming' | 'success' | 'error'
@@ -106,6 +116,8 @@ export default function CookModal({
   mode = 'confirm',
   onStartCooking,
   amendedIngredients = null,
+  onDone,
+  layer = 'sheet',
 }: CookModalProps) {
   const router = useRouter()
   const queryClient = useQueryClient()
@@ -163,7 +175,8 @@ export default function CookModal({
     continuedRef.current = true
     onCooked()
     onClose()
-    router.push(`/chat?cooking=${encodeURIComponent(recipeId)}`)
+    if (onDone) onDone()
+    else router.push(`/chat?cooking=${encodeURIComponent(recipeId)}`)
   }
   const dismiss = () => {
     if (pausedForNotice) continueToChat()
@@ -264,6 +277,7 @@ export default function CookModal({
   return (
     <PixelSheet
       open
+      layer={layer}
       onClose={dismiss}
       title={mode === 'preview' ? "What you'll use" : 'Mark as cooked'}
       titleId="cook-modal-title"
@@ -391,7 +405,7 @@ export default function CookModal({
               </p>
               <div className="flex gap-2 w-full mt-1">
                 <button
-                  onClick={() => { onCooked(); onClose() }}
+                  onClick={() => { onCooked(); onClose(); onDone?.() }}
                   className="font-sans flex-1 py-2 rounded-full text-sm font-bold border border-[var(--color-border)] text-[var(--color-muted)] active:scale-95 transition-transform"
                 >
                   Not now
@@ -401,7 +415,7 @@ export default function CookModal({
                     if (!onAddToLibrary) return
                     setAddingToLibrary(true)
                     try { await onAddToLibrary() } finally { setAddingToLibrary(false) }
-                    onCooked(); onClose()
+                    onCooked(); onClose(); onDone?.()
                   }}
                   disabled={addingToLibrary}
                   className="font-sans flex-1 py-2 rounded-full text-sm font-bold text-white disabled:opacity-50 active:scale-95 transition-transform"
@@ -426,7 +440,7 @@ export default function CookModal({
             <p
               className="font-sans text-xs text-[var(--color-muted)] mt-1"
             >
-              Ingredients deducted — taking you to chat.
+              {onDone ? 'Ingredients deducted.' : 'Ingredients deducted — taking you to chat.'}
             </p>
           )}
         </div>

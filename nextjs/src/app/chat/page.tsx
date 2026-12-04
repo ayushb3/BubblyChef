@@ -48,6 +48,7 @@ import {
   clearAmendedCook,
 } from '@/lib/cook-session'
 import { amendedLinesFromProposal } from '@/lib/cook-amendment'
+import { recipeCookHref } from '@/lib/recipe-cook-href'
 import { useStarterContext } from '@/lib/api/starter-context'
 import { rankStarterPills } from '@/lib/starter-pills'
 import type { Recipe } from '@/components/recipes/RecipePage'
@@ -774,34 +775,14 @@ function ChatSurface() {
     }
   }
 
-  // Acts on the match by id — the same contract the single-match card's
-  // "Cook this" action uses (`/chat?cooking=<id>`, read reactively via
-  // `useSearchParams` above). Deliberately NOT sendMessage(match.title):
-  // re-sending the bare title falls through to the LLM intent classifier,
-  // which has no saved-recipe re-pick shortcut and can generate a
-  // near-duplicate recipe instead of pinning the existing one (PR #614
-  // review, finding 1).
-  //
-  // startCookSession(id) must run before the navigation, same as the
-  // existing pin path at the "Start cooking" handler below: `isCookSessionEnded`
-  // is localStorage-backed and survives across sessions, so for a recipe the
-  // user already finished cooking, the ?cooking= param would otherwise be
-  // stripped straight back out by the isCookSessionEnded effect above,
-  // making the tap a silent no-op for exactly the recipes people look up
-  // most (PR #614 re-review).
-  //
-  // Also clear a stale `dismissedRecipeId` for this same match. `cookingRecipe`
-  // is gated on `cookingRecipeId !== dismissedRecipeId`, and dismissing the
-  // banner sets `dismissedRecipeId` to the recipe's id without ever clearing
-  // it — so tap → dismiss the banner → tap the same card again would
-  // re-set the same ?cooking=<id> param but the banner stays hidden, since
-  // dismissedRecipeId still matches it. An explicit re-tap is a fresh
-  // decision to cook this recipe, so it overrides an earlier dismissal
-  // (PR #614 round-3 review).
+  // "Cook this" on a saved-recipe match. One cook path (Kitchen Answers PRD):
+  // like every other Cook button it opens the cook-along by id, instead of
+  // pinning the recipe to chat (#614's `?cooking=` pin). Acting by id is still
+  // the point — re-sending the bare title would fall through to the intent
+  // classifier and could generate a near-duplicate recipe (PR #614 review).
+  // The cook-along has its own Ask Bubbly and returns here when it's over.
   const handlePickSavedRecipe = (match: SavedRecipeMatch) => {
-    startCookSession(match.id)
-    setDismissedRecipeId((prev) => (prev === match.id ? null : prev))
-    router.replace(`/chat?cooking=${encodeURIComponent(match.id)}`, { scroll: false })
+    router.push(recipeCookHref(match.id, 'chat'))
   }
 
   const handleConfirmChoice = (
@@ -985,19 +966,12 @@ function ChatSurface() {
                 savedRecipeId={savedRecipeIds[msg.id] ?? null}
                 isSavedDraft={draftRecipeIds.has(msg.id)}
                 onCookWithMe={(recipe) => {
-                  const title = recipe.title ?? 'Recipe'
                   setCookPending((prev) => new Set(prev).add(msg.id))
-                  ensureRecipeId(msg.id, recipe).then(({ id: recipeId, isDraft }) => {
-                    // Show what the cook will cost the pantry BEFORE starting,
-                    // not as an audit afterwards (#267). Nothing is deducted
-                    // here — "Start cooking" pins the session as before.
-                    setCookTarget({
-                      recipeId,
-                      recipeTitle: title,
-                      isDraft,
-                      mode: 'preview',
-                      msgId: msg.id,
-                    })
+                  ensureRecipeId(msg.id, recipe).then(({ id: recipeId }) => {
+                    // One cook path (Kitchen Answers PRD): Cook goes straight to
+                    // the cook-along, whose first step is the pantry check (the
+                    // old #267 preview sheet). It comes back here when it's over.
+                    router.push(recipeCookHref(recipeId, 'chat'))
                   }).catch(() => {
                     // POST failed — pending cleared in finally; buttons re-enable
                   })

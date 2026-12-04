@@ -14,6 +14,9 @@ import MealCookSheet, { type MealCookSheetState } from '@/components/meal/MealCo
 import MealTimelineSheet from '@/components/meal/MealTimelineSheet'
 import MealTimelineTable from '@/components/meal/MealTimelineTable'
 import MealIngredientsSheet from '@/components/meal/MealIngredientsSheet'
+import MealToBuyLine from '@/components/meal/MealToBuyLine'
+import CookFeedbackStep from '@/components/cook/CookFeedbackStep'
+import { submitFeedback } from '@/lib/api/feedback'
 import SpringButton from '@/components/ui/SpringButton'
 import AskBubblesOverlay, { type AskBubblesAmendment } from '@/components/cook/AskBubblesOverlay'
 import { fetchMeal, requestMealCookProposal, confirmMealCook, MealCookError } from '@/lib/api/meals'
@@ -132,6 +135,12 @@ export default function MealCookPage() {
   // step at that instant: the Now card advancing while the overlay is open
   // (a timer completing) must not move the pin onto a different dish.
   const [askPin, setAskPin] = useState<AskPin | null>(null)
+  // One cook path (Kitchen Answers PRD): once the cook is over, the feedback
+  // step replaces the finished screen. `deducted` says whether the pantry was
+  // updated. Null while cooking.
+  const [feedbackFor, setFeedbackFor] = useState<{ deducted: boolean } | null>(null)
+  // "Stop cooking" asks once before abandoning the cook-along.
+  const [confirmStop, setConfirmStop] = useState(false)
   // Guards the restore effect against React 18 StrictMode's synthetic
   // double-invoke in dev — same discipline as the meal screen's
   // `attemptedStepsRef` (issue #652): a ref persists across that remount,
@@ -583,6 +592,23 @@ export default function MealCookPage() {
       for (const timerId of timerIdsToDismiss(session)) dismissTimer(timerId)
     }
     endMealCookSession(id)
+    // Something was cooked (Skip pantry update): still ask how it went. Nothing
+    // cooked (Back to meal): there is nothing to rate.
+    if (canDeduct) setFeedbackFor({ deducted: false })
+    else router.push(`/meals/${id}`)
+  }
+
+  // Abandon mid-cook (One cook path): the session ends with no pantry write and
+  // no feedback; its dock timers go with it.
+  function handleStopCooking() {
+    if (session) {
+      for (const timerId of timerIdsToDismiss(session)) dismissTimer(timerId)
+    }
+    endMealCookSession(id)
+    router.push(`/meals/${id}`)
+  }
+
+  function leaveAfterFeedback() {
     router.push(`/meals/${id}`)
   }
 
@@ -676,7 +702,9 @@ export default function MealCookPage() {
       // (`handleSheetBackToMeal`) is the way on.
       if (mountedRef.current && !hasSkipped) {
         redirectTimerRef.current = setTimeout(() => {
-          router.push(`/meals/${id}`)
+          // One cook path: the feedback step, not straight back to the meal.
+          setSheetOpen(false)
+          setFeedbackFor({ deducted: true })
         }, 1200)
       }
     } catch (err) {
@@ -751,6 +779,13 @@ export default function MealCookPage() {
    * landed.
    */
   function handleSheetBackToMeal() {
+    // Success with a skipped-items notice: the deduction landed and the session
+    // already ended (`doConfirm`), so this is the way on to feedback.
+    if (sheetState === 'success') {
+      setSheetOpen(false)
+      setFeedbackFor({ deducted: true })
+      return
+    }
     if (errorKind === 'dish_mismatch') {
       queryClient.invalidateQueries({ queryKey: ['meal', id] })
       router.push(`/meals/${id}`)
@@ -869,8 +904,8 @@ export default function MealCookPage() {
           </button>
         </div>
 
-        {stream.now.kind !== 'finished' && (
-          <div className="flex">
+        {stream.now.kind !== 'finished' && !feedbackFor && (
+          <div className="flex flex-wrap items-center gap-2">
             <SpringButton
               variant="secondary"
               size="sm"
@@ -880,10 +915,56 @@ export default function MealCookPage() {
             >
               Ingredients
             </SpringButton>
+            {confirmStop ? (
+              <span className="flex items-center gap-2 text-sm font-semibold text-[color:var(--color-text)]" role="group" aria-label="Stop cooking?">
+                Stop cooking?
+                <SpringButton variant="danger" size="sm" onClick={handleStopCooking} data-testid="meal-cook-stop-confirm">
+                  Stop
+                </SpringButton>
+                <SpringButton variant="secondary" size="sm" onClick={() => setConfirmStop(false)}>
+                  Keep cooking
+                </SpringButton>
+              </span>
+            ) : (
+              <SpringButton
+                variant="secondary"
+                size="sm"
+                onClick={() => setConfirmStop(true)}
+                data-testid="meal-cook-stop"
+              >
+                Stop cooking
+              </SpringButton>
+            )}
           </div>
         )}
 
-        {stream.now.kind === 'finished' ? (
+        {/* The pantry check (One cook path): what this meal still needs, one tap
+            onto the grocery list, until the first step is under way. Same query
+            key as the meal screen's line, so it is usually already cached. */}
+        {stream.now.kind !== 'finished' && !feedbackFor && Object.keys(session.steps).length === 0 && (
+          <section aria-label="Pantry check" data-testid="meal-cook-pantry-check">
+            <p className="mb-1 text-xs font-bold uppercase tracking-wide text-[color:var(--color-muted)]">
+              Before you start · pantry check
+            </p>
+            <MealToBuyLine
+              mealId={meal.id}
+              signature={`${meal.servings}:${dishIds.join(',')}`}
+            />
+          </section>
+        )}
+
+        {feedbackFor ? (
+          <CookFeedbackStep
+            title={meal.title}
+            headline={feedbackFor.deducted ? 'Pantry updated!' : 'Dinner’s done!'}
+            onSubmit={(answers) => {
+              // Fire and forget: feedback never holds up leaving the cook.
+              void submitFeedback({ mealId: id, ...answers, deducted: feedbackFor.deducted })
+              leaveAfterFeedback()
+            }}
+            onSkip={leaveAfterFeedback}
+          />
+        ) : stream.now.kind === 'finished' ? (
           <MealCookFinished
             mealTitle={meal.title}
             skippedDishTitles={skippedDishTitles}

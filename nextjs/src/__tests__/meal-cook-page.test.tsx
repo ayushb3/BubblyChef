@@ -37,6 +37,16 @@ import { MealCookError } from '@/lib/api/meals'
 // the page) calls `streamChatMessage`; mocked exactly as
 // `ask-bubbles-overlay.test.tsx` mocks it for the component in isolation.
 jest.mock('@/lib/api/chat', () => ({ streamChatMessage: jest.fn() }))
+const submitFeedback = jest.fn((..._args: unknown[]) => Promise.resolve(false))
+jest.mock('@/lib/api/feedback', () => ({
+  submitFeedback: (...args: unknown[]) => submitFeedback(...args),
+}))
+// The pantry check's "N to buy" line has its own tests (meal-to-buy-line);
+// stubbed here so this page's "no other request" checks stay about the page.
+jest.mock('@/components/meal/MealToBuyLine', () => ({
+  __esModule: true,
+  default: () => <div data-testid="meal-to-buy-stub" />,
+}))
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const streamChatMessageMock = require('@/lib/api/chat').streamChatMessage as jest.Mock
 
@@ -206,6 +216,15 @@ beforeEach(() => {
 afterEach(() => {
   jest.useRealTimers()
 })
+
+
+/** One cook path: a finished cook shows the feedback step; Skip goes back to the meal. */
+function skipFeedback() {
+  expect(screen.getByTestId('cook-feedback')).toBeInTheDocument()
+  act(() => {
+    screen.getByTestId('cook-feedback-skip').click()
+  })
+}
 
 describe('MealCookPage — restore / redirect', () => {
   it('redirects to the meal screen when there is no active session', async () => {
@@ -718,6 +737,7 @@ describe('MealCookPage — finished: confirm', () => {
     act(() => {
       jest.advanceTimersByTime(1200)
     })
+    skipFeedback() // One cook path: the finish lands on feedback first
     expect(pushMock).toHaveBeenCalledWith('/meals/meal-1')
 
     unmount()
@@ -843,6 +863,7 @@ describe('MealCookPage — finished: confirm_in_progress', () => {
     act(() => {
       jest.advanceTimersByTime(1200)
     })
+    skipFeedback() // One cook path: the finish lands on feedback first
     expect(pushMock).toHaveBeenCalledWith('/meals/meal-1')
   })
 
@@ -921,6 +942,7 @@ describe('MealCookPage — finished: closing without acting', () => {
     })
 
     expect(isMealCookSessionEnded('meal-1')).toBe(true)
+    skipFeedback() // One cook path: the finish lands on feedback first
     expect(pushMock).toHaveBeenCalledWith('/meals/meal-1')
     expect(requestMealCookProposal).not.toHaveBeenCalled()
     expect(confirmMealCook).not.toHaveBeenCalled()
@@ -1576,6 +1598,7 @@ describe('MealCookPage — deductions the server skipped (issue #621)', () => {
     act(() => {
       screen.getByRole('button', { name: 'Back to meal' }).click()
     })
+    skipFeedback() // One cook path: the finish lands on feedback first
     expect(pushMock).toHaveBeenCalledWith('/meals/meal-1')
   })
 
@@ -1587,6 +1610,7 @@ describe('MealCookPage — deductions the server skipped (issue #621)', () => {
     act(() => {
       screen.getByRole('button', { name: 'Close' }).click()
     })
+    skipFeedback() // One cook path: the finish lands on feedback first
     expect(pushMock).toHaveBeenCalledWith('/meals/meal-1')
   })
 
@@ -1596,6 +1620,7 @@ describe('MealCookPage — deductions the server skipped (issue #621)', () => {
     await waitFor(() => expect(screen.getByTestId('skipped-deductions-notice')).toBeInTheDocument())
 
     fireEvent.keyDown(document, { key: 'Escape' })
+    skipFeedback() // One cook path: the finish lands on feedback first
     expect(pushMock).toHaveBeenCalledWith('/meals/meal-1')
   })
 
@@ -1609,6 +1634,96 @@ describe('MealCookPage — deductions the server skipped (issue #621)', () => {
     act(() => {
       jest.advanceTimersByTime(1200)
     })
+    skipFeedback() // One cook path: the finish lands on feedback first
     expect(pushMock).toHaveBeenCalledWith('/meals/meal-1')
+  })
+})
+
+describe('MealCookPage — one cook path (Kitchen Answers PRD)', () => {
+  it('shows the pantry check before the first step, and not once cooking is under way', async () => {
+    seedSession(Date.now())
+    const { unmount } = renderPage()
+    await waitFor(() => expect(screen.getByTestId('meal-cook-pantry-check')).toBeInTheDocument())
+    expect(screen.getByTestId('meal-to-buy-stub')).toBeInTheDocument()
+    unmount()
+
+    await renderFinishedLive(Date.now() - 20 * 60_000)
+    expect(screen.queryByTestId('meal-cook-pantry-check')).not.toBeInTheDocument()
+  })
+
+  it('Stop cooking asks once, then ends the session with no pantry write', async () => {
+    seedSession(Date.now())
+    renderPage()
+    await waitFor(() => expect(screen.getByTestId('meal-cook-stop')).toBeInTheDocument())
+
+    act(() => {
+      screen.getByTestId('meal-cook-stop').click()
+    })
+    expect(isMealCookSessionEnded('meal-1')).toBe(false)
+    act(() => {
+      screen.getByTestId('meal-cook-stop-confirm').click()
+    })
+
+    expect(isMealCookSessionEnded('meal-1')).toBe(true)
+    expect(pushMock).toHaveBeenCalledWith('/meals/meal-1')
+    expect(requestMealCookProposal).not.toHaveBeenCalled()
+    expect(confirmMealCook).not.toHaveBeenCalled()
+    expect(submitFeedback).not.toHaveBeenCalled()
+  })
+
+  it('after the deduction, the feedback step sends thumbs + would-make-again for the meal', async () => {
+    jest.useFakeTimers()
+    requestMealCookProposal.mockResolvedValue(baseProposal())
+    confirmMealCook.mockResolvedValue(CONFIRM_RESPONSE)
+    await renderFinishedLive(Date.now() - 20 * 60_000)
+    act(() => {
+      screen.getByRole('button', { name: 'Mark meal as cooked' }).click()
+    })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Update pantry' })).toBeInTheDocument())
+    act(() => {
+      screen.getByRole('button', { name: 'Update pantry' }).click()
+    })
+    await waitFor(() => expect(confirmMealCook).toHaveBeenCalledTimes(1))
+    act(() => {
+      jest.advanceTimersByTime(1200)
+    })
+
+    expect(screen.getByTestId('cook-feedback')).toHaveTextContent('Pantry updated!')
+    act(() => {
+      screen.getByTestId('cook-feedback-up').click()
+    })
+    act(() => {
+      screen.getByTestId('cook-feedback-again-no').click()
+    })
+    act(() => {
+      screen.getByTestId('cook-feedback-submit').click()
+    })
+
+    expect(submitFeedback).toHaveBeenCalledWith({
+      mealId: 'meal-1',
+      rating: 'up',
+      wouldMakeAgain: false,
+      deducted: true,
+    })
+    expect(pushMock).toHaveBeenCalledWith('/meals/meal-1')
+  })
+
+  it('Skip pantry update still asks how it went, marked not deducted', async () => {
+    await renderFinishedLive(Date.now() - 20 * 60_000)
+    act(() => {
+      screen.getByRole('button', { name: 'Skip pantry update' }).click()
+    })
+    act(() => {
+      screen.getByTestId('cook-feedback-down').click()
+    })
+    act(() => {
+      screen.getByTestId('cook-feedback-submit').click()
+    })
+    expect(submitFeedback).toHaveBeenCalledWith({
+      mealId: 'meal-1',
+      rating: 'down',
+      wouldMakeAgain: null,
+      deducted: false,
+    })
   })
 })

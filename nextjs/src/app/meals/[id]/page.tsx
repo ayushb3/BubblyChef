@@ -449,7 +449,8 @@ export default function MealDetailPage() {
   }
 
   /**
-   * The finish banner's Skip (issue #654 §5) — no write, no deduction,
+   * The finish banner's Skip (issue #654 §5), and the Resume banner's Stop
+   * (One cook path: abandon a cook in progress) — no write, no deduction,
    * nothing marked cooked, mirroring the cook page's own "Skip pantry
    * update"/"Back to meal". Dismisses any leftover linked dock timers first
    * (defensive — a finished session has none in practice), ends the session,
@@ -911,6 +912,17 @@ export default function MealDetailPage() {
                   style={{ color: 'var(--color-muted)' }}
                 >
                   Start over
+                </button>
+                {/* One cook path: a cook in progress can always be abandoned —
+                    no pantry write, the session and its timers end. */}
+                <button
+                  type="button"
+                  onClick={handleFinishBannerSkip}
+                  className="min-h-[44px] px-3 rounded-full text-sm font-bold"
+                  style={{ color: 'var(--color-muted)' }}
+                  data-testid="meal-cook-resume-stop"
+                >
+                  Stop
                 </button>
               </div>
             </div>

@@ -97,14 +97,17 @@ beforeEach(() => {
 })
 
 describe('guided cook after a reload, with an amendment on record (#490)', () => {
-  it('restores the step AND the amended ingredients on the prep screen', () => {
+  it('restores the step AND checks the pantry against the amended ingredients', async () => {
     reloadMidGuidedCook(-1)
     render(<RecipeBook recipes={[RECIPE]} />, { wrapper: QueryWrapper })
 
-    const prep = screen.getByTestId('guided-cook-prep')
-    expect(within(prep).getByText(/butter/i)).toBeInTheDocument()
-    expect(within(prep).getByText(/flour/i)).toBeInTheDocument()
-    expect(within(prep).queryByText(/cream/i)).not.toBeInTheDocument()
+    // The first screen is the pantry check (One cook path): it matches the
+    // list as cooked, not the saved recipe.
+    expect(screen.getByTestId('guided-cook-prep')).toBeInTheDocument()
+    await waitFor(() => expect(cookRecipe).toHaveBeenCalledTimes(1))
+    const [id, ingredients] = cookRecipe.mock.calls[0]
+    expect(id).toBe('r1')
+    expect((ingredients as { name: string }[]).map((i) => i.name)).toEqual(['pasta', 'butter', 'flour'])
   })
 
   it('"Update my pantry" deducts against the amended list', async () => {
