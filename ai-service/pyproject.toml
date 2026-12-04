@@ -15,7 +15,11 @@ requires-python = ">=3.11"
 # librt, mypy_extensions, pathspec) — everything else is runtime. Then
 # re-run the full test suite against the frozen versions before committing.
 dependencies = [
-    "fastapi>=0.110.0",
+    # Temporary cap: fastapi 0.165's new telemetry module calls opentelemetry's
+    # get_logger with arguments the installed opentelemetry-api rejects, which
+    # breaks every streamed route (test_chat_stream_returns_sse). Lift it once
+    # that clash is fixed upstream. Production installs requirements.lock (0.141.1).
+    "fastapi>=0.110.0,<0.165",
     "uvicorn[standard]>=0.27.0",
     "pydantic>=2.0",
     "pydantic-settings>=2.0",
