@@ -113,6 +113,16 @@ describe('picksUsing', () => {
     ])
   })
 
+  it('matches whole words only: an egg is not an eggplant, tea is not steak', () => {
+    const more = [
+      pick({ recipe_id: 'r9', title: 'Roast eggplant', why: 'uses your eggplant', uses: ['eggplant'] }),
+      pick({ recipe_id: 'r8', title: 'Pepper steak', why: 'uses your steak', uses: ['steak'] }),
+    ]
+    expect(picksUsing(more, 'egg')).toEqual([])
+    expect(picksUsing(more, 'tea')).toEqual([])
+    expect(picksUsing(more, 'Eggplants').map((p) => p.title)).toEqual(['Roast eggplant'])
+  })
+
   it('is empty when nothing uses it', () => {
     expect(picksUsing(picks, 'kale')).toEqual([])
   })

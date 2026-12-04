@@ -84,16 +84,31 @@ export function rescueLabel(daysUntil: number): string {
   return `expires in ${daysUntil} days`
 }
 
-function norm(s: string): string {
-  return s.trim().toLowerCase()
+/** Lower-case words, each with a plural "s"/"es" taken off ("Eggs" -> "egg"). */
+function words(s: string): string[] {
+  return s
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean)
+    .map((w) => (w.length > 3 && w.endsWith('es') && !w.endsWith('ses') ? w.slice(0, -2) : w))
+    .map((w) => (w.length > 2 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w))
 }
 
-/** True when `food` names the same thing as `item` ("baby spinach" / "spinach"). */
+/**
+ * True when every word of `item` is a whole word of `text` ("baby spinach" uses
+ * spinach, "eggs" uses egg). Whole words, so an egg never matches eggplant and
+ * tea never matches steak.
+ */
+function mentions(text: string, item: string): boolean {
+  const need = words(item)
+  if (need.length === 0) return false
+  const have = new Set(words(text))
+  return need.every((w) => have.has(w))
+}
+
+/** Either name covers the other: "baby spinach" and "spinach" are one food. */
 function sameFood(food: string, item: string): boolean {
-  const a = norm(food)
-  const b = norm(item)
-  if (!a || !b) return false
-  return a === b || a.includes(b) || b.includes(a)
+  return mentions(food, item) || mentions(item, food)
 }
 
 /**
@@ -105,8 +120,8 @@ export function picksUsing(picks: readonly SuggestionPick[], item: string): Sugg
     (p) =>
       p.uses.some((u) => sameFood(u, item)) ||
       p.ingredients.some((i) => sameFood(i, item)) ||
-      norm(p.title).includes(norm(item)) ||
-      norm(p.why).includes(norm(item)),
+      mentions(p.title, item) ||
+      mentions(p.why, item),
   )
 }
 

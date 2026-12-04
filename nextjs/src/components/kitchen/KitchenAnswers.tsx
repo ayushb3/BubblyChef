@@ -48,8 +48,9 @@ export default function KitchenAnswers({ rescue, onScan, onAddByHand }: KitchenA
   const allPicks = useMemo(() => data?.picks ?? [], [data])
   const picks = useMemo(() => (focus ? picksUsing(allPicks, focus) : allPicks), [allPicks, focus])
 
-  // A failed "show me others" keeps the picks already on screen: only a card
-  // with nothing to show is an error.
+  // Picks to show: ready. None yet and still asking: loading. A failed fetch
+  // (first load or "show me others") has no data, so it is the error state,
+  // whose Try again re-asks for the same variant.
   const status: AnswerCardStatus = data ? 'ready' : isPending && !isError ? 'loading' : 'error'
 
   // pick_shown: once per set the server sent (window, day and variant), not

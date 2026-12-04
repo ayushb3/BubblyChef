@@ -39,7 +39,7 @@ import {
   markNudgeSeen,
   readHomeCardRecords,
 } from '@/lib/kitchen/home-card-store'
-import { pickHomeCard, type HomeCard, type HomeCardActionId } from '@/lib/kitchen/home-card'
+import { pickHomeCard, type HomeCardActionId } from '@/lib/kitchen/home-card'
 import {
   clearPendingPutAway,
   pendingLineCount,
@@ -61,9 +61,8 @@ export interface HomeCardSlotProps {
 }
 
 /** Bubbles' face on a card (#593): it matches what the card is saying. */
-function moodFor(card: HomeCard, hasUnusedExpired: boolean): BubblesState {
-  if (hasUnusedExpired) return 'worried'
-  return 'happy'
+function moodFor(hasUnusedExpired: boolean): BubblesState {
+  return hasUnusedExpired ? 'worried' : 'happy'
 }
 
 export default function HomeCardSlot({
@@ -160,7 +159,7 @@ export default function HomeCardSlot({
         <BubblesCard
           key={shown.fingerprint}
           card={shown}
-          mood={moodFor(shown, hasUnusedExpired)}
+          mood={moodFor(hasUnusedExpired)}
           onAction={onAction}
           onDismiss={onDismiss}
         />
