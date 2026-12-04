@@ -73,7 +73,10 @@ async function stub(page) {
 
 const shot = async (page, name) => {
   const dir = process.env.VERIFY_SHOTS;
-  if (dir) await page.screenshot({ path: `${dir}/${name}.png` });
+  if (!dir) return;
+  // Let the sheet's 0.2s fade-in finish so the shot shows it at full strength.
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${dir}/${name}.png` });
 };
 
 test.describe('Ask Bubbles overlay', () => {
