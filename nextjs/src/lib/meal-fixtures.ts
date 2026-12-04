@@ -1,7 +1,6 @@
 /**
  * Issue #649 — realistic fixture meals shared by the scheduler's own tests,
- * the timeline table's component tests and the dev-only fixture page
- * (`/meal-timeline-demo`), so all three stay in sync with one definition
+ * and the timeline table's component tests, so both stay in sync with one definition
  * each. Not used by any production code path.
  */
 

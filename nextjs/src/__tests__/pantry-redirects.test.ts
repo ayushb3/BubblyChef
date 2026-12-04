@@ -1,11 +1,10 @@
 /**
  * The Pantry tab is gone (issue #750); its addresses are not. Each old address
  * must still land somewhere sensible: the kitchen home, with the storage sheet
- * open in List view (and the add sheet or the expiry filter where the old
- * address meant that).
+ * open in List view (or the add sheet where the old address meant that).
+ * `/pantry/use-soon` was retired by the Kitchen Answers PRD (2026-12-01).
  */
 import PantryPage from '@/app/pantry/page'
-import UseSoonPage from '@/app/pantry/use-soon/page'
 
 const redirectMock = jest.fn((url: string) => {
   // Next's `redirect` throws to stop rendering; mirror that.
@@ -56,10 +55,3 @@ describe('/pantry', () => {
   })
 })
 
-describe('/pantry/use-soon', () => {
-  it('opens the List with the expiry filter on', async () => {
-    const { path, params } = parse(await landing(UseSoonPage))
-    expect(path).toBe('/')
-    expect(params).toEqual({ place: 'fridge', view: 'list', expiry: 'expiring,expired' })
-  })
-})

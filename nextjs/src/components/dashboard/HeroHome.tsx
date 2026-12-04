@@ -286,7 +286,7 @@ export default function HeroHome({
   // Storage sheet (issue #749): tapping a place opens it on that place. The
   // `?place=fridge&view=scene|list` deep link opens it directly, on load or when
   // the URL changes under a mounted home. `&expiry=expiring,expired` starts the
-  // List with the expiry filter on (#750: where the old /pantry/use-soon lands).
+  // List with the expiry filter on (#750).
   // `?add=scan|type` opens the add sheet on that tab (#750: where the old
   // /pantry?add= lands).
   const searchParams = useSearchParams()

@@ -28,6 +28,7 @@ from bubbly_chef.ai.manager import NoProviderAvailableError
 from bubbly_chef.ai.provider import ai_error_kind_for_failure, user_message_for_failure
 from bubbly_chef.api.deps import get_ai_manager
 from bubbly_chef.config import settings
+from bubbly_chef.domain.expiry_priority import is_expiring_urgently
 from bubbly_chef.domain.stock import filter_usable_pantry_items
 from bubbly_chef.models.base import (
     Intent,
@@ -2594,7 +2595,8 @@ async def run_chat_workflow_streaming(
             if intent == Intent.COOKING_HELP.value:
                 expiring = [
                     it for it in items
-                    if it.expiry_date and 0 <= (it.expiry_date - date.today()).days <= 3
+                    if it.expiry_date
+                    and is_expiring_urgently((it.expiry_date - date.today()).days)
                 ]
                 pantry_lines = [f"- {it.name} ({it.quantity} {it.unit})" for it in items]
                 pantry_context = (
@@ -2749,32 +2751,3 @@ async def run_chat_workflow_streaming(
         envelope, message, ai_manager, allowed=follow_up_chips and not stream_failed
     ):
         yield chunk
-
-
-# =============================================================================
-# Legacy API (backward compatibility)
-# =============================================================================
-
-
-async def run_chat_ingest(text: str) -> ProposalEnvelope[PantryProposal]:
-    """
-    Legacy API for chat ingest.
-
-    This maintains backward compatibility with the old ingest endpoint.
-    For new code, use run_chat_workflow() instead.
-    """
-    envelope = await run_chat_workflow(message=text)
-
-    # For legacy API, always return PantryProposal envelope
-    if envelope.intent == Intent.PANTRY_UPDATE:
-        return envelope
-
-    # For other intents, return empty proposal
-    return create_pantry_envelope(
-        proposal=PantryProposal(actions=[], source_text=text),
-        confidence=0.0,
-        field_confidences={},
-        warnings=[f"Non-pantry intent detected: {envelope.intent}"],
-        errors=[],
-        assistant_message=envelope.assistant_message,
-    )

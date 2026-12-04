@@ -3,9 +3,8 @@
 /**
  * Issue #652 — the start-now / serve-at toggle for the meal screen, built on
  * `lib/meal-anchor.ts` (`resolveMealAnchor`, `formatClockTime`). Extracted
- * from the #649 demo page's fixture-only version of this same control
- * (`app/meal-timeline-demo/Client.tsx`), which now renders this component
- * instead of its own toggle/time-input/too-late markup.
+ * from the #649 demo page's fixture-only version of this same control (that
+ * demo page was retired by the Kitchen Answers PRD).
  *
  * Issue #745 (signature): a segmented keycap toggle, drawn to the Signature
  * "Timeline" board: a 2 px ink pill holding two 44 px radios, the chosen one
