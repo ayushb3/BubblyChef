@@ -182,15 +182,17 @@ test.describe('chat resume, retry and jump pill (#847)', () => {
     await expect(page.getByRole('listitem', { name: 'Pick Eggs Florentine plate' })).toBeVisible();
 
     // Scroll up so the end of the thread is off screen and the pill shows.
-    await page.locator('.overflow-y-auto').first().evaluate((el) => {
-      el.scrollTop = el.scrollHeight / 3;
+    await page.getByTestId('ask-bubbles').locator('.overflow-y-auto').first().evaluate((el) => {
+      // To the top: the sheet is taller than the old page, so a third of the
+      // height can already be the bottom.
+      el.scrollTop = 0;
     });
     const pill = page.getByTestId('jump-to-latest');
     await expect(pill).toBeVisible();
     await page.waitForTimeout(400);
 
     const pillBox = await pill.boundingBox();
-    const scrollBox = await page.locator('.overflow-y-auto').first().boundingBox();
+    const scrollBox = await page.getByTestId('ask-bubbles').locator('.overflow-y-auto').first().boundingBox();
     const inputBox = await page.getByLabel('Message Bubbly').boundingBox();
     // Not over the scrolling thread (and so not over any card in it) ...
     expect(pillBox.y).toBeGreaterThanOrEqual(scrollBox.y + scrollBox.height - 1);
