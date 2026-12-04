@@ -22,7 +22,7 @@ reason: both would pick up whatever text is on screen.
 |---|---|---|---|---|
 | `pick_shown` | Pick rate (denominator) | `pick_count`, `recipe_ids` | — | The home answer card, when its picks render (once per card load, not per re-render). Owned by the home card work. |
 | `pick_tapped` | Pick rate (numerator) | `recipe_id`, `position` | — | The home answer card, when a pick is opened. |
-| `cook_started` | Cook nights per week | `kind` (`recipe`/`meal`), `target_id` | `startCookSession` in `lib/cook-session.ts` (guided cook and chat "Start cooking"), `startMealCookSession` in `lib/meal-cook-session.ts` | Move to the single cook-path entry once the one-Cook-path rework lands, so it fires once per cook. |
+| `cook_started` | Cook nights per week | `kind` (`recipe`/`meal`), `target_id` | `startCookSession` in `lib/cook-session.ts` (guided cook and chat "Start cooking"), `startMealCookSession` in `lib/meal-cook-session.ts` | Move to the single cook-path entry once the one-Cook-path rework lands, so it fires once per cook. Until then it counts start taps, not cooks: a chat "Start cooking" then the guided cook, or tap → dismiss → re-tap, emits it twice for one dinner. Count cook nights from `cook_finished`. |
 | `cook_finished` | Cook nights per week | `kind`, `target_id` | `endCookSession` (recipe: only after the pantry deduction is confirmed), `endMealCookSession` (meal: any end from the finished screen, with or without a pantry update) | The one-Cook-path rework should fire it when the cook reaches its finished screen, pantry update or not, so recipes and meals count the same way. |
 | `cook_abandoned` | Cook nights (drop-off) | `kind`, `target_id` | — | The cook-along's exit/close before the finished screen. Not wired: today's exits (`clearActiveCookSession`) also run on the hand-off to the deduction modal, so they can't tell abandon from finish. |
 | `feedback_submitted` | Pick quality, taste profile | `recipe_id`, `rating` (`up`/`down`), `would_make_again?` | — | The thumbs / "would make again" UI, when `/v1/feedback` is called successfully. |
@@ -48,6 +48,7 @@ set by id only.
 | Vercel | `NEXT_PUBLIC_POSTHOG_HOST` | `https://us.i.posthog.com` (or `https://eu.i.posthog.com` for an EU project) |
 | Vercel | `NEXT_PUBLIC_SENTRY_DSN` | DSN of the Sentry **Next.js** project |
 | Vercel | `NEXT_PUBLIC_SENTRY_ENVIRONMENT` | optional, e.g. `production` |
+| Vercel (optional) | `SENTRY_DSN`, `SENTRY_ENVIRONMENT` | Server-only overrides; the server falls back to the `NEXT_PUBLIC_` values, so normally leave them unset. |
 | Vercel (optional) | `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` | Uploads source maps at build time for readable stack traces. Without them errors still report, minified. |
 | Railway (AI service) | `BUBBLY_SENTRY_DSN` | DSN of the Sentry **Python/FastAPI** project |
 | Railway | `BUBBLY_SENTRY_ENVIRONMENT` | optional, defaults to `production` |

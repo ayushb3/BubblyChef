@@ -8,16 +8,20 @@ const dsn = process.env.SENTRY_DSN || process.env.NEXT_PUBLIC_SENTRY_DSN
 
 export async function register(): Promise<void> {
   if (!dsn) return
-  Sentry.init({
-    dsn,
-    environment:
-      process.env.SENTRY_ENVIRONMENT ||
-      process.env.NEXT_PUBLIC_SENTRY_ENVIRONMENT ||
-      process.env.VERCEL_ENV ||
-      process.env.NODE_ENV,
-    dataCollection: sentryDataCollection,
-    tracesSampleRate: SENTRY_TRACES_SAMPLE_RATE,
-  })
+  try {
+    Sentry.init({
+      dsn,
+      environment:
+        process.env.SENTRY_ENVIRONMENT ||
+        process.env.NEXT_PUBLIC_SENTRY_ENVIRONMENT ||
+        process.env.VERCEL_ENV ||
+        process.env.NODE_ENV,
+      dataCollection: sentryDataCollection,
+      tracesSampleRate: SENTRY_TRACES_SAMPLE_RATE,
+    })
+  } catch {
+    // Monitoring must never stop the server from starting.
+  }
 }
 
 // Reports errors thrown in server components, route handlers and middleware.
