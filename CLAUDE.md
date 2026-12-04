@@ -268,7 +268,7 @@ AIManager.get_provider()  # returns first available: Gemini → Ollama
 - Recipe library UI: save, search, edit, delete, favorite
 - Phase 7: Deployed to Vercel + Railway; Gemini Vision OCR; all core features working in production
 
-**Next:** See `ROADMAP.md` for open issues and upcoming work.
+**Next:** The plan of record is `docs/plans/2026-12-01-kitchen-answers-prd.md` (Kitchen Answers PRD); open issues are on GitHub.
 
 ---
 
@@ -310,7 +310,7 @@ AIManager.get_provider()  # returns first available: Gemini → Ollama
 
 ## Working with Claude Code
 
-**Session orientation:** Read `ROADMAP.md` for current phase + open issues.
+**Session orientation:** Read `docs/plans/2026-12-01-kitchen-answers-prd.md` (the plan of record) for the current phase; open issues are on GitHub (`ROADMAP.md` is history only).
 
 **Never cite a bare issue or PR number.** Every time you mention one — in a status
 table, a recommendation, a batch summary, a merge suggestion — carry three things
@@ -507,9 +507,9 @@ the same credential differently.
 - The home kitchen is the pixel dollhouse wall (`components/kitchen/KitchenWall.tsx`,
   issue #748, Goal 2 of `docs/plans/2026-09-29-signature-prd.md`): inline SVG, four
   storage places (`lib/kitchen/places.ts`) and the M1 decoration slots, themes and
-  unlocks carried over. Still to come in Goal 2: the storage sheet, category
-  sprites and wilting, pixel Bubbles, the put-away flow and the Bubbles card
-  (issues #749, #751, #752, #753, #755); decorations are still emoji until #751
+  unlocks carried over. The Kitchen Answers PRD (`docs/plans/2026-12-01-kitchen-answers-prd.md`,
+  now the plan of record) pauses the rest of Goal 2's scene work beyond reactions to pantry
+  state; decorations are still emoji (issue #751, pixel decorations, paused)
 - Chat can't be told to ignore the pantry, and the instruction is lost on the
   next turn — issue #287
 - Expiring items are forced into every suggestion regardless of whether they
