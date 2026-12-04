@@ -137,7 +137,8 @@ def rank_recipes(
     shapes (str and dict) and unit/synonym resolution.
 
     `expiry_urgent_days`/`expiry_soon_days` default to the shared expiry rule
-    (`domain/expiry_priority.py`) for callers (like the tests) that rank directly; `dashboard_service.py` passes the
+    (`domain/expiry_priority.py`) for callers (like the tests) that rank
+    directly; `dashboard_service.py` passes the
     `Settings`-backed values instead so they're tunable without a deploy, the
     same rationale as the score weights.
     """
