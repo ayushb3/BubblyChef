@@ -86,7 +86,8 @@ test.describe('Ask Bubbles overlay', () => {
 
     // 1. Kitchen home → nav key → the sheet over the kitchen, URL unchanged.
     await page.goto('/');
-    await expect(page.getByText('Your kitchen')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('heading', { name: 'Your kitchen' })).toBeVisible({ timeout: 15_000 });
+    await shot(page, 'home-nav');
     await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Ask Bubbles' }).click();
     await expect(sheet).toBeVisible();
     await expect(page).toHaveURL(/\/$/);
@@ -100,7 +101,7 @@ test.describe('Ask Bubbles overlay', () => {
     // Close: back on the kitchen, nothing navigated.
     await sheet.getByRole('button', { name: 'Close Ask Bubbles' }).click();
     await expect(sheet).toBeHidden();
-    await expect(page.getByText('Your kitchen')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Your kitchen' })).toBeVisible();
 
     // 2. Saved → nav key → the same sheet over the library, same thread.
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Saved' }).click();
