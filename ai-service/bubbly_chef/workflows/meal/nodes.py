@@ -46,7 +46,11 @@ from bubbly_chef.ai.provider import user_message_for_failure
 from bubbly_chef.api.deps import get_ai_manager
 from bubbly_chef.domain.allergens import allergens_named
 from bubbly_chef.domain.diet_terms import join_fields, norm_label
-from bubbly_chef.domain.expiry_priority import DEFAULT_EXPIRY_PRIORITY, ExpiryPriority
+from bubbly_chef.domain.expiry_priority import (
+    DEFAULT_EXPIRY_PRIORITY,
+    ExpiryPriority,
+    is_expiring_within_soon_window,
+)
 from bubbly_chef.domain.household import coerce_household_size
 from bubbly_chef.domain.kitchen_limits import map_kitchen_limits_to_tags
 from bubbly_chef.domain.staples import NEVER_TO_BUY, shoppable
@@ -542,7 +546,7 @@ def _meal_pantry_context(
     rest = [i for i in usable_items if not i.get("_must_use") and not i.get("_expired")]
     expiring_label = expiring_context_label(expiry_priority)
     expiring = (
-        [i for i in rest if (d := _days_until_expiry(i)) is not None and 0 <= d <= 7]
+        [i for i in rest if is_expiring_within_soon_window(_days_until_expiry(i))]
         if expiring_label is not None
         else []
     )

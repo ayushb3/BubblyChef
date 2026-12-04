@@ -27,6 +27,7 @@ from bubbly_chef.domain.expiry_priority import (
     ExpiryPriority,
     coerce_expiry_priority,
     expiry_band,
+    is_expiring_within_soon_window,
     urgency_weights,
 )
 from bubbly_chef.domain.normalizer import normalize_food_name
@@ -1681,10 +1682,7 @@ async def brainstorm_recipe_ideas(state: WorkflowState) -> WorkflowState:
         # Off (#502): no "Expiring soon" block at all, so expiring items are simply
         # listed with the rest of what's available.
         expiring = (
-            [
-                i for i in rest
-                if (d := _days_until_expiry(i)) is not None and 0 <= d <= 7
-            ]
+            [i for i in rest if is_expiring_within_soon_window(_days_until_expiry(i))]
             if expiring_label
             else []
         )
