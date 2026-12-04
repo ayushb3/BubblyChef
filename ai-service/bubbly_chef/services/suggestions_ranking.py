@@ -22,6 +22,7 @@ Pure and synchronous: no I/O, no AI.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import date, timedelta
 from typing import Any
 
 from bubbly_chef.domain.allergens import allergens_named
@@ -37,6 +38,11 @@ from bubbly_chef.workflows.recipe.nodes import score_and_rank
 # Source types that mean the recipe came in from outside (a link, a video), as
 # opposed to one saved from chat or typed in by hand.
 _IMPORTED_SOURCE_TYPES = frozenset({"url", "video", "import", "imported", "tiktok", "instagram"})
+
+# Match statuses where the pantry row covers the line. "shortfall" and
+# "unit_conflict" are on hand but not (provably) enough, so they count as
+# something to buy and keep "you have everything for it" honest.
+_COVERED_STATUSES = frozenset({"ready", "substitute", "imprecise", "to_taste"})
 
 
 @dataclass(frozen=True)
@@ -101,6 +107,7 @@ def expiry_urgency_by_item(
     pantry_items: list[PantryItem],
     allergies: tuple[str, ...],
     expiry_priority: ExpiryPriority,
+    today: date | None = None,
 ) -> dict[str, float]:
     """Each pantry item's expiry urgency in [0, 1], keyed by item id.
 
@@ -109,15 +116,20 @@ def expiry_urgency_by_item(
     the "within 3 days" points puts them on 0-1. Off gives every item 0.
     `score_and_rank` keeps its top 15, so with more than 15 items expiring at
     once the least urgent of them read as 0 here.
+
+    `today` is the client's local date. `score_and_rank` counts days from the
+    server's own date, so each expiry is shifted by the difference to make it
+    count from the client's day instead (the pantry filter and window already do).
     """
     near_points, _soon_points = urgency_weights(expiry_priority)
     if near_points <= 0:
         return {}
+    shift = timedelta(days=(date.today() - today).days if today else 0)
     rows = [
         {
             "id": str(item.id),
             "name": item.name,
-            "expiry_date": item.expiry_date.isoformat() if item.expiry_date else None,
+            "expiry_date": (item.expiry_date + shift).isoformat() if item.expiry_date else None,
         }
         for item in pantry_items
     ]
@@ -138,6 +150,7 @@ def rank_saved_recipes(
     expiry_priority: ExpiryPriority,
     weight_pantry: float,
     weight_expiry: float,
+    today: date | None = None,
 ) -> list[RankedCandidate]:
     """Every saved recipe that can be a pick right now, best first.
 
@@ -146,7 +159,9 @@ def rank_saved_recipes(
     stock only): a saved recipe that uses nothing on hand is not something to
     cook right now. Ties go to the most recently saved, then the recipe id.
     """
-    urgency = expiry_urgency_by_item(pantry_items, exclusions.allergies, expiry_priority)
+    urgency = expiry_urgency_by_item(
+        pantry_items, exclusions.allergies, expiry_priority, today
+    )
     ranked: list[tuple[RankedCandidate, float]] = []
 
     for recipe in recipes:
@@ -169,21 +184,28 @@ def rank_saved_recipes(
         except ValueError:
             # A malformed recipe id: skip the recipe, never fail the card.
             continue
-        if not proposal.matches:
+        # `matches` also holds culinary staples presumed on hand ("assumed",
+        # some "to_taste" lines) with no pantry row behind them. Those are
+        # neither a reason to pick the recipe nor a gap in it, so they count
+        # on neither side; only lines backed by a real pantry row are "uses".
+        on_hand = [m for m in proposal.matches if m.pantry_item_id is not None]
+        if not on_hand:
             continue
-
-        total = len(proposal.matches) + len(proposal.missing)
-        pantry_fit = len(proposal.matches) / total if total else 0.0
+        covered = sum(1 for m in on_hand if m.status in _COVERED_STATUSES)
+        short = len(on_hand) - covered  # shortfall / unit_conflict: on hand, not enough
+        pantry_fit = covered / (len(on_hand) + len(proposal.missing))
 
         best_urgency = 0.0
         uses_with_urgency: list[tuple[float, str]] = []
-        for match in proposal.matches:
-            name = (match.pantry_item_name or "").strip().lower()
+        for match in on_hand:
+            name = (match.pantry_item_name or match.ingredient_name or "").strip().lower()
             if not name:
                 continue
             item_urgency = urgency.get(str(match.pantry_item_id), 0.0)
             best_urgency = max(best_urgency, item_urgency)
             uses_with_urgency.append((item_urgency, name))
+        if not uses_with_urgency:
+            continue
         # Most urgent first, then the recipe's own order (sort is stable).
         uses_with_urgency.sort(key=lambda pair: -pair[0])
         uses = list(dict.fromkeys(name for _u, name in uses_with_urgency))
@@ -198,7 +220,7 @@ def rank_saved_recipes(
             total_time_minutes=recipe.get("total_time_minutes"),
             uses=uses,
             expiring=expiring,
-            missing_count=len(proposal.missing),
+            missing_count=len(proposal.missing) + short,
         )
         saved_at = _parse_dt(recipe.get("created_at") or recipe.get("updated_at"))
         ranked.append((candidate, _sortable_seconds(saved_at)))
@@ -208,7 +230,9 @@ def rank_saved_recipes(
 
 
 def _join_names(names: list[str]) -> str:
-    return names[0] if len(names) == 1 else f"{names[0]} and {names[1]}"
+    if len(names) == 1:
+        return names[0]
+    return f"{names[0]} and {names[1]}"
 
 
 def why_for(candidate: RankedCandidate) -> str:
@@ -217,7 +241,9 @@ def why_for(candidate: RankedCandidate) -> str:
         return f"uses your {_join_names(candidate.expiring[:2])}"
     if candidate.missing_count == 0:
         return "you have everything for it"
-    return f"uses your {_join_names(candidate.uses[:2])}"
+    if candidate.uses:
+        return f"uses your {_join_names(candidate.uses[:2])}"
+    return "one of your saved recipes"
 
 
 def rotate_for_variant(ranked: list[RankedCandidate], variant: int, slots: int = 3) -> list[RankedCandidate]:

@@ -193,6 +193,47 @@ def test_recipe_using_nothing_on_hand_is_not_a_pick() -> None:
     assert ranked == []
 
 
+def test_assumed_staples_alone_do_not_make_a_pick() -> None:
+    """Salt and oil are presumed on hand, not "in the pantry" (PR #927 review)."""
+    recipes = [_recipe("gb", "Garlic bread", ["bread", "butter", "garlic", "salt", "olive oil"])]
+    assert _rank(recipes, [_item("spinach")]) == []
+
+
+def test_staples_count_on_neither_side_of_pantry_fit() -> None:
+    ranked = _rank([_recipe("eggs", "Salted eggs", ["eggs", "salt"])], [_item("eggs")])
+    assert len(ranked) == 1
+    assert ranked[0].uses == ["eggs"]
+    assert ranked[0].missing_count == 0
+    assert why_for(ranked[0]) == "you have everything for it"
+
+
+def test_shortfall_is_not_everything_you_need() -> None:
+    pantry = [_item("rice", quantity=1)]
+    recipe = _recipe("big", "Big rice", ["rice"])
+    recipe["ingredients"] = [{"name": "rice", "quantity": 50, "unit": "count"}]
+    ranked = _rank([recipe], pantry)
+    assert ranked[0].missing_count == 1
+    assert why_for(ranked[0]) == "uses your rice"
+
+
+def test_expiry_counts_from_the_clients_date() -> None:
+    """An item expiring in 5 days server-side is 3 days out for a client 2 days ahead."""
+    pantry = [_item("spinach", expiry_days=5)]
+    recipes = [_recipe("sp", "Spinach salad", ["spinach"])]
+    server_day = _rank(recipes, pantry)[0].score
+    client_day = rank_saved_recipes(
+        recipes,
+        pantry,
+        window="dinner",
+        exclusions=FoodExclusions(),
+        expiry_priority="gentle",
+        weight_pantry=0.6,
+        weight_expiry=0.4,
+        today=date.today() + timedelta(days=2),
+    )[0].score
+    assert client_day > server_day
+
+
 def test_allergen_recipes_are_filtered_before_scoring() -> None:
     pantry = [_item("peanut butter", expiry_days=1), _item("noodles"), _item("rice")]
     recipes = [

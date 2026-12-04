@@ -125,10 +125,13 @@ def _saved_pick(candidate: RankedCandidate) -> SuggestionPick:
 
 
 def _pantry_lines(
-    pantry_items: list[PantryItem], exclusions: FoodExclusions, priority: ExpiryPriority
+    pantry_items: list[PantryItem],
+    exclusions: FoodExclusions,
+    priority: ExpiryPriority,
+    today: date,
 ) -> str:
     """The pantry for the idea prompt, most urgent first, allergens left out."""
-    urgency = expiry_urgency_by_item(pantry_items, exclusions.allergies, priority)
+    urgency = expiry_urgency_by_item(pantry_items, exclusions.allergies, priority, today)
     safe = [
         item
         for item in pantry_items
@@ -150,6 +153,7 @@ async def _generate_idea(
     pantry_items: list[PantryItem],
     exclusions: FoodExclusions,
     priority: ExpiryPriority,
+    today: date,
     avoid_titles: list[str],
 ) -> SuggestionPick | None:
     """One generated idea for the open slot, or None. Never raises.
@@ -158,7 +162,7 @@ async def _generate_idea(
     deterministically; an idea that names one is dropped, not shown (the card
     simply has one fewer pick), so the model is never the only line of defence.
     """
-    pantry = _pantry_lines(pantry_items, exclusions, priority)
+    pantry = _pantry_lines(pantry_items, exclusions, priority, today)
     if not pantry:
         return None
     prompt = IDEA_PROMPT.format(
@@ -262,6 +266,7 @@ async def get_suggestions(
         expiry_priority=priority,
         weight_pantry=settings.suggestion_weight_pantry,
         weight_expiry=settings.suggestion_weight_expiry,
+        today=local_now.date(),
     )
     saved = rotate_for_variant(ranked, variant, PICKS_PER_CARD)[:PICKS_PER_CARD]
     picks = [_saved_pick(candidate) for candidate in saved]
@@ -273,6 +278,7 @@ async def get_suggestions(
             pantry_items=pantry_items,
             exclusions=exclusions,
             priority=priority,
+            today=local_now.date(),
             avoid_titles=[c.title for c in ranked],
         )
         if idea is not None:
