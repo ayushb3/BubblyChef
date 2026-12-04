@@ -33,20 +33,13 @@ import UnlockOffer from '@/components/kitchen/UnlockOffer'
 import type { BubblesState } from '@/components/ui/BubblesMascot'
 import { useCookResume } from '@/hooks/useCookResume'
 import { usePlannedTonight } from '@/hooks/usePlannedTonight'
-import { useStarterContext } from '@/lib/api/starter-context'
 import { useKitchenOffer } from '@/lib/api/kitchen'
-import type { ExpiryPriority } from '@/lib/expiry-priority'
 import {
   dismissNudge,
   markNudgeSeen,
   readHomeCardRecords,
 } from '@/lib/kitchen/home-card-store'
-import {
-  pickHomeCard,
-  type ExpiringItem,
-  type HomeCard,
-  type HomeCardActionId,
-} from '@/lib/kitchen/home-card'
+import { pickHomeCard, type HomeCardActionId } from '@/lib/kitchen/home-card'
 import {
   clearPendingPutAway,
   pendingLineCount,
@@ -55,13 +48,8 @@ import {
 import { movePlannedToTomorrow } from '@/lib/kitchen/planned-tonight'
 
 export interface HomeCardSlotProps {
-  /** The pantry, expiring and daily-tip reads have settled (the card waits for them). */
+  /** The pantry and daily-tip reads have settled (the card waits for them). */
   loaded: boolean
-  /** Items in the pantry, or `null` when the read failed (unknown is not empty). */
-  pantryCount: number | null
-  expiring: ExpiringItem[]
-  /** `user_profiles.expiry_priority`, read server-side by the page. */
-  expiryPriority: ExpiryPriority
   /** Today's tip from the daily-tip endpoint, or `null` when it could not be reached. */
   tip: string | null
   /** The scan waiting to be put away, if one is. */
@@ -73,18 +61,12 @@ export interface HomeCardSlotProps {
 }
 
 /** Bubbles' face on a card (#593): it matches what the card is saying. */
-function moodFor(card: HomeCard, hasUnusedExpired: boolean): BubblesState {
-  if (hasUnusedExpired) return 'worried'
-  if (card.kind === 'expiring') return 'surprised'
-  if (card.kind === 'mealtime') return 'thinking'
-  return 'happy'
+function moodFor(hasUnusedExpired: boolean): BubblesState {
+  return hasUnusedExpired ? 'worried' : 'happy'
 }
 
 export default function HomeCardSlot({
   loaded,
-  pantryCount,
-  expiring,
-  expiryPriority,
   tip,
   pending,
   hasUnusedExpired,
@@ -93,7 +75,6 @@ export default function HomeCardSlot({
   const { data: offer, isLoading: offerLoading } = useKitchenOffer()
   const offerPending = !!offer && Array.isArray(offer.options) && offer.options.length > 0
 
-  const starter = useStarterContext(true)
   const { cook, ready: cookReady, finish } = useCookResume()
   const planned = usePlannedTonight()
 
@@ -115,24 +96,16 @@ export default function HomeCardSlot({
               ? { savedAt: pending.savedAt, itemCount: pendingLineCount(pending) }
               : null,
             planned,
-            pantryCount,
-            expiring,
-            expiryPriority,
-            starter: starter.data ?? null,
             tip,
             tipTaps,
             seen: records.seen,
             dismissed: records.dismissed,
           })
         : null,
-    [ready, now, cook, pending, planned, pantryCount, expiring, expiryPriority, starter.data, tip, tipTaps, records],
+    [ready, now, cook, pending, planned, tip, tipTaps, records],
   )
 
-  // Cases 3 and 4 read the starter context (the make-again option, the pills): wait
-  // for it rather than show them without and then swap.
-  const waitingOnStarter =
-    (card?.kind === 'mealtime' || card?.kind === 'expiring') && starter.isLoading
-  const settled = ready && !waitingOnStarter
+  const settled = ready
 
   // The card is only *on screen* when nothing else holds its place: a pending unlock
   // offer renders instead of it. Latching and the seen record follow what is on
@@ -142,11 +115,6 @@ export default function HomeCardSlot({
   // Latch the first card shown (adjusting state while rendering, React's pattern for
   // state derived from other state).
   if (cardOnScreen && card && latched === null) setLatched(card.fingerprint)
-  // The first-run prompt is the one latched card that stops being true mid-visit:
-  // once the pantry has food, follow the new card instead of hiding it (#916).
-  if (cardOnScreen && card && latched?.startsWith('empty:') && card.kind !== 'empty') {
-    setLatched(card.fingerprint)
-  }
   const visible = cardOnScreen && card !== null && card.fingerprint === latched && !closed
   const shown = visible ? card : null
 
@@ -191,7 +159,7 @@ export default function HomeCardSlot({
         <BubblesCard
           key={shown.fingerprint}
           card={shown}
-          mood={moodFor(shown, hasUnusedExpired)}
+          mood={moodFor(hasUnusedExpired)}
           onAction={onAction}
           onDismiss={onDismiss}
         />
