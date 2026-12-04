@@ -52,7 +52,8 @@ export async function runShareImport(
     }
   } catch (e) {
     if (e instanceof RecipeImportFailure) return { kind: 'error', reason: e.reason }
-    // Aborted by the timeout, or the network dropped.
-    return { kind: 'error', reason: signal?.aborted ? 'video_timeout' : 'fetch_failed' }
+    // Aborted by the client backstop (any link, so not the AI service's
+    // `video_timeout`), or the network dropped.
+    return { kind: 'error', reason: signal?.aborted ? 'timeout' : 'fetch_failed' }
   }
 }

@@ -92,3 +92,10 @@ it('an AI service without /v1/import (404) falls back to /v1/ingest', async () =
   expect(await res.json()).toEqual({ title: 'Old Path', source_platform: null })
   expect(mockAiProxyFetch.mock.calls[1][0]).toBe('/v1/ingest')
 })
+
+it('any other 404 (not FastAPI route-missing) fails instead of falling back', async () => {
+  mockAiProxyFetch.mockResolvedValueOnce(new Response('<html>404</html>', { status: 404 }))
+  const res = await POST(req({ url: 'https://example.com/r' }))
+  expect(res.status).toBe(404)
+  expect(mockAiProxyFetch).toHaveBeenCalledTimes(1)
+})

@@ -34,10 +34,14 @@ export async function POST(request: Request): Promise<NextResponse> {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url }),
     })
-    if (res.status === 404) {
+    if (res.status === 404 && (await isMissingRoute(res))) {
       // Vercel and Railway deploy separately: an AI service that predates
-      // /v1/import answers 404 (route missing). Fall back to the old dispatcher
-      // so link import never breaks in that window; source_platform is then null.
+      // /v1/import answers FastAPI's route-missing 404. Fall back to the old
+      // dispatcher so link import never breaks in that window (source_platform
+      // is then null). Only that exact body counts, so a misconfigured
+      // AI_SERVICE_URL (some other server's 404) still fails loudly.
+      // Delete this fallback once Railway runs the commit that added /v1/import.
+      console.warn('[import] /v1/import missing on the AI service; using legacy /v1/ingest')
       res = await legacyIngest(url)
     }
   } catch (e) {
@@ -82,6 +86,12 @@ export async function POST(request: Request): Promise<NextResponse> {
   console.log('[import] AI service ok: platform=%s thumbnail_url=%s image_url=%s',
     sourcePlatform, (recipe as Record<string, unknown>).thumbnail_url, (recipe as Record<string, unknown>).image_url)
   return NextResponse.json({ ...recipe, source_platform: sourcePlatform })
+}
+
+/** FastAPI's body for a route that doesn't exist: {"detail": "Not Found"}. */
+async function isMissingRoute(res: Response): Promise<boolean> {
+  const body = (await res.clone().json().catch(() => null)) as { detail?: unknown } | null
+  return body?.detail === 'Not Found'
 }
 
 /** The pre-/v1/import path, reshaped into /v1/import's response. */

@@ -52,7 +52,7 @@ describe('runShareImport', () => {
     expect(await runShareImport(LINK, d)).toEqual({ kind: 'error', reason: 'save_failed' })
   })
 
-  it('a network error is fetch_failed; an aborted (timed out) one is video_timeout', async () => {
+  it('a network error is fetch_failed; an aborted (timed out) one is timeout', async () => {
     const boom = jest.fn().mockRejectedValue(new TypeError('Failed to fetch'))
     expect(await runShareImport(LINK, deps({ importRecipe: boom }))).toEqual({
       kind: 'error',
@@ -62,7 +62,7 @@ describe('runShareImport', () => {
     controller.abort()
     expect(await runShareImport(LINK, deps({ importRecipe: boom }), controller.signal)).toEqual({
       kind: 'error',
-      reason: 'video_timeout',
+      reason: 'timeout',
     })
   })
 

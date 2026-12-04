@@ -70,7 +70,7 @@ export interface AnalyticsEvents {
   /** A shared link could not be imported or saved. */
   recipe_import_failed: {
     entry: 'share'
-    /** The AI service's typed reason (`not_a_recipe`, `video_timeout`, ...) or `no_link`. */
+    /** The AI service's typed reason (`not_a_recipe`, `video_timeout`, ...), `timeout` (the browser's 90s backstop), `save_failed` or `no_link`. */
     reason: string
   }
 }
