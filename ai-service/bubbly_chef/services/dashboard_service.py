@@ -18,6 +18,7 @@ from uuid import UUID
 
 from bubbly_chef.ai.manager import AIManager, NoProviderAvailableError
 from bubbly_chef.config import settings
+from bubbly_chef.domain.expiry_priority import is_expiring_within_soon_window
 from bubbly_chef.models.dashboard import (
     DashboardCopyResult,
     DashboardDailyResponse,
@@ -204,7 +205,8 @@ def _build_pantry_section(pantry_items: list[PantryItem]) -> str:
     expiring_with_days: list[tuple[int, PantryItem]] = [
         (item.days_until_expiry, item)
         for item in pantry_items
-        if item.days_until_expiry is not None and 0 <= item.days_until_expiry <= 7
+        if item.days_until_expiry is not None
+        and is_expiring_within_soon_window(item.days_until_expiry)
     ]
     expiring_with_days.sort(key=lambda pair: pair[0])
     expiring = [item for _days, item in expiring_with_days]

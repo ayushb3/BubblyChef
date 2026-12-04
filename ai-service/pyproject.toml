@@ -38,6 +38,9 @@ dependencies = [
     "python-multipart>=0.0.9",
     "recipe-scrapers>=15.0",
     "tenacity>=8.0",
+    # Error reporting (Kitchen Answers PRD, "Production before friends"). A no-op
+    # unless BUBBLY_SENTRY_DSN is set; see bubbly_chef/observability.py.
+    "sentry-sdk[fastapi]>=2.0,<3",
 ]
 
 [project.optional-dependencies]

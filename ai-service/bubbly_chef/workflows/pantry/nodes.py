@@ -1,5 +1,5 @@
 """
-Pantry workflow nodes extracted from chat_ingest.py.
+Pantry workflow nodes extracted from the chat router (workflows/router.py).
 
 These are the pure node functions for the pantry-update path of the
 chat router graph. They operate on WorkflowState (not a sub-state) so

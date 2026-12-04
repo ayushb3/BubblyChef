@@ -1,0 +1,58 @@
+# Analytics events and error reporting
+
+How BubblyChef measures the Kitchen Answers success metrics
+(`docs/plans/2026-12-01-kitchen-answers-prd.md`, "Success at week 6") and reports errors.
+Everything here is off until its env vars are set: local dev, tests and CI need no keys.
+
+## Product events (PostHog, Next.js only)
+
+`track(event, props)` in `nextjs/src/lib/analytics/track.ts` is the only way to send an event.
+The names and their props are fixed in `nextjs/src/lib/analytics/events.ts`; adding an event
+means adding it there first, so the typecheck catches a wrong name or prop.
+
+People are identified by Supabase user id only (`components/AnalyticsIdentity.tsx`), with an
+`is_guest` flag. Guests are anonymous Supabase users, so they have an id too, and linking a guest
+to a Google account keeps the same id.
+
+**No PII in events.** Props are ids, enums, counts and booleans. Never an email, a name, a recipe
+title, a pantry item or anything typed. Autocapture and session recording are off for the same
+reason: both would pick up whatever text is on screen.
+
+| Event | Metric it feeds | Props | Sent from today | Still needs a call site |
+|---|---|---|---|---|
+| `pick_shown` | Pick rate (denominator) | `pick_count`, `recipe_ids` | — | The home answer card, when its picks render (once per card load, not per re-render). Owned by the home card work. |
+| `pick_tapped` | Pick rate (numerator) | `recipe_id`, `position` | — | The home answer card, when a pick is opened. |
+| `cook_started` | Cook nights per week | `kind` (`recipe`/`meal`), `target_id` | `startCookSession` in `lib/cook-session.ts` (guided cook and chat "Start cooking"), `startMealCookSession` in `lib/meal-cook-session.ts` | Move to the single cook-path entry once the one-Cook-path rework lands, so it fires once per cook. Until then it counts start taps, not cooks: a chat "Start cooking" then the guided cook, or tap → dismiss → re-tap, emits it twice for one dinner. Count cook nights from `cook_finished`. |
+| `cook_finished` | Cook nights per week | `kind`, `target_id` | `endCookSession` (recipe: only after the pantry deduction is confirmed), `endMealCookSession` (meal: any end from the finished screen, with or without a pantry update) | The one-Cook-path rework should fire it when the cook reaches its finished screen, pantry update or not, so recipes and meals count the same way. |
+| `cook_abandoned` | Cook nights (drop-off) | `kind`, `target_id` | — | The cook-along's exit/close before the finished screen. Not wired: today's exits (`clearActiveCookSession`) also run on the hand-off to the deduction modal, so they can't tell abandon from finish. |
+| `feedback_submitted` | Pick quality, taste profile | `recipe_id`, `rating` (`up`/`down`), `would_make_again?` | — | The thumbs / "would make again" UI, when `/v1/feedback` is called successfully. |
+
+Friend retention needs no event of its own: PostHog's retention view on any of the events above
+(or on `$pageview`), per identified user, covers it.
+
+## Error reporting (Sentry)
+
+- **Next.js:** `nextjs/src/instrumentation-client.ts` (browser) and `nextjs/src/instrumentation.ts`
+  (Node and Edge, including `onRequestError` for server components and route handlers).
+- **AI service:** `ai-service/bubbly_chef/observability.py`, started in `create_app()`.
+
+Both collect no content: no request or response bodies, headers, cookies, query strings, IPs or
+local variables (`nextjs/src/lib/analytics/sentry-options.ts`, `observability.py`). The user is
+set by id only.
+
+## Turning it on
+
+| Where | Variable | Value |
+|---|---|---|
+| Vercel (Production, and Preview if wanted) | `NEXT_PUBLIC_POSTHOG_KEY` | PostHog project API key (`phc_…`) |
+| Vercel | `NEXT_PUBLIC_POSTHOG_HOST` | `https://us.i.posthog.com` (or `https://eu.i.posthog.com` for an EU project) |
+| Vercel | `NEXT_PUBLIC_SENTRY_DSN` | DSN of the Sentry **Next.js** project |
+| Vercel | `NEXT_PUBLIC_SENTRY_ENVIRONMENT` | optional, e.g. `production` |
+| Vercel (optional) | `SENTRY_DSN`, `SENTRY_ENVIRONMENT` | Server-only overrides; the server falls back to the `NEXT_PUBLIC_` values, so normally leave them unset. |
+| Vercel (optional) | `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` | Uploads source maps at build time for readable stack traces. Without them errors still report, minified. |
+| Railway (AI service) | `BUBBLY_SENTRY_DSN` | DSN of the Sentry **Python/FastAPI** project |
+| Railway | `BUBBLY_SENTRY_ENVIRONMENT` | optional, defaults to `production` |
+| Railway | `BUBBLY_SENTRY_TRACES_SAMPLE_RATE` | optional, defaults to `0.1` |
+
+`NEXT_PUBLIC_*` values are baked in at build time, so redeploy Vercel after setting them.
+In PostHog, also turn on Project settings → "Discard client IP data".

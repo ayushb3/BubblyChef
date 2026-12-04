@@ -5,6 +5,8 @@ import os
 from pydantic import Field
 from pydantic_settings import BaseSettings
 
+from bubbly_chef.domain.expiry_priority import EXPIRY_SOON_DAYS, EXPIRY_URGENT_DAYS
+
 
 class Settings(BaseSettings):
     """Settings for the BubblyChef AI microservice."""
@@ -126,8 +128,9 @@ class Settings(BaseSettings):
     # <= urgent_days -> urgency 1.0, <= soon_days -> urgency 0.5. Tunable for the
     # same reason the weights are: they carry real behavioural weight (they
     # decide what counts as "expiring soon" for ranking purposes).
-    dashboard_expiry_urgent_days: int = 3
-    dashboard_expiry_soon_days: int = 7
+    # Defaults come from the one expiry rule in domain/expiry_priority.py.
+    dashboard_expiry_urgent_days: int = EXPIRY_URGENT_DAYS
+    dashboard_expiry_soon_days: int = EXPIRY_SOON_DAYS
 
     # Home answer card, GET /v1/suggestions (Kitchen Answers PRD, 2026-12-01).
     # Meal windows by local start time ("HH:MM"); each runs until the next one
@@ -154,6 +157,13 @@ class Settings(BaseSettings):
     # build/deploy time via BUBBLY_GIT_SHA (see Dockerfile's GIT_SHA build
     # arg). Empty by default so a plain `docker build`/local run never fails.
     git_sha: str = ""
+
+    # Sentry error reporting (Kitchen Answers PRD, "Production before friends").
+    # Empty DSN = Sentry off, so local dev, tests and CI need no keys. See
+    # bubbly_chef/observability.py for what is (not) sent.
+    sentry_dsn: str = ""
+    sentry_environment: str = "production"
+    sentry_traces_sample_rate: float = 0.1
 
     model_config = {"env_prefix": "BUBBLY_", "env_file": ".env"}
 

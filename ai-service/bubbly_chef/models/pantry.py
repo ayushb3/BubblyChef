@@ -7,6 +7,8 @@ from uuid import UUID, uuid4
 
 from pydantic import BaseModel, Field, computed_field
 
+from bubbly_chef.domain.expiry_priority import is_expiring_urgently
+
 
 class FoodCategory(StrEnum):
     """Food categories for expiry heuristics and organization."""
@@ -108,9 +110,8 @@ class PantryItem(BaseModel):
     @computed_field  # type: ignore[prop-decorator]
     @property
     def is_expiring_soon(self) -> bool:
-        """Check if item expires within 3 days."""
-        days = self.days_until_expiry
-        return days is not None and 0 <= days <= 3
+        """Not expired, and expires within `EXPIRY_URGENT_DAYS` (the one expiry rule)."""
+        return is_expiring_urgently(self.days_until_expiry)
 
     @computed_field  # type: ignore[prop-decorator]
     @property

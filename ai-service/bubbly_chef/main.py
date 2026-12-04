@@ -33,6 +33,7 @@ from bubbly_chef.api.routes import (
     workflows,
 )
 from bubbly_chef.config import settings
+from bubbly_chef.observability import init_sentry
 from bubbly_chef.repository.supabase_repo import get_repository
 
 logging.basicConfig(level=logging.INFO)
@@ -79,6 +80,10 @@ def build_info() -> dict[str, str]:
 
 
 def create_app() -> FastAPI:
+    # Before the app exists, so Sentry's FastAPI integration hooks it. A no-op
+    # without BUBBLY_SENTRY_DSN.
+    init_sentry(settings)
+
     app = FastAPI(
         title=settings.app_name,
         description="AI microservice for BubblyChef — chat, recipes, OCR",

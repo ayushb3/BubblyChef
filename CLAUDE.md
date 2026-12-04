@@ -121,7 +121,7 @@ BubblyChef/
 | Path | Page | Notes |
 |---|---|---|
 | `/` | Kitchen home | The pixel kitchen wall, expiring items, quick actions. Tapping a storage place opens its storage sheet (Scene \| List). The List is the whole pantry: filters, swipe-to-resolve, Used up / Tossed, edit, and select mode for bulk Move to / Used up / Tossed (issue #750). Deep links: `/?place=fridge&view=scene\|list` (issue #749), `&expiry=expiring,expired` starts the List with the expiry filter on, `/?add=scan\|type` opens the add sheet on that tab |
-| `/pantry` | (redirect) | There is no Pantry tab (issue #750). `/pantry` redirects to `/?place=fridge&view=list`, `/pantry?add=scan` to `/?add=scan`, `/pantry/use-soon` to the List with the expiry filter on |
+| `/pantry` | (redirect) | There is no Pantry tab (issue #750). `/pantry` redirects to `/?place=fridge&view=list`, `/pantry?add=scan` to `/?add=scan` (`/pantry/use-soon` was retired, Kitchen Answers PRD) |
 | `/recipes` | Recipe library | Search, save, edit, favorite |
 | `/chat` | Chat | AI assistant — general or recipe mode |
 | `/profile` | Profile | User settings, dietary preferences |
@@ -454,6 +454,10 @@ NEXT_PUBLIC_SUPABASE_URL=...
 NEXT_PUBLIC_SUPABASE_ANON_KEY=...
 SUPABASE_SERVICE_ROLE_KEY=...
 NEXT_PUBLIC_AI_SERVICE_URL=http://localhost:8888
+# optional — Sentry + PostHog; all empty = off (docs/analytics-events.md)
+NEXT_PUBLIC_SENTRY_DSN=
+NEXT_PUBLIC_POSTHOG_KEY=
+NEXT_PUBLIC_POSTHOG_HOST=
 ```
 
 ### ai-service/.env
@@ -472,6 +476,9 @@ BUBBLY_HEALTH_GENERATION_PROBE_TTL_SECONDS=3600   # optional — /health/ai runs
 BUBBLY_HEALTH_GENERATION_PROBE_FAILURE_TTL_SECONDS=60   # optional — a FAILED probe is cached only this long so /health/ai recovers soon after an outage; 0 re-probes every call
 BUBBLY_HEALTH_GENERATION_PROBE_MAX_OUTPUT_TOKENS=16   # optional — token cap on that probe (16 leaves room for thinking tokens on a thinking model)
 BUBBLY_GIT_SHA=...                      # optional — deployed commit SHA, surfaced on /health and /health/ai for post-merge smoke tests; falls back to Railway's own RAILWAY_GIT_COMMIT_SHA, then "unknown"
+BUBBLY_SENTRY_DSN=...                   # optional — Sentry error reporting; empty = off (docs/analytics-events.md)
+BUBBLY_SENTRY_ENVIRONMENT=production    # optional
+BUBBLY_SENTRY_TRACES_SAMPLE_RATE=0.1    # optional
 ```
 
 Every name here must match a field on `Settings` in `ai-service/bubbly_chef/config.py`

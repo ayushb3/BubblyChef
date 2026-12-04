@@ -16,6 +16,7 @@ import bubbly_chef.tools.cooking  # noqa: F401 — registers check_pantry on imp
 from bubbly_chef.ai.manager import AIManager, NoProviderAvailableError
 from bubbly_chef.ai.provider import user_message_for_failure
 from bubbly_chef.api.deps import get_ai_manager
+from bubbly_chef.domain.expiry_priority import is_expiring_urgently
 from bubbly_chef.domain.stock import filter_usable_pantry_items
 from bubbly_chef.models.base import Intent, NextAction, WorkflowStatus
 from bubbly_chef.models.proposals import (
@@ -687,7 +688,8 @@ async def _fetch_pantry_context(state: WorkflowState) -> str:
             return ""
         expiring = [
             it for it in items
-            if it.expiry_date and 0 <= (it.expiry_date - date.today()).days <= 3
+            if it.expiry_date
+            and is_expiring_urgently((it.expiry_date - date.today()).days)
         ]
         pantry_lines = [f"- {it.name} ({it.quantity} {it.unit})" for it in items]
         context = (

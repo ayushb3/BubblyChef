@@ -38,8 +38,8 @@
  *  - `onMove(ids, place)` and `onResolve(ids, outcome)` run a bulk edit (or one
  *    row's resolve) and say which ids went through (`BulkResult`); the parent
  *    refreshes the rows. They must not throw: a failure is `failed: [id]`.
- *  - `initialExpiry`: expiry filters to start the List with (`/pantry/use-soon`'s
- *    target), applied each time the sheet opens.
+ *  - `initialExpiry`: expiry filters to start the List with (the `&expiry=` deep
+ *    link), applied each time the sheet opens.
  *  - `palette`: the kitchen theme's wall palette, for the place sprite.
  */
 import {

@@ -16,6 +16,7 @@ from postgrest.types import JSON
 from supabase import Client, create_client
 
 from bubbly_chef.config import settings
+from bubbly_chef.domain.expiry_priority import EXPIRY_URGENT_DAYS
 from bubbly_chef.domain.household import coerce_household_size
 from bubbly_chef.domain.lots import fresh_first_key, lot_base, lot_food_key, soonest_first_key
 from bubbly_chef.domain.normalizer import (
@@ -494,7 +495,9 @@ class SupabaseRepository:
         )
         return [self._row_to_pantry_item(r) for r in _as_rows(result.data)]
 
-    async def get_expiring_items(self, user_id: str, days: int = 3) -> list[PantryItem]:
+    async def get_expiring_items(
+        self, user_id: str, days: int = EXPIRY_URGENT_DAYS
+    ) -> list[PantryItem]:
         from datetime import date, timedelta
 
         future = (date.today() + timedelta(days=days)).isoformat()
