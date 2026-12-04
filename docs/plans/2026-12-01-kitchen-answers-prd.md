@@ -9,7 +9,7 @@ carries over (see "What each module becomes"); its unfinished goals are re-scope
 
 BubblyChef has good parts and the wrong shape. Scan, pantry, URL import, the meal engine,
 the cook-along, timers, grocery, guest mode and the bubbles economy all work. But nearly every
-capability sits behind one chat endpoint and one 1,643-line chat page, and the home screen
+capability sits behind one chat endpoint and one 1,751-line chat page, and the home screen
 shows a kitchen with no answer of its own. So the app competes with Gemini on Gemini's home
 turf: you type a question, you get text back.
 
@@ -157,7 +157,7 @@ Progress means "Bubbles knows you better and you waste less."
 - **Direct endpoints** so screens stop round-tripping through the intent router. First two:
   `GET /v1/suggestions` (time-aware picks for the home card) and `POST /v1/feedback`
   (thumbs and "would make again"). `POST /v1/import` follows with the share target.
-- The chat endpoint stays for Ask Bubbles. `router.py` (2,710 lines) shrinks as screens move
+- The chat endpoint stays for Ask Bubbles. `router.py` (2,780 lines) shrinks as screens move
   off it.
 - New table for post-cook feedback. New embedding column with pgvector in week 3.
 
@@ -166,8 +166,12 @@ Progress means "Bubbles knows you better and you waste less."
 - Sentry and PostHog in week 1, with pick, cook and feedback events, so measurement starts on
   day one.
 - Langfuse on AI calls; rate limiting on AI routes (there is no middleware today).
-- Gemini budget cap and a backup key (#759); vision fallback for scan (#480).
-- Playwright e2e wired into CI (11 specs exist, #563, #352).
+- Gemini budget alert and cap (issue #759, *Gemini budget alert and backup key*; the backup
+  key itself already shipped as `BUBBLY_GEMINI_FALLBACK_API_KEY`, closed issue #737); vision
+  fallback for scan (issue #480, *no vision fallback: Gemini is a single point of failure for
+  receipt scanning*).
+- Playwright e2e wired into CI (16 specs exist; issue #563, *guest walkthrough e2e never runs
+  in CI*, and issue #352, *full Playwright regression suite, CI-gated*).
 
 ## What each module becomes
 
@@ -179,18 +183,19 @@ cleanup; the bubbles economy; the pixel kitchen art direction; the test base and
 
 **Rework:**
 - Kitchen home: same shell, gains the answer card and the rescue strip.
-- Chat: becomes the Ask Bubbles overlay. Split `chat/page.tsx` (1,643 lines) and `useChat.ts`
-  (921 lines).
+- Chat: becomes the Ask Bubbles overlay. Split `chat/page.tsx` (1,751 lines) and `useChat.ts`
+  (983 lines).
 - Cook: one path to the cook-along; pantry match moves inside it.
 - `score_and_rank`: gains the taste term.
-- `supabase_repo.py` (1,964 lines): split by aggregate as endpoints move.
+- `supabase_repo.py` (2,147 lines): split by aggregate as endpoints move.
 
 **Build:** suggestions endpoint, feedback, taste profile, share target and Shortcut, data
 export backfill, PWA service worker, production basics, e2e in CI.
 
 **Retire:** `/cook-prototype`, `/meal-timeline-demo`, `/chip-demo`, `/pantry/use-soon`;
 `workflows/chat_ingest.py`; `favorite_cuisines` without a UI (folds into the taste profile);
-stale remote branches; draft PRs #532, #421 and #917 (finish or close); the direct Ollama
+stale remote branches; draft PRs #532 (*guest-cleanup cron job*, held on the 30-day rule), #421 (*architecture
+explainer* doc) and #917 (*settings work for guests*, the fix for issue #914) (finish or close); the direct Ollama
 call in `product_ingest.py` (route through AIManager); the old `google-generativeai` SDK.
 
 ## Re-scoped from the Signature PRD
@@ -230,8 +235,9 @@ dogfooding. The full week-by-week plan lives in the owner's notes; the summary:
 - Pantry add, edit and delete fail silently on network errors; chat streams can hang with no
   timeout.
 - Time of day ignored (breakfast at midnight).
-- Cook to chat context race (#155), timer ghost chips (#913), guests locked out of settings
-  (#914), onboarding overlapping the empty-pantry prompt (#729).
+- Timer ghost chips (issue #913: dismissed finished timers stay as faded chips until reload),
+  guests locked out of settings (issue #914; draft PR #917 fixes it), onboarding overlapping
+  the empty-pantry prompt (issue #729). (The cook-to-chat context race, issue #155, is closed.)
 
 ## Commercial
 
