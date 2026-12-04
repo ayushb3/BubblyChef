@@ -13,6 +13,10 @@ import type { RescueItem } from '@/lib/kitchen/answer-card'
 import { track } from '@/lib/analytics/track'
 
 const push = jest.fn()
+// Ask Bubbles opens in place now; record each open as the seed link it carries,
+// so the assertions below read the same message they always did.
+const mockOpenAsk = (c: { ask?: string }) => push(`/chat?${new URLSearchParams({ ask: c.ask ?? '' })}`)
+jest.mock('@/lib/ask-bubbles', () => ({ openAskBubbles: (c: { ask?: string }) => mockOpenAsk(c) }))
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push, replace: jest.fn(), refresh: jest.fn() }),
 }))
