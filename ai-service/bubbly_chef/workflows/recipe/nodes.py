@@ -1,5 +1,5 @@
 """
-Recipe sub-graph nodes extracted from chat_ingest.py.
+Recipe sub-graph nodes extracted from the chat router (workflows/router.py).
 
 Contains all helpers and LangGraph node functions related to recipe
 grounding: constraint extraction, pantry scoring, brainstorm, research,
@@ -26,6 +26,7 @@ from bubbly_chef.domain.expiry_priority import (
     DEFAULT_EXPIRY_PRIORITY,
     ExpiryPriority,
     coerce_expiry_priority,
+    expiry_band,
     urgency_weights,
 )
 from bubbly_chef.domain.normalizer import normalize_food_name
@@ -611,8 +612,8 @@ def score_and_rank(
 
     Scoring:
     - item in must_use_ingredients: +20 (also tagged `_must_use`)
-    - days_until_expiry <= 3: +4 (Gentle, the default; Aggressive +8; Off 0)
-    - days_until_expiry <= 7: +2 (Gentle, the default; Aggressive +5; Off 0)
+    - urgent band (`expiry_band`, <= 3 days): +4 (Gentle, the default; Aggressive +8; Off 0)
+    - soon band (<= 7 days): +2 (Gentle, the default; Aggressive +5; Off 0)
     - item in preferred_ingredients: +5
     - item name matches cuisine keywords: +3
     - item in excluded_ingredients: -100
@@ -665,11 +666,12 @@ def score_and_rank(
                 # handed it to the LLM as a priority ingredient to cook tonight
                 # (#239). Expired stock scores neutral: still available to the
                 # model as context, never promoted as "use this first".
-                if days_left < 0:
+                band = expiry_band(days_left)
+                if band == "expired":
                     is_expired = True
-                elif days_left <= 3:
+                elif band == "urgent":
                     score += near_points
-                elif days_left <= 7:
+                elif band == "soon":
                     score += soon_points
             except (ValueError, TypeError):
                 pass
