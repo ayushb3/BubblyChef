@@ -26,6 +26,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import { motion, useReducedMotion } from 'framer-motion'
 import { X } from '@phosphor-icons/react/dist/ssr'
 import ChatSurface from './ChatSurface'
+import { getFocusable } from '@/hooks/useModalFocusTrap'
 import type { ChatLocation } from './chat-location'
 import {
   ASK_BUBBLES_PATH,
@@ -173,13 +174,36 @@ export default function AskBubblesHost() {
     return () => window.removeEventListener('click', onClick, true)
   }, [])
 
-  // Escape closes, unless a dialog inside the sheet (the cook sheet) has it.
+  // Escape closes and Tab cycles inside the sheet (it is aria-modal, and the
+  // page under it is out of sight), unless a dialog inside the sheet (the
+  // cook sheet) is open: that one has its own trap and its own Escape. Not
+  // `useModalFocusTrap`, whose document-level Escape would fire before the
+  // nested sheet's and close both.
   useEffect(() => {
     if (!open) return
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return
-      if (dialogRef.current?.querySelector('[role="dialog"]')) return
-      setOpen(false)
+      if (event.defaultPrevented) return
+      const panel = dialogRef.current
+      if (!panel || panel.querySelector('[role="dialog"]')) return
+      if (event.key === 'Escape') {
+        setOpen(false)
+        return
+      }
+      if (event.key !== 'Tab') return
+      const focusables = getFocusable(panel)
+      const active = document.activeElement
+      if (focusables.length === 0) {
+        event.preventDefault()
+        panel.focus({ preventScroll: true })
+        return
+      }
+      const first = focusables[0]
+      const last = focusables[focusables.length - 1]
+      const outside = !panel.contains(active)
+      if (event.shiftKey ? active === first || active === panel || outside : active === last || outside) {
+        event.preventDefault()
+        ;(event.shiftKey ? last : first).focus({ preventScroll: true })
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)

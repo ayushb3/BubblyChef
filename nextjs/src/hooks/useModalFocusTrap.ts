@@ -95,7 +95,7 @@ function isVisible(el: HTMLElement): boolean {
   return true
 }
 
-function getFocusable(panel: HTMLElement): HTMLElement[] {
+export function getFocusable(panel: HTMLElement): HTMLElement[] {
   return Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(isVisible)
 }
 

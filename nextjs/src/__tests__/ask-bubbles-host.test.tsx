@@ -245,6 +245,26 @@ describe('AskBubblesHost', () => {
     expect(isAskBubblesOpen()).toBe(false)
   })
 
+  it('keeps Tab inside the open sheet, both ways', () => {
+    renderHost(<button data-testid="behind">Behind</button>)
+    act(() => openAskBubbles())
+    const sheet = dialog()!
+    const focusables = Array.from(
+      sheet.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), a[href]'),
+    )
+    const first = focusables[0]
+    const last = focusables[focusables.length - 1]
+    last.focus()
+    fireEvent.keyDown(window, { key: 'Tab' })
+    expect(document.activeElement).toBe(first)
+    fireEvent.keyDown(window, { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(last)
+    // Focus that wandered out (a click behind) is brought back in.
+    screen.getByTestId('behind').focus()
+    fireEvent.keyDown(window, { key: 'Tab' })
+    expect(sheet.contains(document.activeElement)).toBe(true)
+  })
+
   it('closes when the route changes under it', () => {
     const { rerender } = renderHost()
     act(() => openAskBubbles())
