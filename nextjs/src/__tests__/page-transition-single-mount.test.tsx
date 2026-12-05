@@ -67,7 +67,7 @@ jest.mock('@/lib/supabase/client', () => ({
 }))
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const ChatPage = require('@/app/chat/page').default as () => React.JSX.Element
+const ChatPage = require('@/test-utils/ChatSurfaceHarness').default as () => React.JSX.Element
 
 const RouteCtx = createContext('/recipes/r1')
 

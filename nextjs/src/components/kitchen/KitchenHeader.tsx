@@ -7,6 +7,9 @@
  * Profile stays reachable). The bubbles counter is not here: it is the scene's HUD,
  * in the wall's top-right corner (issue #907, `KitchenBalance`).
  *
+ * Scan sits first (Kitchen Answers PRD: "Scan stays one tap away from home (a
+ * button, not a tab)"): it opens the add sheet on its scan tab (`/?add=scan`).
+ *
  * The strip itself is the shared `PageHeader` (also `/scan`'s, issue #840).
  *
  * `eyebrow` is empty until the client's clock is known: the weekday and part of
@@ -14,6 +17,8 @@
  * render the same neutral (empty) line, and `HeroHome` fills it in after
  * hydration. The line keeps its height either way, so nothing shifts.
  */
+import Link from 'next/link'
+import { Receipt } from '@phosphor-icons/react/dist/ssr'
 import PageHeader from '@/components/layout/PageHeader'
 import NotificationBell from '@/components/layout/NotificationBell'
 import ProfileHeaderButton from '@/components/layout/ProfileHeaderButton'
@@ -25,6 +30,15 @@ export interface KitchenHeaderProps {
 export default function KitchenHeader({ eyebrow }: KitchenHeaderProps) {
   return (
     <PageHeader eyebrow={eyebrow} eyebrowTestId="kitchen-eyebrow" title="Your kitchen">
+      <Link
+        href="/?add=scan"
+        aria-label="Scan a receipt"
+        data-testid="home-scan"
+        className="w-11 h-11 rounded-full flex items-center justify-center active:scale-95 transition-transform"
+        style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)' }}
+      >
+        <Receipt size={24} className="text-[var(--color-primary)]" />
+      </Link>
       <NotificationBell />
       <ProfileHeaderButton />
     </PageHeader>

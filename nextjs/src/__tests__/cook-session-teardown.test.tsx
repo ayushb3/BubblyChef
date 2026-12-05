@@ -197,7 +197,7 @@ describe('CookModal — confirm vs. cancel (#440)', () => {
 //
 // ChatSurface itself pulls in useChat, streaming, and a large tree that isn't
 // worth mounting here; the derivation is a pure boolean expression (see
-// app/chat/page.tsx), mirrored the same way the pre-existing #268
+// components/ask/ChatSurface.tsx), mirrored the same way the pre-existing #268
 // `endCookingSession` test above mirrors the page handler.
 
 describe('/chat cookingRecipe banner gate (#440)', () => {

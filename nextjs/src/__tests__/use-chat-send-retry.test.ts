@@ -55,6 +55,20 @@ describe('useChat — failed send (#847)', () => {
     expect(result.current.isStreaming).toBe(false)
   })
 
+  it('a timed-out stream reads as slow, not as a crash, and is still retryable (Kitchen Answers PRD)', async () => {
+    mockStream.mockImplementationOnce(async (_req, _onToken, _onDone, onError) => {
+      onError(Object.assign(new Error('Bubbly took too long to answer.'), { name: 'ChatStreamTimeoutError' }))
+    })
+    const { result } = renderHook(() => useChat(), { wrapper })
+    await act(async () => {
+      result.current.sendMessage('plan dinner')
+    })
+    const reply = result.current.messages[1]
+    expect(reply.content).toBe('Bubbly took too long to answer. Try again?')
+    expect(reply.sendFailure).toMatchObject({ text: 'plan dinner' })
+    expect(result.current.isStreaming).toBe(false)
+  })
+
   it('Retry resends the identical text once and keeps a single user bubble', async () => {
     failNextStream()
     const { result } = renderHook(() => useChat(), { wrapper })

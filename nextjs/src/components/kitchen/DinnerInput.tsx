@@ -4,33 +4,32 @@
  * "What's for dinner?" (issue #854): a pill text field under the kitchen wall, so
  * Home has somewhere to type straight away. The door on the wall stays as it is.
  *
- * Submitting (Enter or the key) opens /chat and sends the text as the first
- * message, through the same `?ask=` seed a starter pill uses (`askHref`), which
- * the chat page sends once. Submitting it empty opens a fresh chat with the
- * starter chips (`/chat?new=1`, so it doesn't resume the last thread).
+ * Submitting (Enter or the key) opens Ask Bubbles over the kitchen and sends the
+ * text as the first message, through the same `ask` seed a starter pill uses,
+ * which the overlay sends once. Submitting it empty opens a fresh chat with the
+ * starter chips (`fresh`, so it doesn't resume the last thread).
  *
- * Contract for `frontend`: no props; it owns its text and navigates with the
- * router. 160 characters is what the chat seed keeps.
+ * Contract for `frontend`: no props; it owns its text and opens the overlay with
+ * `openAskBubbles`. 160 characters is what the chat seed keeps.
  */
 
 import { useState, type FormEvent } from 'react'
-import { useRouter } from 'next/navigation'
 import SpringButton from '@/components/ui/SpringButton'
 import { PIXEL_INK } from '@/components/ui/PixelPanel'
-import { askHref } from '@/lib/chat-seed'
+import { openAskBubbles } from '@/lib/ask-bubbles'
 
 const PROMPT = "What's for dinner?"
 const MAX_LENGTH = 160
 
 export default function DinnerInput() {
-  const router = useRouter()
   const [text, setText] = useState('')
   const message = text.trim()
   const empty = message === ''
 
   function submit(e: FormEvent) {
     e.preventDefault()
-    router.push(empty ? '/chat?new=1' : askHref(message))
+    openAskBubbles(empty ? { fresh: true } : { ask: message })
+    setText('')
   }
 
   return (

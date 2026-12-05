@@ -22,7 +22,7 @@ function keyboardIsUp(): boolean {
 /**
  * The chat surface is exactly one dynamic viewport tall (`CHAT_VIEWPORT_CLASS`)
  * and its message list is the only thing meant to scroll (issues #731, #900).
- * So while /chat is mounted the document must never scroll.
+ * So while Ask Bubbles is open the document must never scroll.
  *
  * Two parts:
  * - `overflow-hidden` on <html> stops the user scrolling it (#731).
@@ -39,8 +39,11 @@ function keyboardIsUp(): boolean {
  * snapping while a text field is focused or the keyboard is up, and the page is
  * put back once the field loses focus.
  */
-export function useChatViewportLock() {
+export function useChatViewportLock(active = true) {
   useEffect(() => {
+    // Ask Bubbles stays mounted while its overlay is closed (so a reply keeps
+    // streaming); the page underneath must scroll normally then.
+    if (!active) return
     const root = document.documentElement
     root.classList.add('overflow-hidden')
 
@@ -66,5 +69,5 @@ export function useChatViewportLock() {
       document.removeEventListener('focusout', onFocusOut)
       if (blurTimer) clearTimeout(blurTimer)
     }
-  }, [])
+  }, [active])
 }

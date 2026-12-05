@@ -14,6 +14,7 @@
 // NOTE: @ts-nocheck matches the other specs — '@playwright/test' has no type
 // declarations in this repo yet (issue #149). Do NOT fix here.
 import { test, expect } from './fixtures/auth';
+import { isAiServiceRoute } from './support/ai-routes';
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -76,7 +77,7 @@ const okReply = (text) =>
 async function stub(page, { history, stream }) {
   // Block every AI route first; Playwright runs the most recently registered
   // handler first, so the specific stubs below win and anything else is cut off.
-  await page.route('**/v1/**', (route) => route.abort('blockedbyclient'));
+  await page.route(isAiServiceRoute, (route) => route.abort('blockedbyclient'));
   await page.route('**/health/ai', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ai_available: true }) }),
   );
@@ -181,15 +182,17 @@ test.describe('chat resume, retry and jump pill (#847)', () => {
     await expect(page.getByRole('listitem', { name: 'Pick Eggs Florentine plate' })).toBeVisible();
 
     // Scroll up so the end of the thread is off screen and the pill shows.
-    await page.locator('.overflow-y-auto').first().evaluate((el) => {
-      el.scrollTop = el.scrollHeight / 3;
+    await page.getByTestId('ask-bubbles').locator('.overflow-y-auto').first().evaluate((el) => {
+      // To the top: the sheet is taller than the old page, so a third of the
+      // height can already be the bottom.
+      el.scrollTop = 0;
     });
     const pill = page.getByTestId('jump-to-latest');
     await expect(pill).toBeVisible();
     await page.waitForTimeout(400);
 
     const pillBox = await pill.boundingBox();
-    const scrollBox = await page.locator('.overflow-y-auto').first().boundingBox();
+    const scrollBox = await page.getByTestId('ask-bubbles').locator('.overflow-y-auto').first().boundingBox();
     const inputBox = await page.getByLabel('Message Bubbly').boundingBox();
     // Not over the scrolling thread (and so not over any card in it) ...
     expect(pillBox.y).toBeGreaterThanOrEqual(scrollBox.y + scrollBox.height - 1);

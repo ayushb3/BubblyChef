@@ -106,7 +106,7 @@ jest.mock('@/lib/api/recipes', () => ({ fetchRecipe: jest.fn(), promoteRecipeDra
 jest.mock('@/lib/api/meals', () => ({ createMeal: jest.fn(), updateMeal: jest.fn() }))
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const ChatPage = require('@/app/chat/page').default as () => React.JSX.Element
+const ChatPage = require('@/test-utils/ChatSurfaceHarness').default as () => React.JSX.Element
 
 function renderChat() {
   return render(

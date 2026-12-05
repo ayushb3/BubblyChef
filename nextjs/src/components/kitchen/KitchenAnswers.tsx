@@ -14,7 +14,6 @@
  * strip costs no extra request.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import AnswerCard, { type AnswerCardStatus } from '@/components/kitchen/AnswerCard'
 import RescueStrip from '@/components/kitchen/RescueStrip'
 import { useSuggestions, type SuggestionPick } from '@/lib/api/suggestions'
@@ -37,7 +36,6 @@ export interface KitchenAnswersProps {
 }
 
 export default function KitchenAnswers({ rescue, onScan, onAddByHand }: KitchenAnswersProps) {
-  const router = useRouter()
   const [variant, setVariant] = useState(0)
   const [focusItem, setFocusItem] = useState<string | null>(null)
   const { data, isPending, isError, isFetching, isPlaceholderData, refetch } = useSuggestions(variant)
@@ -75,21 +73,18 @@ export default function KitchenAnswers({ rescue, onScan, onAddByHand }: KitchenA
       track('pick_tapped', { recipe_id: pick.recipe_id, position: at >= 0 ? at : position })
       return
     }
-    openHomeAskBubbles({ message: pickAskMessage(pick), source: 'home_generated_pick' }, router)
+    openHomeAskBubbles({ message: pickAskMessage(pick), source: 'home_generated_pick' })
   }
 
   const moreIdeas = () =>
-    openHomeAskBubbles(
-      {
+    openHomeAskBubbles({
         message: moreIdeasMessage(
           data?.window ?? null,
           focus,
           allPicks.map((p) => p.title),
         ),
         source: 'home_more_ideas',
-      },
-      router,
-    )
+      })
 
   const showRescue = data?.state !== 'empty_pantry'
 

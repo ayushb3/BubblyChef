@@ -1,6 +1,6 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
+import { openAskBubbles } from '@/lib/ask-bubbles'
 import { useQuery } from '@tanstack/react-query'
 import RecipeCard from '@/components/recipes/RecipeCard'
 import EmptyState from '@/components/ui/EmptyState'
@@ -20,7 +20,6 @@ interface MealsListProps {
  * opens the minimal meal page.
  */
 export default function MealsList({ query = '', onQueryChange }: MealsListProps) {
-  const router = useRouter()
 
   const { data: meals, isLoading } = useQuery({
     queryKey: ['meals', { drafts: false }],
@@ -45,9 +44,9 @@ export default function MealsList({ query = '', onQueryChange }: MealsListProps)
         headerLabel="Meals"
         headline="No saved meals yet"
         subline="Ask Bubbly what's for dinner, and save a meal to see it here."
-        ctaLabel="Chat with Bubbly"
+        ctaLabel="Ask Bubbles"
         ctaEmoji="💬"
-        onCta={() => router.push('/chat')}
+        onCta={() => openAskBubbles()}
       />
     )
   }

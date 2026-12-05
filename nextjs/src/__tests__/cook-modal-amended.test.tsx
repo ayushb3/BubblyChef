@@ -8,6 +8,12 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 const mockPush = jest.fn()
+const mockOpenAsk = jest.fn()
+// The hand-off opens the Ask Bubbles overlay with the cook pinned (no /chat page any more).
+jest.mock('@/lib/ask-bubbles', () => ({
+  ...jest.requireActual('@/lib/ask-bubbles'),
+  openAskBubbles: (...args: unknown[]) => mockOpenAsk(...args),
+}))
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push: mockPush }) }))
 
 const mockCookRecipe = jest.fn()
@@ -111,6 +117,7 @@ describe('CookModal: the amendment clearing after a confirm', () => {
   beforeEach(() => {
     window.localStorage.clear()
     mockPush.mockClear()
+    mockOpenAsk.mockClear()
     mockCookRecipe.mockResolvedValue(WITH_MATCH)
     mockConfirmCook.mockResolvedValue(undefined)
     startCookSession('r1')
@@ -135,7 +142,7 @@ describe('CookModal: the amendment clearing after a confirm', () => {
 
   it('does not cancel the redirect timer', async () => {
     await confirmToSuccess(false)
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/chat?cooking=r1'), { timeout: 3000 })
+    await waitFor(() => expect(mockOpenAsk).toHaveBeenCalledWith({ cookingRecipeId: 'r1' }), { timeout: 3000 })
     expect(mockCookRecipe).toHaveBeenCalledTimes(1)
   })
 })

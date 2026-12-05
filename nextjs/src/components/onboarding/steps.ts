@@ -37,7 +37,7 @@ export const TOUR_STEPS: TourStep[] = [
   {
     id: 'nav-recipes',
     selector: '[data-tour="nav-recipes"]',
-    copy: 'Browse and save recipes here.',
+    copy: 'Your saved recipes and meals live here.',
     placement: 'above',
   },
   {

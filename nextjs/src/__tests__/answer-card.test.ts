@@ -12,7 +12,8 @@ import {
   windowHeadline,
   type RescueSource,
 } from '@/lib/kitchen/answer-card'
-import { askBubblesHref, openHomeAskBubbles } from '@/lib/kitchen/open-ask-bubbles'
+import { openHomeAskBubbles } from '@/lib/kitchen/open-ask-bubbles'
+import { resetAskBubblesForTests, subscribeAskBubblesRequests, type AskBubblesRequest } from '@/lib/ask-bubbles'
 import type { SuggestionPick } from '@/lib/api/suggestions'
 
 function pick(over: Partial<SuggestionPick> = {}): SuggestionPick {
@@ -158,10 +159,12 @@ describe('Ask Bubbles messages', () => {
     )
   })
 
-  it('opens the chat seeded with the message until the overlay lands', () => {
-    const push = jest.fn()
-    openHomeAskBubbles({ message: 'More ideas for lunch today', source: 'home_more_ideas' }, { push })
-    expect(push).toHaveBeenCalledWith('/chat?ask=More+ideas+for+lunch+today')
-    expect(askBubblesHref({ message: 'hi', source: 'home_more_ideas' })).toBe('/chat?ask=hi')
+  it('opens Ask Bubbles in place with the message as its first ask', () => {
+    resetAskBubblesForTests()
+    const requests: AskBubblesRequest[] = []
+    const stop = subscribeAskBubblesRequests((r) => requests.push(r))
+    openHomeAskBubbles({ message: 'More ideas for lunch today', source: 'home_more_ideas' })
+    stop()
+    expect(requests).toEqual([{ query: 'ask=More+ideas+for+lunch+today' }])
   })
 })

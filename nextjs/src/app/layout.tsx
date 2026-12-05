@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { Providers } from "@/components/Providers";
 import BottomNav from "@/components/layout/BottomNav";
+import AskBubblesHost from "@/components/ask/AskBubblesHost";
 import PageTransition from "@/components/ui/PageTransition";
 import { pwaColors } from "@/lib/design-tokens";
 import "./globals.css";
@@ -81,7 +82,7 @@ export default function RootLayout({
       </head>
       {/* min-h-dvh, not min-h-screen: 100vh is the toolbar-collapsed height on a
           phone, taller than the screen while the toolbar shows, which left every
-          page (and the fixed-height /chat column) a scrollable strip (#900). */}
+          page (and the fixed-height chat column) a scrollable strip (#900). */}
       <body className="min-h-dvh bg-[var(--color-bg)]">
         <Providers>
           {/* pb-20 clears the fixed BottomNav; --timer-dock-h is the timer dock's own
@@ -89,6 +90,8 @@ export default function RootLayout({
               content at the bottom of a page. */}
           <main className="pb-[calc(5rem+var(--timer-dock-h,0px))]"><PageTransition>{children}</PageTransition></main>
           <BottomNav />
+          {/* Ask Bubbles, the chat overlay any screen can open (Kitchen Answers PRD). */}
+          <AskBubblesHost />
         </Providers>
       </body>
     </html>

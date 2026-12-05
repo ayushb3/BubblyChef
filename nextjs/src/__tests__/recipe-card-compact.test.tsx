@@ -3,7 +3,7 @@
  * "a second tap never creates a second meal" guard (asserted at the
  * component level as "the button disables the instant it's tapped, and
  * onOpenMeal/onSaveMeal each fire at most once per render" — the actual
- * create-once guarantee lives in `ensureMeal` in `app/chat/page.tsx`,
+ * create-once guarantee lives in `ensureMeal` in the Ask Bubbles surface (`components/ask/ChatSurface.tsx`),
  * covered by `chat-meal-card-actions.test.tsx`).
  */
 import { fireEvent, render, screen } from '@testing-library/react'

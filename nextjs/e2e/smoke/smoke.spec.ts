@@ -41,9 +41,9 @@ test.describe('smoke — navigation', () => {
     await expect(page.getByRole('button', { name: 'Add to the fridge' })).toBeVisible({ timeout: 10_000 });
     await page.getByRole('button', { name: 'Close' }).click();
 
-    // (d) Recipes page loads. "Import recipe from URL" is present whether the
+    // (d) Saved (the recipe library, renamed from Recipes) loads. "Import recipe from URL" is present whether the
     // library is empty or full — unlike anything keyed to a specific recipe.
-    await page.getByRole('link', { name: 'Recipes' }).click();
+    await page.getByRole('link', { name: 'Saved' }).click();
     await expect(page).toHaveURL(/\/recipes/);
     await expect(page.getByRole('button', { name: 'Import recipe from URL' })).toBeVisible({ timeout: 10_000 });
   });

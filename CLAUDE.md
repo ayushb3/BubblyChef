@@ -82,7 +82,7 @@ BubblyChef/
 │       │   ├── login/page.tsx       # Auth (sign in / sign up)
 │       │   ├── recipes/page.tsx     # Recipe library
 │       │   ├── pantry/page.tsx      # redirect only: the Pantry tab is gone (#750)
-│       │   ├── chat/page.tsx
+│       │   ├── chat/page.tsx        # redirect only: opens Ask Bubbles over home
 │       │   └── api/                 # CRUD route handlers
 │       │       ├── pantry/          # GET/POST, expiring/, [id]/, [id]/slot/
 │       │       ├── recipes/         # GET/POST, [id]/
@@ -118,12 +118,14 @@ BubblyChef/
 
 ## Frontend Routes
 
+The bottom nav is the Kitchen Answers PRD's four surfaces: **Kitchen** (`/`), **Saved** (`/recipes`, also lit on `/meals/*`), **Pantry** (the fridge storage sheet, `/?place=fridge&view=list`) and **Ask Bubbles** (a button that opens the chat sheet). Scan is one tap from the kitchen header's receipt key (`/?add=scan`); Grocery and Profile stay in the header and storage rows.
+
 | Path | Page | Notes |
 |---|---|---|
 | `/` | Kitchen home | The pixel kitchen wall, expiring items, quick actions. Tapping a storage place opens its storage sheet (Scene \| List). The List is the whole pantry: filters, swipe-to-resolve, Used up / Tossed, edit, and select mode for bulk Move to / Used up / Tossed (issue #750). Deep links: `/?place=fridge&view=scene\|list` (issue #749), `&expiry=expiring,expired` starts the List with the expiry filter on, `/?add=scan\|type` opens the add sheet on that tab |
 | `/pantry` | (redirect) | There is no Pantry tab (issue #750). `/pantry` redirects to `/?place=fridge&view=list`, `/pantry?add=scan` to `/?add=scan` (`/pantry/use-soon` was retired, Kitchen Answers PRD) |
-| `/recipes` | Recipe library | Search, save, edit, favorite |
-| `/chat` | Chat | AI assistant — general or recipe mode |
+| `/recipes` | Saved | The recipe and meal library (nav label "Saved"): search, save, edit, favorite |
+| `/chat` | (redirect) | Chat is not a page: it is **Ask Bubbles**, a sheet over any screen (`components/ask/AskBubblesHost.tsx`, mounted in the root layout). Open it with `openAskBubbles(context?)` from `lib/ask-bubbles.ts`. In-app `/chat?…` seed links open it in place; a direct load of `/chat?…` redirects to `/` with it open |
 | `/profile` | Profile | User settings, dietary preferences |
 | `/login` | Auth | Sign in / sign up (Supabase) |
 | `/scan` | Scan | Receipt OCR upload, then hand-off to the kitchen put-away |

@@ -11,7 +11,7 @@
  * issue #494's AC1 forbids ("does not generate a new recipe"). The fix
  * routes to `/chat?cooking=<id>`, the same id-based contract the
  * single-match card's "Cook this" action already uses (read reactively via
- * `useSearchParams` in `app/chat/page.tsx`).
+ * `useSearchParams` in the Ask Bubbles surface (`components/ask/ChatSurface.tsx`)).
  *
  * Ayush's decision (2026-09-27): tapping a mini card no longer enters the
  * cooking session directly — it expands inline into that recipe's
@@ -121,7 +121,7 @@ jest.mock('@/lib/api/recipes', () => ({
 }))
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const ChatPage = require('@/app/chat/page').default as () => React.JSX.Element
+const ChatPage = require('@/test-utils/ChatSurfaceHarness').default as () => React.JSX.Element
 
 function renderChat() {
   return render(
