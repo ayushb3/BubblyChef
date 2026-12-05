@@ -415,9 +415,11 @@ export default function HeroHome({
       {/* Directly under the wall: the pantry count on the left and the rescue streak
           (#524) on the right. It belongs to the scene, so it sits before the answers
           and the dinner input. Nothing to show (loaded, empty pantry, no streak)
-          means no row at all, rather than an empty strip. */}
+          means no row at all, rather than an empty strip. Trade-off (#939 review):
+          a new account sees this ~20px skeleton collapse once when the pantry
+          loads; the alternative was a permanent empty strip, which is the bug. */}
       {(loading || totalCount > 0 || hasStreak) && (
-        <div className="flex items-center justify-between gap-2 px-4 pt-2">
+        <div className="flex items-center justify-between gap-2 px-4 pt-2" data-testid="kitchen-meta-row">
           <div className="min-w-0">
             {/* Data-dependent, so it skeletons until the fetches land. */}
             {loading ? (

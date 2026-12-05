@@ -245,6 +245,6 @@ describe('kitchen home toolbar (#748)', () => {
     await waitFor(() => expect(container.querySelector('.animate-pulse')).toBeNull())
     expect(screen.queryByText(/in pantry/)).not.toBeInTheDocument()
     expect(screen.queryByTestId('kitchen-streak')).not.toBeInTheDocument()
-    expect(container.querySelector('.justify-between.px-4.pt-2')).toBeNull()
+    expect(screen.queryByTestId('kitchen-meta-row')).not.toBeInTheDocument()
   })
 })
