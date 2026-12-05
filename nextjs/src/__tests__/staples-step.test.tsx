@@ -277,6 +277,48 @@ describe('skipping', () => {
   })
 })
 
+describe('"Show me around" (opt-in tour)', () => {
+  it('on the first-run last screen closes the sheet, saves the flags and starts the tour', async () => {
+    const user = userEvent.setup()
+    await renderApp({})
+    await screen.findByTestId('staples-step')
+    await toChips(user)
+    await user.click(screen.getByRole('button', { name: 'Show me around' }))
+
+    await waitFor(() => expect(screen.getByTestId('staples-open').textContent).toBe('false'))
+    expect(screen.getByTestId('tour-open').textContent).toBe('true')
+    expect(bulkAddMock).not.toHaveBeenCalled()
+    await waitFor(() =>
+      expect(updateUserMock).toHaveBeenCalledWith({ data: { onboarding_completed: true } }),
+    )
+    expect(updateUserMock).toHaveBeenCalledWith({ data: { staples_step_done: true } })
+    // Nothing closes the tour behind the user's back.
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30))
+    })
+    expect(screen.getByTestId('tour-open').textContent).toBe('true')
+  })
+
+  it('is not on the Bubbly dialogue screens, and Skip for now still does not start the tour', async () => {
+    const user = userEvent.setup()
+    await renderApp({})
+    await screen.findByTestId('staples-step')
+    expect(screen.queryByRole('button', { name: 'Show me around' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Skip for now' }))
+    await waitFor(() => expect(screen.getByTestId('staples-open').textContent).toBe('false'))
+    expect(screen.getByTestId('tour-open').textContent).toBe('false')
+  })
+
+  it('is not shown when the sheet is opened from Profile', async () => {
+    const user = userEvent.setup()
+    await renderApp({ onboarding_completed: true })
+    await user.click(screen.getByRole('button', { name: 'open-from-profile' }))
+    await screen.findByTestId('staples-step')
+    await toChips(user)
+    expect(screen.queryByRole('button', { name: 'Show me around' })).toBeNull()
+  })
+})
+
 describe('reopened from Profile', () => {
   it('prefills the saved household size, skips what is already stocked, and does not start the tour', async () => {
     const user = userEvent.setup()

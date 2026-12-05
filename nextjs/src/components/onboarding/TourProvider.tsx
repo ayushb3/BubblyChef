@@ -34,7 +34,7 @@ interface TourContextValue {
    * first-run path that also completes onboarding (no tour follows); opened from
    * Profile, nothing else happens.
    */
-  closeStaples: () => void
+  closeStaples: (opts?: { startTour?: boolean }) => void
 }
 
 const TourContext = createContext<TourContextValue | null>(null)
@@ -124,10 +124,15 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
     setStaplesOpen(true)
   }, [])
 
-  const closeStaples = useCallback(() => {
+  const closeStaples = useCallback((opts?: { startTour?: boolean }) => {
     setStaplesOpen(false)
     const firstRun = staplesFirstRunRef.current
     staplesFirstRunRef.current = false
+    // Opt-in only ("Show me around" on the first-run sheet): same as openTour().
+    if (firstRun && opts?.startTour) {
+      setStepIndex(0)
+      setIsOpen(true)
+    }
     // Sequential, not concurrent: two parallel `updateUser({ data })` calls can
     // clobber each other's metadata flag (#938 review). If `onboarding_completed`
     // were lost, the next visit would auto-open the tour again.
