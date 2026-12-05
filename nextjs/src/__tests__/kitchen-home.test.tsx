@@ -227,4 +227,24 @@ describe('kitchen home toolbar (#748)', () => {
     expect(trigger.className).toContain('h-11')
     expect(trigger.className).toContain('w-11')
   })
+
+  it('floats the theme picker trigger on the wall, not in its own row', async () => {
+    mockFetch()
+    const { container } = renderHome()
+    const trigger = await screen.findByTestId('kitchen-theme-trigger')
+    const hero = container.querySelector('[data-tour="hero"]')
+    expect(hero).not.toBeNull()
+    expect(hero).toContainElement(trigger)
+    expect(trigger.className).toContain('absolute')
+  })
+
+  it('renders no count/streak row for an empty pantry with no streak', async () => {
+    mockFetch({ streak: 0 })
+    const { container } = renderHome()
+    await screen.findByTestId('kitchen-bubbles-balance')
+    await waitFor(() => expect(container.querySelector('.animate-pulse')).toBeNull())
+    expect(screen.queryByText(/in pantry/)).not.toBeInTheDocument()
+    expect(screen.queryByTestId('kitchen-streak')).not.toBeInTheDocument()
+    expect(container.querySelector('.justify-between.px-4.pt-2')).toBeNull()
+  })
 })

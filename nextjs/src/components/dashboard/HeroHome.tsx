@@ -257,8 +257,9 @@ export default function HeroHome({
   const { data: bubblesData } = useBubbles()
   const balance = bubblesData?.balance ?? null
   // Rescue streak (#524): null until /api/bubbles answers, same convention
-  // as balance — the toolbar hides the "🔥 N" indicator at null or 0.
+  // as balance — the row under the wall hides the "🔥 N" indicator at null or 0.
   const streakWeeks = bubblesData?.streak_weeks ?? null
+  const hasStreak = streakWeeks !== null && streakWeeks > 0
   const unlocked = (decorationsData?.decorations ?? []).map((row) => ({
     id: row.name,
     slot: row.decoration_type,
@@ -375,71 +376,73 @@ export default function HeroHome({
       {/* The kitchen: the pixel wall (#748) with the 12 decoration slots
           (#521) and the four storage places. Full-bleed, at the board's 96:80
           proportion from first paint, so nothing shifts once data lands. */}
-      <div data-tour="hero">
-      <KitchenScene
-        unlocked={unlocked}
-        loading={decorationsLoading}
-        theme={kitchenTheme}
-        places={places}
-        stock={stock}
-        balance={balance}
-        onOpenPlace={openPlace}
-        planDinnerHref={planDinnerHref()}
-        bubblesLayer={<PixelBubbles spot={bubblesSpot} cooking={cooking} />}
-        sceneLabel={sceneLabel(bubblesSpot, cooking)}
-        incoming={incoming}
-        bounce={landed}
-        onDoorTap={pending ? () => setPutAwayOpen(true) : undefined}
-      />
+      {/* The theme picker trigger (#523) floats on the wall itself, in its bottom-left
+          corner: the control sits on the thing it changes. Bottom-left because the
+          top-right is the bubbles counter HUD, and the bottom-right is the door spot
+          (`DOOR_BOX`), a tap target while a scan waits. The floor on the left has no
+          tap area. The sheet it opens is a fixed `PixelSheet`, so it is fine in here. */}
+      <div data-tour="hero" className="relative">
+        <KitchenScene
+          unlocked={unlocked}
+          loading={decorationsLoading}
+          theme={kitchenTheme}
+          places={places}
+          stock={stock}
+          balance={balance}
+          onOpenPlace={openPlace}
+          planDinnerHref={planDinnerHref()}
+          bubblesLayer={<PixelBubbles spot={bubblesSpot} cooking={cooking} />}
+          sceneLabel={sceneLabel(bubblesSpot, cooking)}
+          incoming={incoming}
+          bounce={landed}
+          onDoorTap={pending ? () => setPutAwayOpen(true) : undefined}
+        />
+        <KitchenThemePicker
+          isOpen={themePickerOpen}
+          onOpen={() => setThemePickerOpen(true)}
+          onClose={() => setThemePickerOpen(false)}
+          currentThemeKey={kitchenTheme.key}
+          unlockedKeys={unlockedThemeKeys}
+          balance={balance}
+          onSelect={selectTheme}
+          saving={themeSaving}
+          error={themeError}
+          clearError={clearThemeError}
+          triggerClassName="absolute bottom-2 left-2 z-10 h-11 w-11"
+        />
       </div>
 
-      {/* Directly under the wall: the pantry count on the left, the streak (#524)
-          and the theme picker trigger (#523) on the right. It belongs to the
-          scene, so it sits before the answers and the dinner input, not between
-          them (the trigger alone on a row broke the flow). */}
-      <div className="flex min-h-11 items-center justify-between gap-2 px-4 pt-2">
-        <div className="min-w-0">
-          {/* Data-dependent, so it skeletons until the fetches land. */}
-          {loading ? (
-            <Skeleton className="h-3 w-28" />
-          ) : (
-            totalCount > 0 && (
-              <p className="text-xs text-[var(--color-muted)]">
-                🧺 {totalCount} item{totalCount !== 1 ? 's' : ''} in pantry
-              </p>
-            )
-          )}
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          {/* The rescue streak (#524) sits beside the theme trigger — same surface
-              treatment as before, its own testid. Hidden at 0/null: nothing to
-              celebrate yet, and it must never claim a streak before one exists. */}
-          {streakWeeks !== null && streakWeeks > 0 && (
+      {/* Directly under the wall: the pantry count on the left and the rescue streak
+          (#524) on the right. It belongs to the scene, so it sits before the answers
+          and the dinner input. Nothing to show (loaded, empty pantry, no streak)
+          means no row at all, rather than an empty strip. */}
+      {(loading || totalCount > 0 || hasStreak) && (
+        <div className="flex items-center justify-between gap-2 px-4 pt-2">
+          <div className="min-w-0">
+            {/* Data-dependent, so it skeletons until the fetches land. */}
+            {loading ? (
+              <Skeleton className="h-3 w-28" />
+            ) : (
+              totalCount > 0 && (
+                <p className="text-xs text-[var(--color-muted)]">
+                  🧺 {totalCount} item{totalCount !== 1 ? 's' : ''} in pantry
+                </p>
+              )
+            )}
+          </div>
+          {/* Hidden at 0/null: nothing to celebrate yet, and it must never claim a
+              streak before one exists. */}
+          {hasStreak && (
             <div
-              className="rounded-full border border-[var(--color-border)] px-2.5 py-1 text-xs font-bold text-[var(--color-text)] shadow-sm"
+              className="shrink-0 rounded-full border border-[var(--color-border)] px-2.5 py-1 text-xs font-bold text-[var(--color-text)] shadow-sm"
               style={{ background: 'var(--color-surface)' }}
               data-testid="kitchen-streak"
             >
               🔥 {streakWeeks}
             </div>
           )}
-          {/* Theme picker (#523): the trigger is a 44px circle in this row; the
-              sheet it opens is unchanged. */}
-          <KitchenThemePicker
-            isOpen={themePickerOpen}
-            onOpen={() => setThemePickerOpen(true)}
-            onClose={() => setThemePickerOpen(false)}
-            currentThemeKey={kitchenTheme.key}
-            unlockedKeys={unlockedThemeKeys}
-            balance={balance}
-            onSelect={selectTheme}
-            saving={themeSaving}
-            error={themeError}
-            clearError={clearThemeError}
-            triggerClassName="relative h-11 w-11"
-          />
         </div>
-      </div>
+      )}
 
       <PutAwaySheet
         open={putAwayOpen}

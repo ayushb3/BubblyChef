@@ -39,10 +39,10 @@ export interface KitchenThemePickerProps {
    */
   clearError?: () => void
   /**
-   * Where the trigger sits. Defaults to the corner badge it has always been (an
-   * absolutely positioned circle in the top-left of a `relative` ancestor). The
-   * pixel kitchen home (#748) puts it in a toolbar row under the wall instead,
-   * so it passes its own layout classes.
+   * Where the trigger sits. Defaults to a corner badge (an absolutely positioned
+   * circle in the top-left of a `relative` ancestor). The pixel kitchen home
+   * (#748) floats it over the wall's bottom-left corner, so it passes its own
+   * layout classes.
    */
   triggerClassName?: string
 }
