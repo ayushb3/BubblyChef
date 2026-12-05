@@ -89,3 +89,33 @@ descriptors like "medium" or "large" in unit; use "preparation" for those instea
 
 Do NOT include image_url, source_url or source_type.
 """
+
+_AI_TIKTOK_CAPTION_PROMPT = """\
+Below is the caption of a TikTok video, plus the creator's name. Many cooking videos put \
+the whole recipe in the caption. Extract the recipe from the caption text ONLY. Never \
+invent an ingredient or a step that is not in the caption.
+
+If the caption does NOT contain a recipe (no ingredients and no cooking steps, for example \
+a joke, a hashtag list, a product plug or a vlog), do NOT make one up. Return title \
+"Not a recipe", an empty ingredients list and an empty instructions list.
+
+Return a JSON object matching the RecipeCard schema:
+- title: string (required)
+- description: string or null (one short sentence)
+- ingredients: list of objects with "name" (required), "quantity" (float|null), \
+"unit" (measurement unit only, e.g. "cups", "g", "tablespoon"), \
+"preparation" (str|null), "optional" (bool), "substitutes" (list[str])
+- instructions: list of strings, each a single step, in order
+- prep_time_minutes: integer or null
+- cook_time_minutes: integer or null
+- total_time_minutes: integer or null
+- servings: integer or null
+- cuisine: string or null
+- dietary_tags: list of strings
+
+Do NOT include image_url, source_url or source_type.
+
+Creator: {author}
+Caption:
+{caption}
+"""

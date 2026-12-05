@@ -2,7 +2,8 @@
 
 Extracts structured RecipeCard data from a URL. YouTube links (issue #528) skip
 the tiers below: Gemini watches the video itself via ``AIManager.video_complete``.
-Everything else uses a three-tier strategy:
+TikTok links (JS shells with no recipe markup) are read through TikTok's public oEmbed
+caption first. Everything else uses a three-tier strategy:
 1. recipe-scrapers scrape_html (known site via Schema.org, supported_only=True default)
 2. recipe-scrapers scrape_html with supported_only=False (unknown site with Schema markup)
 3. AI fallback via AIManager (Gemini → Ollama) from raw HTML
@@ -19,6 +20,7 @@ from bubbly_chef.models.recipe import Ingredient, RecipeCard
 from bubbly_chef.prompts.recipe_url import (
     _AI_EXTRACTION_PROMPT,
     _AI_NO_FETCH_PROMPT,
+    _AI_TIKTOK_CAPTION_PROMPT,
     _AI_VIDEO_PROMPT,
 )
 from bubbly_chef.services.recipe_import_errors import (
@@ -117,6 +119,100 @@ def _scraper_to_recipe_card(scraper: Any, url: str) -> RecipeCard:  # noqa: ANN4
 
 
 # ---------------------------------------------------------------------------
+# One guard for every path
+# ---------------------------------------------------------------------------
+
+
+def _is_recipe(card: RecipeCard) -> bool:
+    """A card with no ingredients and no steps is not a recipe, whatever its title."""
+    return bool(card.ingredients or card.instructions)
+
+
+def _require_recipe(card: RecipeCard) -> RecipeCard:
+    """Return ``card`` if it holds a recipe, else raise ``not_a_recipe``."""
+    if not _is_recipe(card):
+        logger.info(f"Empty card is not a recipe: {card.title!r}")
+        raise not_a_recipe()
+    return card
+
+
+# ---------------------------------------------------------------------------
+# TikTok (oEmbed caption)
+# ---------------------------------------------------------------------------
+
+_TIKTOK_HOSTS = frozenset(
+    {"tiktok.com", "www.tiktok.com", "m.tiktok.com", "vm.tiktok.com", "vt.tiktok.com"}
+)
+_TIKTOK_OEMBED = "https://www.tiktok.com/oembed"
+_MIN_CAPTION_CHARS = 40
+
+
+def is_tiktok_url(url: str) -> bool:
+    """True for tiktok.com / vm. / vt. links (exact host match only)."""
+    try:
+        parsed = urlparse(url.strip())
+        host = (parsed.hostname or "").lower()
+    except ValueError:
+        return False
+    return parsed.scheme in ("http", "https") and host in _TIKTOK_HOSTS
+
+
+async def fetch_tiktok_oembed(url: str) -> dict[str, Any]:
+    """Fetch TikTok's public oEmbed JSON (caption, author, thumbnail). Patchable in tests.
+
+    Short links (``/t/<code>``, vm., vt.) are tried as-is first; if oEmbed rejects
+    them, the redirect is followed to the canonical ``/@user/video/<id>`` URL and
+    oEmbed is retried once on that.
+    """
+    async with httpx.AsyncClient(follow_redirects=True, timeout=8.0) as c:
+        r = await c.get(_TIKTOK_OEMBED, params={"url": url})
+        if r.status_code >= 400:
+            resolved = await c.get(url, headers={"User-Agent": "Mozilla/5.0"})
+            final = str(resolved.url).split("?")[0]
+            if final == url.split("?")[0]:
+                r.raise_for_status()
+            r = await c.get(_TIKTOK_OEMBED, params={"url": final})
+        r.raise_for_status()
+        data = r.json()
+    if not isinstance(data, dict):
+        raise ValueError("unexpected oEmbed payload")
+    return data
+
+
+async def _ingest_tiktok(url: str) -> RecipeCard | None:
+    """Extract a recipe from a TikTok caption; None means "oEmbed unusable, fall through".
+
+    Raises ``not_a_recipe`` when the caption was read but holds no recipe.
+    """
+    try:
+        data = await fetch_tiktok_oembed(url)
+    except Exception as e:
+        logger.info(f"TikTok oEmbed failed for {url!r} ({type(e).__name__}: {e})")
+        return None
+
+    caption = str(data.get("title") or "").strip()
+    if len(caption) < _MIN_CAPTION_CHARS:
+        logger.info(f"TikTok caption too short to hold a recipe for {url!r}")
+        return None  # generic tiers run; the empty-card guard still protects us
+
+    prompt = _AI_TIKTOK_CAPTION_PROMPT.format(
+        author=str(data.get("author_name") or "unknown"), caption=caption
+    )
+    result = await get_ai_manager().complete(prompt=prompt, response_schema=RecipeCard)
+    if not isinstance(result, RecipeCard):
+        raise RuntimeError(f"AI extraction returned unexpected type: {type(result)}")
+    _require_recipe(result)
+
+    thumb = data.get("thumbnail_url")
+    result.source_url = url
+    result.source_type = "url"
+    result.image_url = None
+    result.thumbnail_url = thumb if isinstance(thumb, str) and thumb else None
+    logger.info(f"[tiktok] title={result.title!r} ingredients={len(result.ingredients)}")
+    return result
+
+
+# ---------------------------------------------------------------------------
 # YouTube video import (issue #528)
 # ---------------------------------------------------------------------------
 
@@ -185,10 +281,7 @@ async def ingest_recipe_from_video(url: str) -> RecipeCard:
         raise video_failed()
 
     # The prompt tells the model to return an empty card for a non-recipe video.
-    # A card with no ingredients and no steps is not a recipe whatever its title.
-    if not result.ingredients and not result.instructions:
-        logger.info(f"Video {video_id} is not a recipe (empty card): {result.title!r}")
-        raise not_a_recipe()
+    _require_recipe(result)
 
     result.source_url = url
     result.source_type = "video"
@@ -217,12 +310,20 @@ async def ingest_recipe_from_url(url: str) -> RecipeCard:
     if youtube_video_id(url) is not None:
         return await ingest_recipe_from_video(url)
 
+    if is_tiktok_url(url):
+        tiktok_card = await _ingest_tiktok(url)
+        if tiktok_card is not None:
+            return tiktok_card
+
     # ── Tier 1: scraper strict (known sites) ─────────────────────────────
     # scrape_me fetches HTML internally; on failure we fall through.
     try:
         scraper = scrape_me(url)
         logger.info(f"recipe-scrapers (strict) succeeded for {url}")
-        return _scraper_to_recipe_card(scraper, url)
+        card = _scraper_to_recipe_card(scraper, url)
+        if _is_recipe(card):
+            return card
+        logger.info("recipe-scrapers (strict) returned an empty card, trying wild_mode")
     except Exception as e:
         logger.info(
             f"recipe-scrapers strict failed ({type(e).__name__}: {e}), trying wild_mode"
@@ -245,7 +346,10 @@ async def ingest_recipe_from_url(url: str) -> RecipeCard:
         try:
             scraper = scrape_html(html, org_url=url, supported_only=False)
             logger.info(f"recipe-scrapers (supported_only=False) succeeded for {url}")
-            return _scraper_to_recipe_card(scraper, url)
+            card = _scraper_to_recipe_card(scraper, url)
+            if _is_recipe(card):
+                return card
+            logger.info("recipe-scrapers wild fallback returned an empty card, falling to AI")
         except Exception as e:
             logger.info(
                 f"recipe-scrapers wild fallback failed ({type(e).__name__}: {e}), "
@@ -264,6 +368,8 @@ async def ingest_recipe_from_url(url: str) -> RecipeCard:
     result = await ai_manager.complete(prompt=prompt, response_schema=RecipeCard)
 
     if isinstance(result, RecipeCard):
+        # Landing pages / JS shells come back as a titled card with nothing in it.
+        _require_recipe(result)
         result.source_url = url
         result.source_type = "url"
         if no_fetch:
