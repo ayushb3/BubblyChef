@@ -121,6 +121,10 @@ function StaplesSheet() {
     if (!submitting) closeStaples()
   }
 
+  function showAround() {
+    if (!submitting) closeStaples({ startTour: true })
+  }
+
   async function confirm() {
     if (submitting) return
     setSubmitting(true)
@@ -232,6 +236,17 @@ function StaplesSheet() {
           >
             {label}
           </SpringButton>
+          {staplesIntro && (
+            <button
+              type="button"
+              onClick={showAround}
+              disabled={submitting}
+              data-testid="staples-show-around"
+              className="min-h-[44px] self-center rounded-full px-3 text-sm font-extrabold text-[color:var(--color-text)] underline disabled:opacity-60"
+            >
+              Show me around
+            </button>
+          )}
           <button
             type="button"
             onClick={skip}

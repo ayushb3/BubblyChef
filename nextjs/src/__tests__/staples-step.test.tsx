@@ -103,6 +103,19 @@ describe('first-run gating', () => {
     expect(screen.getByRole('dialog', { name: /welcome to your kitchen/i })).toBeTruthy()
   })
 
+  it('shows only one intro on first visit: dismissing the welcome sheet never launches the tour', async () => {
+    const user = userEvent.setup()
+    await renderApp({})
+    await screen.findByTestId('staples-step')
+    expect(screen.getByTestId('tour-open').textContent).toBe('false')
+    await user.click(screen.getByRole('button', { name: 'Skip for now' }))
+    await waitFor(() => expect(screen.getByTestId('staples-open').textContent).toBe('false'))
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30))
+    })
+    expect(screen.getByTestId('tour-open').textContent).toBe('false')
+  })
+
   it('goes straight to the tour when the staples step was already seen', async () => {
     await renderApp({ staples_step_done: true })
     await waitFor(() => expect(screen.getByTestId('tour-open').textContent).toBe('true'))
@@ -145,7 +158,7 @@ describe('the staples list', () => {
 })
 
 describe('completing the step', () => {
-  it('adds exactly the ticked items, sets the household size, then starts the tour', async () => {
+  it('adds exactly the ticked items, sets the household size, then finishes onboarding without the tour', async () => {
     const user = userEvent.setup()
     await renderApp({})
     await screen.findByTestId('staples-step')
@@ -177,7 +190,8 @@ describe('completing the step', () => {
     )
 
     await waitFor(() => expect(screen.getByTestId('staples-open').textContent).toBe('false'))
-    expect(screen.getByTestId('tour-open').textContent).toBe('true')
+    expect(screen.getByTestId('tour-open').textContent).toBe('false')
+    expect(updateUserMock).toHaveBeenCalledWith({ data: { onboarding_completed: true } })
   })
 
   it('un-ticking removes an item from the add', async () => {
@@ -231,7 +245,7 @@ describe('completing the step', () => {
 })
 
 describe('skipping', () => {
-  it('adds nothing and sets nothing, but marks the step seen and starts the tour', async () => {
+  it('adds nothing and sets nothing, but marks the step seen and finishes onboarding without the tour', async () => {
     const user = userEvent.setup()
     await renderApp({})
     await screen.findByTestId('staples-step')
@@ -246,7 +260,8 @@ describe('skipping', () => {
     expect(bulkAddMock).not.toHaveBeenCalled()
     expect(updateUserMock).not.toHaveBeenCalledWith({ data: { household_size: 3 } })
     expect(updateUserMock).toHaveBeenCalledWith({ data: { staples_step_done: true } })
-    expect(screen.getByTestId('tour-open').textContent).toBe('true')
+    expect(screen.getByTestId('tour-open').textContent).toBe('false')
+    expect(updateUserMock).toHaveBeenCalledWith({ data: { onboarding_completed: true } })
   })
 
   it('Escape counts as skip', async () => {
@@ -259,6 +274,48 @@ describe('skipping', () => {
 
     await waitFor(() => expect(screen.getByTestId('staples-open').textContent).toBe('false'))
     expect(bulkAddMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('"Show me around" (opt-in tour)', () => {
+  it('on the first-run last screen closes the sheet, saves the flags and starts the tour', async () => {
+    const user = userEvent.setup()
+    await renderApp({})
+    await screen.findByTestId('staples-step')
+    await toChips(user)
+    await user.click(screen.getByRole('button', { name: 'Show me around' }))
+
+    await waitFor(() => expect(screen.getByTestId('staples-open').textContent).toBe('false'))
+    expect(screen.getByTestId('tour-open').textContent).toBe('true')
+    expect(bulkAddMock).not.toHaveBeenCalled()
+    await waitFor(() =>
+      expect(updateUserMock).toHaveBeenCalledWith({ data: { onboarding_completed: true } }),
+    )
+    expect(updateUserMock).toHaveBeenCalledWith({ data: { staples_step_done: true } })
+    // Nothing closes the tour behind the user's back.
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30))
+    })
+    expect(screen.getByTestId('tour-open').textContent).toBe('true')
+  })
+
+  it('is not on the Bubbly dialogue screens, and Skip for now still does not start the tour', async () => {
+    const user = userEvent.setup()
+    await renderApp({})
+    await screen.findByTestId('staples-step')
+    expect(screen.queryByRole('button', { name: 'Show me around' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Skip for now' }))
+    await waitFor(() => expect(screen.getByTestId('staples-open').textContent).toBe('false'))
+    expect(screen.getByTestId('tour-open').textContent).toBe('false')
+  })
+
+  it('is not shown when the sheet is opened from Profile', async () => {
+    const user = userEvent.setup()
+    await renderApp({ onboarding_completed: true })
+    await user.click(screen.getByRole('button', { name: 'open-from-profile' }))
+    await screen.findByTestId('staples-step')
+    await toChips(user)
+    expect(screen.queryByRole('button', { name: 'Show me around' })).toBeNull()
   })
 })
 
@@ -318,7 +375,7 @@ describe('the Bubbly dialogue before the chips (#915)', () => {
     expect(screen.getByRole('dialog', { name: /tick what you usually have/i })).toBeTruthy()
   })
 
-  it('skipping from the dialogue writes nothing and goes on to the tour', async () => {
+  it('skipping from the dialogue writes nothing and does not start the tour', async () => {
     const user = userEvent.setup()
     await renderApp({})
     await screen.findByTestId('staples-step')
@@ -326,7 +383,8 @@ describe('the Bubbly dialogue before the chips (#915)', () => {
     await waitFor(() => expect(screen.getByTestId('staples-open').textContent).toBe('false'))
     expect(bulkAddMock).not.toHaveBeenCalled()
     expect(updateUserMock).toHaveBeenCalledWith({ data: { staples_step_done: true } })
-    expect(screen.getByTestId('tour-open').textContent).toBe('true')
+    expect(screen.getByTestId('tour-open').textContent).toBe('false')
+    expect(updateUserMock).toHaveBeenCalledWith({ data: { onboarding_completed: true } })
   })
 
   it('does not appear again once the step was seen', async () => {

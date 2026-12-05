@@ -31,9 +31,10 @@ interface TourContextValue {
   openStaples: () => void
   /**
    * Close the staples sheet (finished or skipped) and remember it was seen. On the
-   * first-run path the tour follows; opened from Profile, nothing does.
+   * first-run path that also completes onboarding (no tour follows); opened from
+   * Profile, nothing else happens.
    */
-  closeStaples: () => void
+  closeStaples: (opts?: { startTour?: boolean }) => void
 }
 
 const TourContext = createContext<TourContextValue | null>(null)
@@ -69,7 +70,7 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
   const [stepIndex, setStepIndex] = useState(0)
   const [staplesOpen, setStaplesOpen] = useState(false)
   const [staplesIntro, setStaplesIntro] = useState(false)
-  // True while the staples sheet is the first-run step (the tour follows it).
+  // True while the staples sheet is the first-run intro (it replaces the tour).
   const staplesFirstRunRef = useRef(false)
   const pathname = usePathname()
   // Prevent re-triggering auto-open when the flag is already set for this mount.
@@ -123,14 +124,25 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
     setStaplesOpen(true)
   }, [])
 
-  const closeStaples = useCallback(() => {
+  const closeStaples = useCallback((opts?: { startTour?: boolean }) => {
     setStaplesOpen(false)
-    void markStaplesStepDone()
-    if (staplesFirstRunRef.current) {
-      staplesFirstRunRef.current = false
+    const firstRun = staplesFirstRunRef.current
+    staplesFirstRunRef.current = false
+    // Opt-in only ("Show me around" on the first-run sheet): same as openTour().
+    if (firstRun && opts?.startTour) {
       setStepIndex(0)
       setIsOpen(true)
     }
+    // Sequential, not concurrent: two parallel `updateUser({ data })` calls can
+    // clobber each other's metadata flag (#938 review). If `onboarding_completed`
+    // were lost, the next visit would auto-open the tour again.
+    void (async () => {
+      await markStaplesStepDone()
+      // The welcome sheet IS the first-visit intro. Finishing or skipping it
+      // counts as onboarding done, so the coachmark tour does not stack on top
+      // (or auto-launch on the next visit). Profile's "Take the tour" replays it.
+      if (firstRun) await markOnboardingComplete()
+    })()
   }, [])
 
   const closeTour = useCallback(async () => {
