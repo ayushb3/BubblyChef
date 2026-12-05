@@ -35,8 +35,8 @@ class RecipeImportError(Exception):
 def not_a_recipe() -> RecipeImportError:
     return RecipeImportError(
         NOT_A_RECIPE,
-        "We couldn't find a recipe in that video. Try one where the ingredients and steps "
-        "are shown or said.",
+        "We couldn't find a recipe in that link. Try one where the ingredients and steps "
+        "are written, shown or said.",
         422,
     )
 
