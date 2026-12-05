@@ -2,13 +2,14 @@
 
 Extracts structured RecipeCard data from a URL. YouTube links (issue #528) skip
 the tiers below: Gemini watches the video itself via ``AIManager.video_complete``.
-TikTok links (JS shells with no recipe markup) are read through TikTok's public oEmbed
-caption first. Everything else uses a three-tier strategy:
+TikTok links (JS shells with no recipe markup) are read from the page's embedded JSON
+(caption + auto-subtitle transcript) first. Everything else uses a three-tier strategy:
 1. recipe-scrapers scrape_html (known site via Schema.org, supported_only=True default)
 2. recipe-scrapers scrape_html with supported_only=False (unknown site with Schema markup)
 3. AI fallback via AIManager (Gemini → Ollama) from raw HTML
 """
 
+import json
 import logging
 import re
 from typing import Any
@@ -137,14 +138,25 @@ def _require_recipe(card: RecipeCard) -> RecipeCard:
 
 
 # ---------------------------------------------------------------------------
-# TikTok (oEmbed caption)
+# TikTok (embedded page JSON: caption + auto-subtitle transcript)
 # ---------------------------------------------------------------------------
 
 _TIKTOK_HOSTS = frozenset(
     {"tiktok.com", "www.tiktok.com", "m.tiktok.com", "vm.tiktok.com", "vt.tiktok.com"}
 )
-_TIKTOK_OEMBED = "https://www.tiktok.com/oembed"
+_TIKTOK_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+    ),
+    "Accept-Language": "en-US,en;q=0.9",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+}
+_TIKTOK_DATA_RE = re.compile(
+    r'<script[^>]*id="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>(.*?)</script>', re.DOTALL
+)
 _MIN_CAPTION_CHARS = 40
+_MAX_TIKTOK_TEXT_CHARS = 12_000
 
 
 def is_tiktok_url(url: str) -> bool:
@@ -157,57 +169,92 @@ def is_tiktok_url(url: str) -> bool:
     return parsed.scheme in ("http", "https") and host in _TIKTOK_HOSTS
 
 
-async def fetch_tiktok_oembed(url: str) -> dict[str, Any]:
-    """Fetch TikTok's public oEmbed JSON (caption, author, thumbnail). Patchable in tests.
+def parse_webvtt(vtt: str) -> str:
+    """Flatten WebVTT into plain text: drop header, cue ids and timing lines."""
+    lines: list[str] = []
+    for raw in vtt.splitlines():
+        line = raw.strip()
+        if not line or line.startswith(("WEBVTT", "NOTE", "Kind:", "Language:")):
+            continue
+        if "-->" in line or line.isdigit():
+            continue
+        if not lines or lines[-1] != line:
+            lines.append(line)
+    return " ".join(lines)
 
-    Short links (``/t/<code>``, vm., vt.) are tried as-is first; if oEmbed rejects
-    them, the redirect is followed to the canonical ``/@user/video/<id>`` URL and
-    oEmbed is retried once on that.
+
+async def fetch_tiktok_video(url: str) -> dict[str, Any]:
+    """Fetch a TikTok video page and return ``{caption, cover, transcript}``.
+
+    Follows redirects (``/t/<code>``, vm., vt.), parses the embedded
+    ``__UNIVERSAL_DATA_FOR_REHYDRATION__`` JSON, then downloads the English
+    auto-subtitle track if there is one. Unofficial: raises on any surprise.
+    Patchable in tests.
     """
     async with httpx.AsyncClient(follow_redirects=True, timeout=8.0) as c:
-        r = await c.get(_TIKTOK_OEMBED, params={"url": url})
-        if r.status_code >= 400:
-            resolved = await c.get(url, headers={"User-Agent": "Mozilla/5.0"})
-            final = str(resolved.url).split("?")[0]
-            if final == url.split("?")[0]:
-                r.raise_for_status()
-            r = await c.get(_TIKTOK_OEMBED, params={"url": final})
+        r = await c.get(url, headers=_TIKTOK_HEADERS)
         r.raise_for_status()
-        data = r.json()
-    if not isinstance(data, dict):
-        raise ValueError("unexpected oEmbed payload")
-    return data
+        m = _TIKTOK_DATA_RE.search(r.text)
+        if not m:
+            raise ValueError("no embedded page data")
+        data = json.loads(m.group(1))
+        item = data["__DEFAULT_SCOPE__"]["webapp.video-detail"]["itemInfo"]["itemStruct"]
+        video = item.get("video") or {}
+        transcript = ""
+        for sub in video.get("subtitleInfos") or []:
+            if str(sub.get("LanguageCodeName", "")).lower().startswith("eng") and sub.get("Url"):
+                try:
+                    vr = await c.get(
+                        sub["Url"],
+                        headers={**_TIKTOK_HEADERS, "Referer": "https://www.tiktok.com/"},
+                        timeout=5.0,
+                    )
+                    vr.raise_for_status()
+                    transcript = parse_webvtt(vr.text)
+                except Exception as e:
+                    logger.info(f"TikTok subtitle fetch failed ({type(e).__name__})")
+                break
+    return {
+        "caption": str(item.get("desc") or "").strip(),
+        "cover": video.get("cover") or None,
+        "transcript": transcript,
+    }
 
 
 async def _ingest_tiktok(url: str) -> RecipeCard | None:
-    """Extract a recipe from a TikTok caption; None means "oEmbed unusable, fall through".
+    """Extract a recipe from a TikTok caption + transcript; None means "fall through".
 
-    Raises ``not_a_recipe`` when the caption was read but holds no recipe.
+    Raises ``not_a_recipe`` when text was read but holds no recipe.
     """
     try:
-        data = await fetch_tiktok_oembed(url)
+        info = await fetch_tiktok_video(url)
     except Exception as e:
-        logger.info(f"TikTok oEmbed failed for {url!r} ({type(e).__name__}: {e})")
+        logger.info(f"TikTok page read failed for {url!r} ({type(e).__name__}: {e})")
         return None
 
-    caption = str(data.get("title") or "").strip()
-    if len(caption) < _MIN_CAPTION_CHARS:
-        logger.info(f"TikTok caption too short to hold a recipe for {url!r}")
-        return None  # generic tiers run; the empty-card guard still protects us
+    caption: str = info["caption"]
+    transcript: str = info["transcript"]
+    if not transcript and len(caption) < _MIN_CAPTION_CHARS:
+        logger.info(f"TikTok {url!r}: no transcript and caption too short")
+        return None
 
-    prompt = _AI_TIKTOK_CAPTION_PROMPT.format(
-        author=str(data.get("author_name") or "unknown"), caption=caption
-    )
+    text = caption
+    if transcript:
+        text += "\n\nTranscript:\n" + transcript
+    source = "caption+transcript" if transcript else "caption-only"
+    logger.info(f"[tiktok] source={source} chars={len(text)}")
+
+    prompt = _AI_TIKTOK_CAPTION_PROMPT.format(text=text[:_MAX_TIKTOK_TEXT_CHARS])
     result = await get_ai_manager().complete(prompt=prompt, response_schema=RecipeCard)
     if not isinstance(result, RecipeCard):
         raise RuntimeError(f"AI extraction returned unexpected type: {type(result)}")
     _require_recipe(result)
 
-    thumb = data.get("thumbnail_url")
+    cover = info["cover"]
     result.source_url = url
     result.source_type = "url"
     result.image_url = None
-    result.thumbnail_url = thumb if isinstance(thumb, str) and thumb else None
+    result.thumbnail_url = cover if isinstance(cover, str) and cover else None
     logger.info(f"[tiktok] title={result.title!r} ingredients={len(result.ingredients)}")
     return result
 

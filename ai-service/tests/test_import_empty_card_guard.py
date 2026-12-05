@@ -19,8 +19,9 @@ FULL = RecipeCard(
     ingredients=[Ingredient(name="noodles"), Ingredient(name="garlic")],
     instructions=["Boil noodles", "Toss with garlic butter"],
 )
-CAPTION = "Garlic noodles: 200g noodles, 4 cloves garlic, 2 tbsp butter. Boil, toss, eat."
-OEMBED = {"title": CAPTION, "author_name": "chef", "thumbnail_url": "https://p16.example/t.jpg"}
+CAPTION = "How to make Mac N cheese for this Holiday season, the annual Mac n cheese video"
+TRANSCRIPT = "One pound of cavatelli pasta. Boil for about eight minutes. Add cheese."
+INFO = {"caption": CAPTION, "cover": "https://p16.example/t.jpg", "transcript": TRANSCRIPT}
 
 
 def _manager(card: RecipeCard) -> MagicMock:
@@ -35,15 +36,15 @@ def _no_scrapers():
     )
 
 
-async def _run(url: str, manager: MagicMock, html: str | Exception = "<html></html>", oembed=None):
+async def _run(url: str, manager: MagicMock, html: str | Exception = "<html></html>", info=None):
     s1, s2 = _no_scrapers()
     get = AsyncMock(side_effect=html) if isinstance(html, Exception) else AsyncMock(return_value=html)
-    oe = AsyncMock(side_effect=oembed) if isinstance(oembed, Exception) else AsyncMock(return_value=oembed)
+    vid = AsyncMock(side_effect=info) if isinstance(info, Exception) else AsyncMock(return_value=info)
     with (
         s1,
         s2,
         patch(f"{MOD}.httpx_get", get),
-        patch(f"{MOD}.fetch_tiktok_oembed", oe),
+        patch(f"{MOD}.fetch_tiktok_video", vid),
         patch(f"{MOD}.get_ai_manager", return_value=manager),
     ):
         return await ingest_recipe_from_url(url)
@@ -83,33 +84,65 @@ async def test_empty_scraper_card_falls_through_to_ai() -> None:
 @pytest.mark.asyncio
 async def test_tiktok_caption_with_recipe_yields_card_with_thumbnail() -> None:
     manager = _manager(FULL)
-    card = await _run(TIKTOK, manager, oembed=OEMBED)
+    card = await _run(TIKTOK, manager, info=INFO)
     assert card.title == "Garlic Noodles"
     assert card.thumbnail_url == "https://p16.example/t.jpg"
     assert card.source_url == TIKTOK
     assert card.source_type == "url"
-    assert CAPTION in manager.complete.await_args.kwargs["prompt"]
+    prompt = manager.complete.await_args.kwargs["prompt"]
+    assert CAPTION in prompt and "Transcript:" in prompt and "cavatelli" in prompt
 
 
 @pytest.mark.asyncio
 async def test_tiktok_caption_without_recipe_is_not_a_recipe() -> None:
-    oembed = {**OEMBED, "title": "pov: you finally found the best dumpling spot in town #fyp"}
+    info = {
+        **INFO,
+        "caption": "pov: you found the best dumpling spot in town #fyp",
+        "transcript": "",
+    }
     with pytest.raises(RecipeImportError) as e:
-        await _run(TIKTOK, _manager(LANDING), oembed=oembed)
+        await _run(TIKTOK, _manager(LANDING), info=info)
     assert e.value.reason == "not_a_recipe"
 
 
 @pytest.mark.asyncio
-async def test_tiktok_oembed_failure_falls_through_and_guard_applies() -> None:
+async def test_tiktok_page_failure_falls_through_and_guard_applies() -> None:
     with pytest.raises(RecipeImportError) as e:
-        await _run(TIKTOK, _manager(LANDING), oembed=Exception("boom"))
+        await _run(TIKTOK, _manager(LANDING), info=Exception("boom"))
     assert e.value.reason == "not_a_recipe"
 
 
 @pytest.mark.asyncio
-async def test_tiktok_short_link_uses_oembed() -> None:
-    card = await _run("https://vm.tiktok.com/ZMabc/", _manager(FULL), oembed=OEMBED)
+async def test_tiktok_short_link_uses_page() -> None:
+    card = await _run("https://vm.tiktok.com/ZMabc/", _manager(FULL), info=INFO)
     assert card.thumbnail_url == "https://p16.example/t.jpg"
+
+
+
+
+@pytest.mark.asyncio
+async def test_tiktok_t_short_link_is_read() -> None:
+    card = await _run("https://www.tiktok.com/t/ZPNp5xUE9/", _manager(FULL), info=INFO)
+    assert card.source_url == "https://www.tiktok.com/t/ZPNp5xUE9/"
+    assert card.thumbnail_url == "https://p16.example/t.jpg"
+
+
+@pytest.mark.asyncio
+async def test_tiktok_transcript_alone_is_enough_when_caption_short() -> None:
+    info = {**INFO, "caption": "mac n cheese"}
+    card = await _run(TIKTOK, _manager(FULL), info=info)
+    assert card.title == "Garlic Noodles"
+
+
+@pytest.mark.asyncio
+async def test_tiktok_short_caption_and_no_transcript_falls_through() -> None:
+    info = {**INFO, "caption": "yum", "transcript": ""}
+    manager = _manager(LANDING)
+    with pytest.raises(RecipeImportError) as e:
+        await _run(TIKTOK, manager, info=info)
+    assert e.value.reason == "not_a_recipe"
+    # only the generic AI tier ran, not the TikTok prompt
+    assert "Transcript" not in manager.complete.await_args.kwargs["prompt"]
 
 
 @pytest.mark.parametrize(
@@ -128,37 +161,76 @@ def test_is_tiktok_url(url: str, expected: bool) -> None:
     assert is_tiktok_url(url) is expected
 
 
-@pytest.mark.asyncio
-async def test_tiktok_t_short_link_uses_oembed() -> None:
-    card = await _run("https://www.tiktok.com/t/ZPNp5xUE9/", _manager(FULL), oembed=OEMBED)
-    assert card.source_url == "https://www.tiktok.com/t/ZPNp5xUE9/"
-    assert card.thumbnail_url == "https://p16.example/t.jpg"
+def test_parse_webvtt_strips_headers_and_timings() -> None:
+    from bubbly_chef.services.recipe_url_ingestor import parse_webvtt
+
+    vtt = ("WEBVTT\n\n1\n00:00:00.000 --> 00:00:02.000\nOne pound of pasta.\n\n2\n00:00:02.000 --> 00:00:04.000\nBoil it.\n")
+    assert parse_webvtt(vtt) == "One pound of pasta. Boil it."
 
 
 @pytest.mark.asyncio
-async def test_oembed_retries_on_redirect_resolved_url() -> None:
-    """oEmbed rejects the /t/ form -> follow the redirect, retry on /@user/video/<id>."""
+async def test_fetch_tiktok_video_parses_page_json_and_subtitles() -> None:
+    import json
+
     import httpx
 
-    from bubbly_chef.services.recipe_url_ingestor import fetch_tiktok_oembed
+    from bubbly_chef.services.recipe_url_ingestor import fetch_tiktok_video
 
-    short = "https://www.tiktok.com/t/ZPNp5xUE9/"
     canonical = "https://www.tiktok.com/@chef/video/123"
+    payload = {
+        "__DEFAULT_SCOPE__": {
+            "webapp.video-detail": {
+                "itemInfo": {
+                    "itemStruct": {
+                        "desc": CAPTION,
+                        "video": {
+                            "cover": "https://p16.example/c.jpg",
+                            "subtitleInfos": [
+                                {"LanguageCodeName": "fra-FR", "Url": "https://cdn.example/fr.vtt"},
+                                {"LanguageCodeName": "eng-US", "Url": "https://cdn.example/en.vtt"},
+                            ],
+                        },
+                    }
+                }
+            }
+        }
+    }
+    html = (
+        '<html><script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">'
+        + json.dumps(payload)
+        + "</script></html>"
+    )
 
     def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/oembed":
-            if request.url.params["url"] == canonical:
-                return httpx.Response(200, json=OEMBED)
-            return httpx.Response(400)
         if request.url.path.startswith("/t/"):
-            return httpx.Response(301, headers={"location": canonical + "?is_from_webapp=1"})
-        return httpx.Response(200, text="shell")
+            return httpx.Response(301, headers={"location": canonical})
+        if request.url.host == "cdn.example":
+            assert request.url.path == "/en.vtt"
+            assert request.headers["referer"] == "https://www.tiktok.com/"
+            return httpx.Response(
+                200, text="WEBVTT\n\n1\n00:00:00.000 --> 00:00:02.000\nBoil the pasta.\n"
+            )
+        return httpx.Response(200, text=html)
 
     real = httpx.AsyncClient
     transport = httpx.MockTransport(handler)
-    with patch(
-        f"{MOD}.httpx.AsyncClient",
-        lambda **kw: real(transport=transport, **kw),
-    ):
-        data = await fetch_tiktok_oembed(short)
-    assert data["title"] == CAPTION
+    with patch(f"{MOD}.httpx.AsyncClient", lambda **kw: real(transport=transport, **kw)):
+        data = await fetch_tiktok_video("https://www.tiktok.com/t/ZPNp5xUE9/")
+    assert data == {
+        "caption": CAPTION,
+        "cover": "https://p16.example/c.jpg",
+        "transcript": "Boil the pasta.",
+    }
+
+
+@pytest.mark.asyncio
+async def test_fetch_tiktok_video_without_page_data_raises() -> None:
+    import httpx
+
+    from bubbly_chef.services.recipe_url_ingestor import fetch_tiktok_video
+
+    real = httpx.AsyncClient
+    transport = httpx.MockTransport(lambda r: httpx.Response(200, text="<html>blocked</html>"))
+    with patch(f"{MOD}.httpx.AsyncClient", lambda **kw: real(transport=transport, **kw)):
+        with pytest.raises(ValueError):
+            await fetch_tiktok_video(TIKTOK)
