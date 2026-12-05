@@ -4,6 +4,7 @@ import { Providers } from "@/components/Providers";
 import BottomNav from "@/components/layout/BottomNav";
 import AskBubblesHost from "@/components/ask/AskBubblesHost";
 import PageTransition from "@/components/ui/PageTransition";
+import ServiceWorkerRegistrar from "@/components/pwa/ServiceWorkerRegistrar";
 import { pwaColors } from "@/lib/design-tokens";
 import "./globals.css";
 
@@ -92,6 +93,7 @@ export default function RootLayout({
           <BottomNav />
           {/* Ask Bubbles, the chat overlay any screen can open (Kitchen Answers PRD). */}
           <AskBubblesHost />
+          <ServiceWorkerRegistrar />
         </Providers>
       </body>
     </html>

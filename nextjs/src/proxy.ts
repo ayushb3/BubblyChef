@@ -17,7 +17,10 @@ export const config = {
      * - _next/image (image optimization)
      * - favicon.ico (favicon)
      * - public folder assets
+     * - the PWA files (sw.js, offline.html, the manifest): the browser fetches
+     *   them without a page load, and a worker update check or a credential-less
+     *   manifest fetch must never start a guest session (an anonymous user row)
      */
-    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    '/((?!_next/static|_next/image|favicon.ico|sw\\.js$|offline\\.html$|manifest\\.webmanifest$|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
   ],
 }

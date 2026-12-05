@@ -5,6 +5,20 @@ const nextConfig: NextConfig = {
   // Note: Vercel's 4.5MB API route body limit is handled client-side in
   // src/lib/api/scan.ts (compressImage) — not via serverActions.bodySizeLimit,
   // which only applies to Server Actions, not API route handlers.
+
+  // The service worker (public/sw.js) must never be served from an HTTP cache,
+  // or a fix to it could take a day to reach phones.
+  async headers() {
+    return [
+      {
+        source: "/sw.js",
+        headers: [
+          { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+        ],
+      },
+    ];
+  },
 };
 
 // Sentry's build plugin only uploads source maps (readable stack traces). It

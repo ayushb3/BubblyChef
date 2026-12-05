@@ -24,6 +24,7 @@ from bubbly_chef.api.routes import (
     dashboard,
     feedback,
     grocery,
+    import_recipe,
     ingest,
     meals_ai,
     pantry,
@@ -143,6 +144,7 @@ def create_app() -> FastAPI:
     app.include_router(grocery.router)
     app.include_router(suggestions.router)
     app.include_router(feedback.router)
+    app.include_router(import_recipe.router)
 
     return app
 

@@ -128,6 +128,7 @@ The bottom nav is the Kitchen Answers PRD's four surfaces: **Kitchen** (`/`), **
 | `/chat` | (redirect) | Chat is not a page: it is **Ask Bubbles**, a sheet over any screen (`components/ask/AskBubblesHost.tsx`, mounted in the root layout). Open it with `openAskBubbles(context?)` from `lib/ask-bubbles.ts`. In-app `/chat?…` seed links open it in place; a direct load of `/chat?…` redirects to `/` with it open |
 | `/profile` | Profile | User settings, dietary preferences |
 | `/login` | Auth | Sign in / sign up (Supabase) |
+| `/share` | Share target | Android Web Share Target (`app/manifest.ts` `share_target`, GET). Pulls the link from the shared title/text/url (`lib/share-link.ts`), imports and saves it, lands on `/recipes/<id>?saved=new\|existing` with a "Saved" banner; on failure shows why and keeps the link to retry. Works for guests. The PWA service worker (`public/sw.js`, production only) caches the app shell, never pages, API or auth |
 | `/scan` | Scan | Receipt OCR upload, then hand-off to the kitchen put-away |
 | `/grocery` | Grocery list | Client-side list (`lib/grocery*.ts`, localStorage per user): category groups, check-off, quantity edit, free-text add, Regenerate, Share. Removed or cleared suggestions stay dismissed until the pantry state changes. Entry from the storage rows' cart key, the bell, and the meal and recipe "N to buy" lines (issue #497). No nav tab |
 
@@ -201,6 +202,11 @@ POST  /v1/pantry/estimate-category
 
 # Unified ingest dispatcher (receipt + barcode + URL)
 POST  /v1/ingest
+
+# Direct link import (Kitchen Answers PRD, "Import"): wraps the URL pipeline, no chat
+# router, returns {recipe, source_url, source_platform: tiktok|instagram|youtube|web}.
+# Does not save; the caller saves via POST /api/recipes (proxied at /api/recipes/import)
+POST  /v1/import
 
 # Grocery (issue #497): read-only, deterministic, no LLM. The grocery list itself
 # is client-side (nextjs/src/lib/grocery.ts + grocery-store.ts, localStorage);

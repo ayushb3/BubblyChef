@@ -9,6 +9,7 @@ import FadeInView from '@/components/ui/FadeInView'
 import SpringButton from '@/components/ui/SpringButton'
 import RecipeRefinementModal from '@/components/recipes/RecipeRefinementModal'
 import RecipeSteps from '@/components/recipes/RecipeSteps'
+import ImportSavedBanner from '@/components/share/ImportSavedBanner'
 import Chip from '@/components/ui/Chip'
 import { tagForRow } from '@/components/recipes/ingredient-tags'
 import { useIngredientMatches } from '@/hooks/useIngredientMatches'
@@ -229,6 +230,9 @@ export default function RecipeDetailPage() {
               </div>
             </div>
           </FadeInView>
+
+          {/* "Saved" after a shared import (?saved=new|existing). */}
+          <ImportSavedBanner />
 
           {/* Title */}
           <FadeInView delay={0.05}>

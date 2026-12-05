@@ -2,6 +2,7 @@
 
 import { motion } from 'framer-motion'
 import { ingredientLabel } from '@/lib/recipe-helpers'
+import { sourceLabel } from '@/lib/source-platform'
 import { useMotionConfig } from '@/lib/motion'
 import HeaderQuickSetTimers from '@/components/timers/HeaderQuickSetTimers'
 import Chip from '@/components/ui/Chip'
@@ -148,7 +149,7 @@ export default function RecipeDetail({ recipe, ingredientMatches, rowMatches }: 
               color: 'var(--color-muted)',
             }}
           >
-            🔗 {recipe.source_platform ?? recipe.source_title ?? 'View original'}
+            🔗 {sourceLabel(recipe.source_platform, recipe.source_url) ?? recipe.source_title ?? 'View original'}
           </a>
         </div>
       )}
