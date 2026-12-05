@@ -393,47 +393,10 @@ export default function HeroHome({
       />
       </div>
 
-      <PutAwaySheet
-        open={putAwayOpen}
-        record={pending}
-        onClose={() => setPutAwayOpen(false)}
-        onTryAnother={() => {
-          // Not a receipt (#856): the scan is dropped; back to the scan tab for another photo.
-          setPutAwayOpen(false)
-          setAddSheet({ tab: 'scan' })
-        }}
-        onPutAway={(_count, hops) => {
-          // The write succeeded: play the hop into place, then refresh the counts.
-          setLanded(null)
-          setFlightHops(hops)
-        }}
-      />
-      {flightHops && (
-        <PutAwayFlight
-          hops={flightHops}
-          onLanded={setLanded}
-          onDone={() => {
-            // Re-read the counts; the +N stays until they are in (see `fetchAll`).
-            settleLanded.current = true
-            setFlightHops(null)
-            pantryChanged()
-          }}
-        />
-      )}
-
-      {/* The answer card and the rescue strip (Kitchen Answers PRD): what to cook
-          from what you have, and the food to use first. */}
-      <KitchenAnswers
-        rescue={rescue}
-        onScan={() => setAddSheet({ tab: 'scan' })}
-        onAddByHand={() => setAddSheet({ tab: 'type' })}
-      />
-
-      {/* A place to type straight away (#854); the door on the wall still works. */}
-      <DinnerInput />
-
-      {/* Under the wall: the pantry count on the left, the streak (#524) and the
-          theme picker trigger (#523) on the right. */}
+      {/* Directly under the wall: the pantry count on the left, the streak (#524)
+          and the theme picker trigger (#523) on the right. It belongs to the
+          scene, so it sits before the answers and the dinner input, not between
+          them (the trigger alone on a row broke the flow). */}
       <div className="flex min-h-11 items-center justify-between gap-2 px-4 pt-2">
         <div className="min-w-0">
           {/* Data-dependent, so it skeletons until the fetches land. */}
@@ -477,6 +440,45 @@ export default function HeroHome({
           />
         </div>
       </div>
+
+      <PutAwaySheet
+        open={putAwayOpen}
+        record={pending}
+        onClose={() => setPutAwayOpen(false)}
+        onTryAnother={() => {
+          // Not a receipt (#856): the scan is dropped; back to the scan tab for another photo.
+          setPutAwayOpen(false)
+          setAddSheet({ tab: 'scan' })
+        }}
+        onPutAway={(_count, hops) => {
+          // The write succeeded: play the hop into place, then refresh the counts.
+          setLanded(null)
+          setFlightHops(hops)
+        }}
+      />
+      {flightHops && (
+        <PutAwayFlight
+          hops={flightHops}
+          onLanded={setLanded}
+          onDone={() => {
+            // Re-read the counts; the +N stays until they are in (see `fetchAll`).
+            settleLanded.current = true
+            setFlightHops(null)
+            pantryChanged()
+          }}
+        />
+      )}
+
+      {/* The answer card and the rescue strip (Kitchen Answers PRD): what to cook
+          from what you have, and the food to use first. */}
+      <KitchenAnswers
+        rescue={rescue}
+        onScan={() => setAddSheet({ tab: 'scan' })}
+        onAddByHand={() => setAddSheet({ tab: 'type' })}
+      />
+
+      {/* A place to type straight away (#854); the door on the wall still works. */}
+      <DinnerInput />
 
       {/* One-time "new theme unlocked" card (#523) — shown at most once per theme
           per browser. "Try it" switches the wall to the new theme (same
