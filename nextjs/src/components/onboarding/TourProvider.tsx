@@ -126,14 +126,18 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
 
   const closeStaples = useCallback(() => {
     setStaplesOpen(false)
-    void markStaplesStepDone()
-    if (staplesFirstRunRef.current) {
+    const firstRun = staplesFirstRunRef.current
+    staplesFirstRunRef.current = false
+    // Sequential, not concurrent: two parallel `updateUser({ data })` calls can
+    // clobber each other's metadata flag (#938 review). If `onboarding_completed`
+    // were lost, the next visit would auto-open the tour again.
+    void (async () => {
+      await markStaplesStepDone()
       // The welcome sheet IS the first-visit intro. Finishing or skipping it
       // counts as onboarding done, so the coachmark tour does not stack on top
       // (or auto-launch on the next visit). Profile's "Take the tour" replays it.
-      staplesFirstRunRef.current = false
-      void markOnboardingComplete()
-    }
+      if (firstRun) await markOnboardingComplete()
+    })()
   }, [])
 
   const closeTour = useCallback(async () => {
