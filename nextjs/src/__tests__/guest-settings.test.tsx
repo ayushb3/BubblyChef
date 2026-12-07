@@ -28,7 +28,31 @@ describe('ensureProfile', () => {
 
   it('returns null (not a throw) when the insert fails', async () => {
     const { client } = fakeSupabase({ insertResult: { data: null, error: { message: 'boom' } } })
+    const spy = jest.spyOn(console, 'error').mockImplementation(() => {})
     expect(await ensureProfile(client as never, { id: 'abcdef12-0000' })).toBeNull()
+    spy.mockRestore()
+  })
+
+  it('logs the failure with a tag and no user id', async () => {
+    const { client } = fakeSupabase({ insertResult: { data: null, error: { code: '42501', message: 'denied' } } })
+    const spy = jest.spyOn(console, 'error').mockImplementation(() => {})
+    await ensureProfile(client as never, { id: 'abcdef12-0000' })
+    expect(spy).toHaveBeenCalledWith('[ensureProfile] could not create guest profile', '42501')
+    expect(JSON.stringify(spy.mock.calls)).not.toContain('abcdef12')
+    spy.mockRestore()
+  })
+
+  it('treats a duplicate-key insert (race) as success and returns the existing row', async () => {
+    const insert = jest.fn(() => ({
+      select: () => ({ single: async () => ({ data: null, error: { code: '23505' } }) }),
+    }))
+    const select = jest.fn(() => ({ eq: () => ({ single: async () => ({ data: { id: 'p2' } }) }) }))
+    const client = { from: jest.fn(() => ({ insert, select })) }
+    const spy = jest.spyOn(console, 'error').mockImplementation(() => {})
+    const row = await ensureProfile(client as never, { id: 'abcdef12-0000' })
+    expect(row?.id).toBe('p2')
+    expect(spy).not.toHaveBeenCalled()
+    spy.mockRestore()
   })
 })
 
@@ -75,6 +99,12 @@ describe('ProfilePage for a guest', () => {
   it('still hides Sign out (an account action)', async () => {
     await renderProfile()
     expect(screen.queryByText('Sign out')).not.toBeInTheDocument()
+  })
+
+  it('does not create a row for an authenticated non-guest user without one', async () => {
+    getUser.mockResolvedValue({ data: { user: { id: 'u-real', email: 'a@b.co', is_anonymous: false } } })
+    await renderProfile()
+    expect(insertSingle).not.toHaveBeenCalled()
   })
 
   it('does not insert for a user who already has a row', async () => {

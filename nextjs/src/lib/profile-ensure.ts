@@ -25,6 +25,19 @@ export async function ensureProfile(
     })
     .select('*')
     .single()
-  if (error || !data) return null
+  if (error?.code === '23505') {
+    // Two first visits raced and the other one created the row: that is success.
+    const { data: existing } = await supabase
+      .from('user_profiles')
+      .select('*')
+      .eq('user_id', user.id)
+      .single()
+    return (existing as Record<string, unknown> | null) ?? null
+  }
+  if (error || !data) {
+    // No PII: only the error code, never the user id or email.
+    console.error('[ensureProfile] could not create guest profile', error?.code ?? 'no-data')
+    return null
+  }
   return data as Record<string, unknown>
 }
