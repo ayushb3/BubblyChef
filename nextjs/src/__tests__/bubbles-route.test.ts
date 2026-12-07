@@ -45,12 +45,14 @@ const DATE_ONLY_FAKE = [
   'cancelIdleCallback',
 ] as const
 
+/** Today's UTC date as YYYY-MM-DD (of the frozen clock) — the route accepts anything within a day of this. */
+let today = PINNED_NOW.slice(0, 10)
+
+/** Freeze `Date` at `iso` and keep `today` in step with it, so helpers that read `today` never see a stale day. */
 function freezeNow(iso: string) {
   jest.useFakeTimers({ now: new Date(iso), doNotFake: [...DATE_ONLY_FAKE] })
+  today = iso.slice(0, 10)
 }
-
-/** Today's UTC date as YYYY-MM-DD (of the pinned clock) — the route accepts anything within a day of this. */
-let today = PINNED_NOW.slice(0, 10)
 
 const upsertMock = jest.fn(() => ({
   select: async () => ({ data: [{ id: 'evt-1' }], error: null }),
@@ -113,7 +115,6 @@ function makeSupabase(tableData: Record<string, unknown> = {}) {
 describe('GET /api/bubbles', () => {
   beforeEach(() => {
     freezeNow(PINNED_NOW)
-    today = PINNED_NOW.slice(0, 10)
     jest.clearAllMocks()
     upsertMock.mockImplementation(() => ({
       select: async () => ({ data: [{ id: 'evt-1' }], error: null }),
