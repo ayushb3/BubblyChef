@@ -7,9 +7,9 @@ import type { SupabaseClient } from '@supabase/supabase-js'
  * the profile settings that live on it (dietary preferences, allergies/dislikes,
  * expiry priority) refused to save. A guest has a real user id and RLS lets them
  * own a row, so we make one on demand: `guest-<id8>` username, no email (column
- * made nullable by 00020). Linking an account later fills the email in.
+ * made nullable by 00022). Linking an account later fills the email in.
  *
- * Returns the row, or null if it could not be created (e.g. migration 00020 not
+ * Returns the row, or null if it could not be created (e.g. migration 00022 not
  * applied yet), in which case the controls fall back to their "no profile" state.
  */
 export async function ensureProfile(

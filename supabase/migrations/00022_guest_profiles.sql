@@ -1,3 +1,5 @@
+-- Renumbered 00020 -> 00022 (2026-12-06): 00021 was applied to the hosted DB first.
+-- Additive and idempotent: DROP NOT NULL and CREATE OR REPLACE are safe to re-run.
 -- Settings work for guests (issue #914).
 --
 -- Anonymous users have no email, and user_profiles.email was NOT NULL, so a guest
