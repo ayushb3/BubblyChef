@@ -3,7 +3,7 @@
 -- AI service writes rows through POST /v1/feedback; week 3's taste profile
 -- reads them.
 --
--- Numbered 00021 because open PR #917 (settings for guests) holds 00020.
+-- Numbered 00021; the guest-settings migration (PR #917) was later renumbered to 00022 because this one was applied first.
 --
 -- Insert-only history: one row per answer, so cooking a dish twice keeps both
 -- answers. Exactly one of recipe_id / meal_id, and at least one signal.

@@ -12,7 +12,7 @@ interface CookingExclusionsProps {
   initialDislikes: string[]
 }
 
-const NEEDS_ACCOUNT = 'Create an account to save allergies and dislikes'
+const SAVE_FAILED_MESSAGE = 'Could not save allergies and dislikes'
 
 /**
  * The profile's two food-exclusion rows (issue #500), under Dietary Preferences.
@@ -29,7 +29,7 @@ export default function CookingExclusions({
   const saveFor =
     (field: 'allergies' | 'disliked_ingredients') =>
     (next: string[]): Promise<void> => {
-      if (!profileId) return Promise.reject(new Error(NEEDS_ACCOUNT))
+      if (!profileId) return Promise.reject(new Error(SAVE_FAILED_MESSAGE))
       return updateFoodExclusions(profileId, { [field]: next })
     }
 
