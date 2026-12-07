@@ -20,6 +20,7 @@ from bubbly_chef.models.base import (
     ProposalEnvelope,
     WorkflowStatus,
 )
+from bubbly_chef.models.meal import MealOptionsProposal, MealProposal
 from bubbly_chef.models.pantry import (
     ActionType,
     FoodCategory,
@@ -29,8 +30,9 @@ from bubbly_chef.models.pantry import (
 from bubbly_chef.models.proposals import (
     HandoffKind,
     HandoffProposal,
+    RecipeAmendmentProposal,
 )
-from bubbly_chef.models.recipe import RecipeCard, RecipeCardProposal
+from bubbly_chef.models.recipe import RecipeCard, RecipeCardProposal, StepMetadata
 
 # ---------------------------------------------------------------------------
 # LLM Response Schemas
@@ -53,6 +55,14 @@ class LLMParsedItem(BaseModel):
 class LLMParseResult(BaseModel):
     """Schema for LLM parse response."""
 
+    is_receipt: bool = Field(
+        default=True,
+        description=(
+            "True if the text is from a grocery/store receipt or a purchase list. "
+            "False if it is clearly something else: an app or website screenshot, "
+            "a menu, a recipe, a document, a label. When unsure, true."
+        ),
+    )
     items: list[LLMParsedItem] = Field(default_factory=list)
     confidence: float = Field(default=0.5, ge=0.0, le=1.0)
 
@@ -65,12 +75,33 @@ class LLMIntentResult(BaseModel):
             "One of: pantry_update, receipt_ingest_request,"
             " product_ingest_request, recipe_ingest_request,"
             " recipe_generation, recipe_brainstorm, recipe_card,"
-            " cooking_help, general_chat"
+            " cooking_help, saved_recipe_lookup, meal_plan, general_chat"
         )
     )
     confidence: float = Field(default=0.5, ge=0.0, le=1.0)
     reasoning: str | None = Field(default=None, description="Why this intent was chosen")
     entities: list[str] = Field(default_factory=list, description="Key entities detected")
+    modify_or_new_ambiguous: bool = Field(
+        default=False,
+        description=(
+            "Set true ONLY when the user has a picked recipe and this follow-up is "
+            "genuinely ambiguous between modifying that recipe and starting a new "
+            "dish (e.g. 'hmm what about something with mushrooms'). Leave false for "
+            "a clear tweak ('make it spicier'), a clear new-idea request ('actually "
+            "something else'), or anything unrelated."
+        ),
+    )
+    diet_change_mentioned: bool = Field(
+        default=False,
+        description=(
+            "Set true when the message talks about dropping, relaxing or no longer "
+            "following a diet or food restriction (issue #687): 'I'm not vegetarian any "
+            "more', 'we're not vegan tonight', 'my partner is vegetarian, I'm not', "
+            "'no longer vegan?'. Independent of `intent`. It only sends the message to "
+            "the diet extractor, which decides whether anything changes; it never "
+            "clears a diet itself, so when unsure, set it."
+        ),
+    )
 
 
 class LLMGeneralChatResult(BaseModel):
@@ -97,24 +128,13 @@ class LLMClarificationResult(BaseModel):
     items: list[TermSuggestion] = Field(default_factory=list)
 
 
-class PendingProposalMemory(TypedDict):
-    """Shape of ``ConversationSession.pending_proposal`` for pantry-update
-    turns — the one shared contract between the two files that touch it:
-    written by ``update_session_node`` (router.py), read back by
-    ``review_gate`` (workflows/pantry/nodes.py) to acknowledge unresolved
-    items/terms from earlier turns.
-
-    ``suggestions`` maps each unclear term (lowercased) to the concrete items
-    the LLM suggested for it — e.g. ``{"vegetables": ["onion", "broccoli",
-    "carrot"]}``. This is required by the #342 resolution filter in
-    ``update_session_node``: a term is only removed when one of ITS OWN
-    suggestions appears in the current turn's actions, not just because the
-    user happened to add any item this turn.
-    """
-
-    item_names: list[str]
-    unclear_terms: list[str]
-    suggestions: dict[str, list[str]]  # term.lower() → concrete suggestion list
+# Re-exported so existing ``from bubbly_chef.workflows.shared_state import
+# PendingProposalMemory`` and ``from bubbly_chef.workflows.state import
+# PendingProposalMemory`` call-sites keep working without modification.
+# The authoritative definition is now the Pydantic model in models/session.py.
+from bubbly_chef.models.session import (  # noqa: E402
+    PendingProposalMemory as PendingProposalMemory,
+)
 
 
 class LLMRecipeResult(BaseModel):
@@ -126,8 +146,23 @@ class LLMRecipeResult(BaseModel):
     cook_time_minutes: int | None = None
     total_time_minutes: int | None = None
     servings: int | None = None
-    ingredients: list[dict[str, Any]] = Field(default_factory=list)
-    instructions: list[str] = Field(default_factory=list)
+    # Required and non-empty (issue #720): with `default_factory=list` neither was in
+    # the JSON schema's `required` list, so a grammar-constrained local model could
+    # answer with just a title and times and the card shipped with nothing to cook.
+    ingredients: list[dict[str, Any]] = Field(
+        min_length=1, description="Every ingredient with its amount; never empty"
+    )
+    instructions: list[str] = Field(
+        min_length=1, description="Step-by-step instructions; never empty"
+    )
+    steps: list[StepMetadata] = Field(
+        default_factory=list,
+        description=(
+            "Structured metadata for each instruction, in the same order and count "
+            "(issue #648) -- label, ongoing_label, duration_minutes, hands_on, "
+            "depends_on, exclusive. Do not repeat the instruction text here."
+        ),
+    )
     cuisine: str | None = None
     meal_type: str | None = None
     dietary_tags: list[str] = Field(default_factory=list)
@@ -238,6 +273,71 @@ def create_recipe_envelope(
     )
 
 
+def create_meal_options_envelope(
+    proposal: MealOptionsProposal,
+    assistant_message: str,
+    confidence: float = 1.0,
+    warnings: list[str] | None = None,
+    errors: list[str] | None = None,
+    request_id: str | None = None,
+    workflow_id: str | None = None,
+    conversation_id: str | None = None,
+) -> ProposalEnvelope[MealOptionsProposal]:
+    """Create a proposal envelope for the meal_plan option stage (issue #650).
+
+    Always `next_action=PICK_MEAL` and `requires_review=True` -- an option
+    card is never auto-applied, the user must tap one.
+    """
+    return ProposalEnvelope[MealOptionsProposal](
+        request_id=UUID(request_id) if request_id else uuid4(),
+        workflow_id=UUID(workflow_id) if workflow_id else uuid4(),
+        conversation_id=UUID(conversation_id) if conversation_id else None,
+        schema_version=settings.schema_version,
+        intent=Intent.MEAL_PLAN,
+        proposal=proposal,
+        assistant_message=assistant_message,
+        confidence=ConfidenceScore(overall=confidence),
+        warnings=warnings or [],
+        errors=errors or [],
+        requires_review=True,
+        next_action=NextAction.PICK_MEAL,
+        workflow_status=WorkflowStatus.AWAITING_REVIEW,
+    )
+
+
+def create_meal_proposal_envelope(
+    proposal: MealProposal,
+    assistant_message: str,
+    confidence: float = 0.9,
+    warnings: list[str] | None = None,
+    errors: list[str] | None = None,
+    request_id: str | None = None,
+    workflow_id: str | None = None,
+    conversation_id: str | None = None,
+) -> ProposalEnvelope[MealProposal]:
+    """Create a proposal envelope for the meal_plan pick stage (issue #650).
+
+    Always `next_action=REVIEW_PROPOSAL` and `requires_review=True`, matching
+    a single recipe_card proposal -- nothing is written until the user
+    confirms (Open meal / Save meal, both Next.js-side).
+    """
+    return ProposalEnvelope[MealProposal](
+        request_id=UUID(request_id) if request_id else uuid4(),
+        workflow_id=UUID(workflow_id) if workflow_id else uuid4(),
+        conversation_id=UUID(conversation_id) if conversation_id else None,
+        schema_version=settings.schema_version,
+        intent=Intent.MEAL_PLAN,
+        proposal=proposal,
+        assistant_message=assistant_message,
+        confidence=ConfidenceScore(overall=confidence),
+        warnings=warnings or [],
+        errors=errors or [],
+        requires_review=True,
+        next_action=NextAction.REVIEW_PROPOSAL,
+        workflow_status=WorkflowStatus.AWAITING_REVIEW,
+    )
+
+
 def create_handoff_envelope(
     handoff_kind: HandoffKind,
     assistant_message: str,
@@ -302,6 +402,38 @@ def create_general_chat_envelope(
         requires_review=False,
         next_action=NextAction.NONE,
         workflow_status=WorkflowStatus.COMPLETED,
+    )
+
+
+def create_cooking_help_envelope(
+    assistant_message: str,
+    proposal: RecipeAmendmentProposal,
+    request_id: str | None = None,
+    workflow_id: str | None = None,
+    conversation_id: str | None = None,
+) -> ProposalEnvelope[RecipeAmendmentProposal]:
+    """Create a proposal envelope for a detected mid-cook amendment.
+
+    Used by the streaming path (issue #654 PR B) when `_detect_amendment` finds
+    a real change to the pinned recipe's ingredients. Mirrors the confidence
+    and review fields the graph nodes already use for the same proposal
+    (`cooking_help_response`, `workflows/chat/nodes.py`).
+    """
+
+    return ProposalEnvelope[RecipeAmendmentProposal](
+        request_id=UUID(request_id) if request_id else uuid4(),
+        workflow_id=UUID(workflow_id) if workflow_id else uuid4(),
+        conversation_id=UUID(conversation_id) if conversation_id else None,
+        schema_version=settings.schema_version,
+        intent=Intent.COOKING_HELP,
+        proposal=proposal,
+        assistant_message=assistant_message,
+        confidence=ConfidenceScore(overall=1.0),
+        warnings=[],
+        errors=[],
+        requires_review=True,
+        next_action=NextAction.REVIEW_PROPOSAL,
+        workflow_status=WorkflowStatus.AWAITING_REVIEW,
     )
 
 
@@ -441,6 +573,8 @@ class ChatSubState(TypedDict):
 __all__ = [
     # LLM schemas
     "LLMParsedItem",
+    # Pending proposal memory (Pydantic model, re-exported from models/session.py)
+    "PendingProposalMemory",
     "LLMParseResult",
     "LLMIntentResult",
     "LLMGeneralChatResult",
@@ -448,8 +582,11 @@ __all__ = [
     # Envelope factories
     "create_pantry_envelope",
     "create_recipe_envelope",
+    "create_meal_options_envelope",
+    "create_meal_proposal_envelope",
     "create_handoff_envelope",
     "create_general_chat_envelope",
+    "create_cooking_help_envelope",
     # Helpers
     "map_category",
     "map_action_type",

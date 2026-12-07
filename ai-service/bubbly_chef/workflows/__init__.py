@@ -9,7 +9,6 @@ __all__ = [
     "run_chat_workflow",
     "get_chat_router_graph",
     "build_chat_router_graph",
-    "run_chat_ingest",
     "receipt_ingest_graph",
     "run_receipt_ingest",
     "product_ingest_graph",
@@ -23,12 +22,10 @@ def __getattr__(name: str) -> Any:  # noqa: N807
         "run_chat_workflow",
         "get_chat_router_graph",
         "build_chat_router_graph",
-        "run_chat_ingest",
     ):
         from bubbly_chef.workflows.router import (  # noqa: F401
             build_chat_router_graph,
             get_chat_router_graph,
-            run_chat_ingest,
             run_chat_workflow,
         )
 

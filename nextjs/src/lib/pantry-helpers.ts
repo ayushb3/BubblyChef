@@ -9,6 +9,11 @@ export interface PantryItemRow {
   name: string
   name_normalized: string
   category: string
+  /**
+   * Kitchen location (`fridge` / `freezer` / `pantry` / `counter`): which
+   * storage place on the kitchen wall the row is in (`lib/kitchen/places.ts`;
+   * the storage sheet and the edit sheet's Place field, issue #749).
+   */
   location: string
   quantity: number
   unit: string
@@ -63,6 +68,27 @@ export function daysUntilExpiry(expiryDate: string | null): number | null {
 }
 
 /**
+ * Whole days from `localDate` (a YYYY-MM-DD client-local calendar date, e.g.
+ * from `localDateString()`) until `expiryDate`.
+ *
+ * `daysUntilExpiry` above anchors on the *server's* clock (`new Date()`),
+ * which on Vercel is UTC — so near a client's local midnight, the server's
+ * UTC day can already be one calendar day ahead or behind the client's,
+ * mis-classifying a same-day rescue as a miss (or the reverse) and writing a
+ * `days_until_expiry` on `pantry_events` that's off by one (#524 review).
+ * This variant anchors on the client's own reported day instead, for the two
+ * call sites (`resolve`, pantry item `DELETE`) that have one and need the
+ * classification to match what the user is actually looking at.
+ */
+export function daysUntilExpiryOn(expiryDate: string | null, localDate: string): number | null {
+  if (!expiryDate) return null
+  const today = parseLocalDate(localDate)
+  today.setHours(0, 0, 0, 0)
+  const diffMs = parseLocalDate(expiryDate).getTime() - today.getTime()
+  return Math.round(diffMs / (1000 * 60 * 60 * 24))
+}
+
+/**
  * Subtle suffix appended to an expiry label when the date behind it is a
  * heuristic guess (#182) rather than one read from a receipt/label or
  * entered by the user — e.g. "3d left" → "3d left (est.)". A missing
@@ -99,8 +125,6 @@ export type ExpiryFacetOption = 'expiring' | 'expired'
 
 export interface PantryFacetSelection {
   /** Empty array = this facet does not constrain results. */
-  locations: string[]
-  /** Empty array = this facet does not constrain results. */
   categories: string[]
   /** Empty array = this facet does not constrain results. */
   expiryStatuses: ExpiryFacetOption[]
@@ -112,15 +136,16 @@ export interface PantryFacetSelection {
  * Semantics: OR within a facet, AND across facets. An empty selection in a
  * facet means that facet imposes no constraint at all (not "match nothing").
  * Expiry reuses `isExpiringSoon`/`isExpired` above — no new thresholds.
+ *
+ * Two facets: category and expiry. The location facet went with the
+ * kitchen-location field (issue #397); an item's stored `location` is never
+ * consulted here.
  */
 export function itemMatchesFacets(
-  item: { location: string; category: string },
+  item: { category: string },
   days: number | null,
   facets: PantryFacetSelection
 ): boolean {
-  if (facets.locations.length > 0 && !facets.locations.includes(item.location)) {
-    return false
-  }
   if (facets.categories.length > 0 && !facets.categories.includes(item.category)) {
     return false
   }

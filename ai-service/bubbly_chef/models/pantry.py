@@ -2,9 +2,12 @@
 
 from datetime import UTC, date, datetime
 from enum import StrEnum
+from typing import Literal
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, Field, computed_field
+
+from bubbly_chef.domain.expiry_priority import is_expiring_urgently
 
 
 class FoodCategory(StrEnum):
@@ -107,9 +110,8 @@ class PantryItem(BaseModel):
     @computed_field  # type: ignore[prop-decorator]
     @property
     def is_expiring_soon(self) -> bool:
-        """Check if item expires within 3 days."""
-        days = self.days_until_expiry
-        return days is not None and 0 <= days <= 3
+        """Not expired, and expires within `EXPIRY_URGENT_DAYS` (the one expiry rule)."""
+        return is_expiring_urgently(self.days_until_expiry)
 
     @computed_field  # type: ignore[prop-decorator]
     @property
@@ -159,6 +161,7 @@ class PantryAction(BaseModel):
 class PantryProposal(BaseModel):
     """A proposal containing multiple pantry actions."""
 
+    proposal_type: Literal["pantry"] = "pantry"
     actions: list[PantryUpsertAction] = Field(
         default_factory=list, description="List of proposed pantry actions"
     )
@@ -168,4 +171,11 @@ class PantryProposal(BaseModel):
     dedup_applied: bool = Field(default=False, description="Whether deduplication was applied")
     normalization_applied: bool = Field(
         default=False, description="Whether name normalization was applied"
+    )
+    is_receipt: bool = Field(
+        default=True,
+        description=(
+            "Receipt scans only (issue #856): False when the parse judged the image "
+            "not to be a receipt, so the UI can warn before anything is added."
+        ),
     )

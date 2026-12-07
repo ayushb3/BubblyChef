@@ -9,7 +9,8 @@
  * call sites: ingredient-shape handling (see `ingredientParts`).
  */
 
-import type { RecipeIngredient } from '@/types/recipes'
+import { TO_TASTE, cleanIngredientString, formatIngredientAmount, formatIngredientText } from '@/lib/ingredient-amount'
+import type { RecipeIngredient, Step } from '@/types/recipes'
 
 /**
  * Merge two tag arrays and return a deduplicated list.
@@ -37,10 +38,75 @@ export function mergeTags(
   })
 }
 
+/**
+ * True when a candidate `instructions` array differs from the one currently
+ * stored for a recipe — used by `PUT /api/recipes/[id]` to decide whether to
+ * clear structured `steps` (issue #648: "editing a recipe's instructions
+ * clears its structured steps, so the next use re-derives them").
+ *
+ * Compared by value (`JSON.stringify`), not by reference or array identity —
+ * a save that resubmits the exact same instruction text (untouched by the
+ * user) must not count as a change, or every save would needlessly clear
+ * `steps`. Order matters: reordering steps is a real edit.
+ */
+export function instructionsChanged(
+  current: unknown,
+  incoming: unknown,
+): boolean {
+  return JSON.stringify(current ?? null) !== JSON.stringify(incoming ?? null)
+}
+
+/**
+ * Validate client-supplied structured `steps` before they're stored (issue
+ * #648, PR #655 review). `POST`/`PUT /api/recipes` otherwise pass `steps`
+ * straight through, and a malformed entry later renders as "undefined min"
+ * or a NaN-second dock timer.
+ *
+ * Returns a cleaned copy, or `null` ("not yet structured", so the next cook
+ * re-derives them) when the value isn't a usable step list. Durations are
+ * clamped to 1-240 like the AI service does, and `depends_on` keeps only
+ * strictly-earlier indices. When `instructions` is an array, the step count
+ * must match it, mirroring the AI service's whole-set rule.
+ */
+export function sanitizeSteps(raw: unknown, instructions?: unknown): Step[] | null {
+  if (!Array.isArray(raw)) return null
+  if (Array.isArray(instructions) && instructions.length !== raw.length) return null
+  const out: Step[] = []
+  for (const [i, s] of raw.entries()) {
+    if (typeof s !== 'object' || s === null) return null
+    const step = s as Record<string, unknown>
+    const minutes = step.duration_minutes
+    if (typeof step.text !== 'string' || typeof step.label !== 'string') return null
+    if (typeof minutes !== 'number' || !Number.isFinite(minutes)) return null
+    if (step.ongoing_label != null && typeof step.ongoing_label !== 'string') return null
+    const clamped = Math.max(1, Math.min(240, Math.round(minutes)))
+    out.push({
+      text: step.text,
+      label: step.label,
+      ongoing_label: typeof step.ongoing_label === 'string' ? step.ongoing_label : null,
+      duration_minutes: clamped,
+      duration_estimated: step.duration_estimated === true || clamped !== minutes,
+      hands_on: step.hands_on !== false,
+      depends_on: Array.isArray(step.depends_on)
+        ? step.depends_on.filter((d): d is number => Number.isInteger(d) && d >= 0 && d < i)
+        : i > 0 ? [i - 1] : [],
+      exclusive: Array.isArray(step.exclusive)
+        ? step.exclusive.filter((t): t is string => typeof t === 'string')
+        : [],
+    })
+  }
+  return out
+}
+
 /** Every part a call site could need from an ingredient list element. */
 export interface IngredientParts {
   /** Bare name — lowercase this yourself for a map/lookup key, do not use `label`. */
   name: string
+  /**
+   * The food as shown (#901): set singular or plural for a counted line ("1 egg", "2 eggs").
+   * Display only; keep matching on `name`. Same as `name` for every line that is not a count.
+   */
+  displayName: string
   /** `"<quantity> <unit>"`, or `''` when neither is present (always `''` for a string element). */
   quantityText: string
   /** Full display label — `"<quantity> <unit> <name>"` with missing parts omitted. */
@@ -80,24 +146,36 @@ export interface IngredientParts {
 export function ingredientParts(
   ing: string | RecipeIngredient | null | undefined,
 ): IngredientParts {
-  const empty: IngredientParts = { name: '', quantityText: '', label: '', preparation: null, optional: false }
+  const empty: IngredientParts = {
+    name: '',
+    displayName: '',
+    quantityText: '',
+    label: '',
+    preparation: null,
+    optional: false,
+  }
 
   if (typeof ing === 'string') {
-    const trimmed = ing.trim()
-    return { name: trimmed, quantityText: '', label: trimmed, preparation: null, optional: false }
+    // A flattened "0.25 count Cinnamon" reads as "Cinnamon, to taste" (#892), and
+    // "1 count eggs" as "1 egg" (#901).
+    const name = cleanIngredientString(ing.trim())
+    const label = formatIngredientText(name)
+    return { name, displayName: label, quantityText: '', label, preparation: null, optional: false }
   }
   if (ing === null || ing === undefined || typeof ing !== 'object') return empty
   if (typeof ing.name !== 'string' || ing.name.trim() === '') return empty
 
-  const isPresent = (value: unknown): value is string | number =>
-    value !== null && value !== undefined && value !== ''
-
-  const quantityText = [ing.quantity, ing.unit].filter(isPresent).join(' ')
-  const label = [quantityText, ing.name].filter(isPresent).join(' ')
+  // The amount reads like a recipe (#901): no "count", the unit set by the amount, fraction
+  // glyphs; a count of a spice, powder or liquid is "to taste", never "0.25 count" (#892).
+  const amount = formatIngredientAmount(ing.name, ing.quantity, ing.unit)
+  const label = amount.toTaste
+    ? `${ing.name}, ${TO_TASTE}`
+    : [amount.quantityText, amount.name].filter((part) => part !== '').join(' ')
 
   return {
     name: ing.name,
-    quantityText,
+    displayName: amount.name,
+    quantityText: amount.quantityText,
     label,
     preparation: ing.preparation ?? null,
     optional: Boolean(ing.optional),
@@ -115,6 +193,62 @@ export function ingredientLabel(
   ing: string | RecipeIngredient | null | undefined,
 ): string {
   return ingredientParts(ing).label
+}
+
+/**
+ * Render an ingredient's display label scaled by `scale` (issue #650: the
+ * meal page scales each dish's displayed quantities by
+ * `meal.servings / recipe.servings`).
+ *
+ * Only the object shape's numeric `quantity` can be scaled — the string
+ * shape (`RecipeEditModal`-flattened rows) carries no separate numeric
+ * field to scale, so it renders unchanged via `ingredientLabel`, same as an
+ * object-shape row with no `quantity` at all. `scale` of `1`, non-finite, or
+ * `<= 0` (a malformed `recipe.servings`) also renders unchanged, so a bad
+ * scale factor degrades to "unscaled" rather than a broken or negative
+ * quantity.
+ */
+export function scaledIngredientLabel(
+  ing: string | RecipeIngredient | null | undefined,
+  scale: number,
+): string {
+  if (
+    typeof ing === 'object' &&
+    ing !== null &&
+    typeof ing.quantity === 'number' &&
+    Number.isFinite(scale) &&
+    scale > 0 &&
+    scale !== 1
+  ) {
+    // Round to 2 decimals and trim trailing zeros (3 not 3.00, 1.5 not 1.50).
+    const scaledQuantity = Math.round(ing.quantity * scale * 100) / 100
+    return ingredientLabel({ ...ing, quantity: scaledQuantity })
+  }
+  return ingredientLabel(ing)
+}
+
+/**
+ * Scale a full ingredient list to `RecipeIngredient[]` objects (issue #652:
+ * `MealDishCard.ingredients` is typed `RecipeIngredient[]`, not the
+ * `(string | RecipeIngredient)[]` shape recipes actually store — it formats
+ * via `ingredientLabel` itself and expects the caller to have already
+ * scaled). Same scaling rule as `scaledIngredientLabel`: only the object
+ * shape's numeric `quantity` is scaled; a string element becomes
+ * `{ name: <the string> }`, which renders identically to the original string
+ * since `ingredientLabel` on a name-only object is just the name.
+ */
+export function scaledIngredients(
+  ingredients: (string | RecipeIngredient)[],
+  scale: number,
+): RecipeIngredient[] {
+  const canScale = Number.isFinite(scale) && scale > 0 && scale !== 1
+  return ingredients.map((ing) => {
+    if (typeof ing === 'string') return { name: ing }
+    if (canScale && typeof ing.quantity === 'number') {
+      return { ...ing, quantity: Math.round(ing.quantity * scale * 100) / 100 }
+    }
+    return ing
+  })
 }
 
 /**

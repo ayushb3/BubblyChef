@@ -1,11 +1,39 @@
 'use client'
 
+import { openAskBubbles } from '@/lib/ask-bubbles'
 import React, { useState, useEffect, useRef } from 'react'
-import { useRouter } from 'next/navigation'
-import { motion, AnimatePresence } from 'framer-motion'
+import { useQueryClient } from '@tanstack/react-query'
+import BubblesMascot from '@/components/ui/BubblesMascot'
 import { cookRecipe, confirmCook } from '@/lib/api/recipes'
-import type { CookProposal, CompoundSuggestion, IngredientMatch, DeductionItem } from '@/types/recipes'
-import { useModalFocusTrap } from '@/hooks/useModalFocusTrap'
+import type { CookProposal } from '@/types/recipes'
+import type { MealCookIngredient } from '@/types/meals'
+import { skippedDeductionNames, skippedTotal, type SkippedDeductionNames } from '@/lib/cook-skipped'
+import SkippedDeductionsNotice from '@/components/cook/SkippedDeductionsNotice'
+import PixelSheet from '@/components/ui/PixelSheet'
+import { endCookSession, isCookSessionEnded } from '@/lib/cook-session'
+import {
+  CookReviewBody,
+  CookDeductionSummary,
+  summariseDeductions,
+  MissingItemsList,
+  compoundOverrideKey,
+  effectiveCompoundOverride,
+  ExpiredIngredientsBanner,
+  dedupeByPantryItemId,
+} from '@/components/recipes/CookReviewBody'
+
+// Issue #654 PR A: CookReviewBody.tsx now owns these — re-exported so every
+// existing import path (`assumed-staples.test.tsx`, `cook-flow-redesign.test.tsx`,
+// `cook-session-teardown.test.tsx`, and any other caller) keeps working
+// unchanged.
+export {
+  summariseDeductions,
+  MissingItemsList,
+  compoundOverrideKey,
+  effectiveCompoundOverride,
+  ExpiredIngredientsBanner,
+  dedupeByPantryItemId,
+}
 
 interface CookModalProps {
   recipeId: string
@@ -29,6 +57,23 @@ interface CookModalProps {
   mode?: 'confirm' | 'preview'
   /** Called when the user starts cooking from a preview. Required for 'preview'. */
   onStartCooking?: () => void
+  /**
+   * The list that was actually cooked, when the cook was amended mid-way (#489).
+   * The pantry is matched against this instead of the saved recipe, so a
+   * confirmed swap deducts the substitute. Ignored in 'preview' (that is a plan
+   * for the recipe as saved, before any amendment).
+   */
+  amendedIngredients?: MealCookIngredient[] | null
+  /**
+   * Where a confirmed cook goes next (One cook path, Kitchen Answers PRD). When
+   * given, the success state hands off here (after the same short pause, or on
+   * Continue / Not now / Add to library) instead of redirecting to chat; the
+   * cook-along uses it to show the feedback step. Called once, after `onCooked`
+   * and `onClose`.
+   */
+  onDone?: () => void
+  /** PixelSheet stacking layer: `'cook'` when opened over the full-screen cook-along. */
+  layer?: 'sheet' | 'cook'
 }
 
 type ModalState = 'loading' | 'review' | 'confirming' | 'success' | 'error'
@@ -61,192 +106,6 @@ const LOADING_STAGES = [
 /** Rough duration of the first two stages; the last one holds until the response. */
 const STAGE_MS = 1400
 
-function statusColor(status: IngredientMatch['status']): string {
-  switch (status) {
-    case 'ready':
-      return 'var(--color-fresh)'
-    case 'substitute':
-      return 'var(--color-expiring)'
-    case 'shortfall':
-      return 'var(--color-expiring)'
-    case 'imprecise':
-      return 'var(--color-accent)'
-    case 'unit_conflict':
-      return 'var(--color-expiring)'
-    case 'missing':
-      return 'var(--color-border)'
-    case 'assumed':
-      return 'var(--color-border)'
-    default:
-      return 'var(--color-border)'
-  }
-}
-
-function statusLabel(status: IngredientMatch['status']): string {
-  switch (status) {
-    case 'ready':
-      return 'Ready'
-    case 'substitute':
-      return 'Substitute'
-    case 'shortfall':
-      return 'Not enough'
-    case 'imprecise':
-      return 'Have it'
-    case 'unit_conflict':
-      return 'Unit conflict'
-    case 'missing':
-      return 'Missing'
-    case 'assumed':
-      return 'Assumed'
-    default:
-      return status
-  }
-}
-
-function formatQty(qty: number | null, unit: string | null): string {
-  if (qty == null) return '—'
-  const rounded = Math.round(qty * 100) / 100
-  return unit ? `${rounded} ${unit}` : String(rounded)
-}
-
-/**
- * "Not in pantry" list — exported for unit testing.
- *
- * Items with a note render as a small vertical block (name + muted note below).
- * Items with a compound suggestion show the suggestion beneath the chip.
- * An ingredient can have BOTH a note and a compound suggestion — they are
- * complementary: the note explains why no single item works; the suggestion
- * shows what to combine instead. Both are shown when present.
- * Items without either render as plain chips, identical to the previous design.
- */
-export function MissingItemsList({
-  missing,
-  missingNotes = {},
-  compoundSuggestions = [],
-}: {
-  missing: string[]
-  missingNotes?: Record<string, string>
-  compoundSuggestions?: CompoundSuggestion[]
-}) {
-  if (missing.length === 0) return null
-  return (
-    <div className="flex flex-col gap-1.5">
-      {missing.map((name: string) => {
-        const note = missingNotes[name]
-        const suggestion = compoundSuggestions.find(
-          (s: CompoundSuggestion) => s.ingredient_name.toLowerCase() === name.toLowerCase(),
-        )
-        return (
-          <div key={name} className="flex flex-col gap-0.5">
-            {note ? (
-              <div style={{ fontFamily: 'Nunito, sans-serif' }}>
-                <span className="font-semibold text-xs text-[var(--color-text)]">⚠️ {name}</span>
-                <span
-                  className="block font-normal leading-snug text-[var(--color-muted)] mt-0.5 break-words"
-                  style={{ fontSize: '10px' }}
-                >
-                  {note}
-                </span>
-              </div>
-            ) : (
-              <span
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs border border-[var(--color-border)] text-[var(--color-muted)] self-start"
-                style={{ fontFamily: 'Nunito, sans-serif' }}
-              >
-                ⚠️ {name}
-              </span>
-            )}
-            {suggestion && (
-              <div
-                className="ml-2 text-[10px] leading-snug text-[var(--color-muted)]"
-                style={{ fontFamily: 'Nunito, sans-serif' }}
-                aria-label={`Compound substitution suggestion for ${name}`}
-              >
-                <span className="font-semibold">Try combining: </span>
-                {suggestion.components.join(' + ')}
-                <span className="block italic mt-0.5">{suggestion.note}</span>
-              </div>
-            )}
-          </div>
-        )
-      })}
-    </div>
-  )
-}
-
-/**
- * Splits the proposal into what will actually be deducted and what will not.
- *
- * The two are derived together on purpose: the confirm payload and the summary
- * shown above the button must never disagree. Previously the payload was built
- * inline at confirm time and rows that fell out (`deductQty <= 0`) simply
- * vanished, so the user was told nothing about ingredients their pantry never
- * gave up (#245).
- */
-export function summariseDeductions(
-  proposal: CookProposal,
-  overrides: Record<string, string>,
-): {
-  deductions: DeductionItem[]
-  /** Matched rows that will NOT be deducted, and why. */
-  skipped: Array<{ name: string; reason: 'needs_quantity' | 'imprecise' | 'no_quantity' }>
-  /** Count of matched (non-missing) rows considered. */
-  matchedCount: number
-} {
-  const byPantryItem = new Map<string, DeductionItem>()
-  const skipped: Array<{ name: string; reason: 'needs_quantity' | 'imprecise' | 'no_quantity' }> =
-    []
-  let matchedCount = 0
-
-  proposal.matches.forEach((m: IngredientMatch, i: number) => {
-    if (m.pantry_item_id == null || m.status === 'missing') return
-    matchedCount += 1
-
-    // For unit_conflict rows, use the user's override qty (or 0 if not set).
-    // Keyed by row index, not pantry item — two rows sharing an item still
-    // need their own input.
-    const isConflict = m.status === 'unit_conflict'
-    const deductQty = isConflict
-      ? parseFloat(overrides[String(i)] ?? '0') || 0
-      : (m.deduct_qty ?? 0)
-
-    if (deductQty <= 0) {
-      // 'imprecise' is not a gap the user can close by typing a number — the
-      // recipe's pieces cannot be measured against a package row, so it is
-      // reported separately from rows that are merely awaiting a quantity.
-      skipped.push({
-        name: m.ingredient_name,
-        reason: isConflict
-          ? 'needs_quantity'
-          : m.status === 'imprecise'
-            ? 'imprecise'
-            : 'no_quantity',
-      })
-      return
-    }
-
-    // Several recipe lines can resolve to one pantry row — literal duplicates,
-    // or names the backend collapses onto the same item (cheddar and parmesan
-    // both normalize to "cheese"). Emitting one entry per match would then send
-    // two deductions for one row, and the server applies each as a
-    // read-modify-write. The backend sums defensively too; doing it here keeps
-    // the payload honest about what is actually being deducted.
-    const id = m.pantry_item_id
-    const existing = byPantryItem.get(id)
-    if (existing) {
-      existing.deduct_qty += deductQty
-    } else {
-      byPantryItem.set(id, {
-        pantry_item_id: id,
-        deduct_qty: deductQty,
-        base_unit: m.base_unit ?? 'item',
-      })
-    }
-  })
-
-  return { deductions: Array.from(byPantryItem.values()), skipped, matchedCount }
-}
-
 export default function CookModal({
   recipeId,
   recipeTitle,
@@ -256,17 +115,79 @@ export default function CookModal({
   onAddToLibrary,
   mode = 'confirm',
   onStartCooking,
+  amendedIngredients = null,
+  onDone,
+  layer = 'sheet',
 }: CookModalProps) {
-  const router = useRouter()
+  const queryClient = useQueryClient()
   const [state, setState] = useState<ModalState>('loading')
   const [proposal, setProposal] = useState<CookProposal | null>(null)
   const [errorMsg, setErrorMsg] = useState<string>('')
   const [addingToLibrary, setAddingToLibrary] = useState(false)
   const [overrides, setOverrides] = useState<Record<string, string>>({})
   const [loadingStage, setLoadingStage] = useState(0)
+  const [expiredDismissed, setExpiredDismissed] = useState(false)
+  // Issue #621: pantry items the server refused to deduct. While any are
+  // shown the auto-redirect is paused (too short to read), so every exit runs
+  // the same continue path the timer would have.
+  const [skipped, setSkipped] = useState<SkippedDeductionNames>({ names: [], unnamed: 0, total: 0 })
   const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const panelRef = useRef<HTMLDivElement>(null)
-  useModalFocusTrap(true, onClose, panelRef)
+  const continuedRef = useRef(false)
+  // False once the modal has unmounted: a confirm that resolves after the
+  // modal closed must not schedule a redirect the user never asked for (N4).
+  const mountedRef = useRef(true)
+  const continueRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
+  // The amendment is snapshotted when the sheet opens for this recipe (and mode),
+  // and never re-read. Confirming ends the cook, which clears the stored
+  // amendment and so changes what the caller passes in; following that would
+  // re-run the proposal fetch below, flip the success sheet back to review and
+  // cancel the redirect timer. What was matched is what was cooked.
+  const amendedFor = mode === 'preview' || !amendedIngredients?.length ? null : amendedIngredients
+  const [amendedSnapshot, setAmendedSnapshot] = useState(() => ({
+    recipeId,
+    mode,
+    list: amendedFor,
+  }))
+  let amendedList = amendedSnapshot.list
+  if (amendedSnapshot.recipeId !== recipeId || amendedSnapshot.mode !== mode) {
+    amendedList = amendedFor
+    setAmendedSnapshot({ recipeId, mode, list: amendedFor })
+  }
+
+  const skippedCount = skippedTotal(skipped)
+  const showSkippedNotice = state === 'success' && skippedCount > 0
+  // Non-draft only: a draft never auto-redirected, and its exits stay as-is.
+  const pausedForNotice = showSkippedNotice && !isDraft
+
+  // The hand-off to chat: what the redirect timer does, and what Continue,
+  // ✕, the backdrop and Escape do while the notice pauses it. Once only, so
+  // Continue then a quick Escape can't call `onCooked` twice.
+  const continueToChat = () => {
+    if (continuedRef.current) return
+    continuedRef.current = true
+    onCooked()
+    onClose()
+    if (onDone) onDone()
+    else openAskBubbles({ cookingRecipeId: recipeId })
+  }
+  const dismiss = () => {
+    if (pausedForNotice) continueToChat()
+    else onClose()
+  }
+
+  // The notice pauses the redirect, so the Continue pill is what the cook acts
+  // on next: move focus to it as the state appears (keyboard and screen-reader
+  // users would otherwise stay on the now-unmounted Confirm button).
+  useEffect(() => {
+    if (pausedForNotice) continueRef.current?.focus()
+  }, [pausedForNotice])
 
   // Advance the loading copy while the match runs, stopping on the last stage
   // rather than looping — a cycling message would suggest repeated work.
@@ -280,7 +201,8 @@ export default function CookModal({
 
   useEffect(() => {
     let cancelled = false
-    cookRecipe(recipeId)
+    setExpiredDismissed(false)
+    ;(amendedList ? cookRecipe(recipeId, amendedList) : cookRecipe(recipeId))
       .then((p) => {
         if (!cancelled) {
           setProposal(p)
@@ -297,34 +219,53 @@ export default function CookModal({
       cancelled = true
       if (redirectTimerRef.current) clearTimeout(redirectTimerRef.current)
     }
-  }, [recipeId])
+  }, [recipeId, amendedList])
 
   // Recomputed as the user fills in override quantities, so the summary above
   // the button always describes the payload the button will actually send.
+  // The footer text itself now lives in CookDeductionSummary (issue #654);
+  // this stays only for the confirm button's "Cook anyway" demotion below.
   const summary = proposal ? summariseDeductions(proposal, overrides) : null
-  /** Rows the user could still resolve by typing a quantity. */
-  const needsQuantity = summary?.skipped.filter((s) => s.reason === 'needs_quantity') ?? []
-  /** Rows satisfied by a package we cannot measure against — nothing to fix. */
-  const imprecise = summary?.skipped.filter((s) => s.reason === 'imprecise') ?? []
-  /** Everything else that will not be deducted, reported as before. */
-  const notDeducted = summary?.skipped.filter((s) => s.reason !== 'imprecise') ?? []
-  const hasUnresolved = needsQuantity.length > 0
+  const hasUnresolved = summary?.skipped.some((s) => s.reason === 'needs_quantity') ?? false
 
   const handleConfirm = async () => {
     if (!proposal || !summary) return
+    // Two-tab double deduction guard (PR #475), checkpoint 2: the sheet can
+    // sit open for a while between loading its proposal and the user tapping
+    // confirm — long enough for a *different* tab (or window) to confirm
+    // this exact same recipe's deduction in the meantime. Re-check right
+    // here, immediately before the network call that actually deducts,
+    // rather than trusting whatever was true when the sheet opened.
+    if (isCookSessionEnded(recipeId)) {
+      onCooked()
+      onClose()
+      return
+    }
     setState('confirming')
 
     const { deductions } = summary
 
     try {
-      await confirmCook(recipeId, deductions)
+      // `?.` is deliberate: a mock (or a future proxy) that resolves nothing
+      // must still land in the normal success flow.
+      const res = await confirmCook(recipeId, deductions)
+      const skippedNow = skippedDeductionNames(proposal, res?.deductions_skipped ?? [])
+      queryClient.invalidateQueries({ queryKey: ['bubbles'] })
+      // The deduction changed the pantry: refresh pantry-derived views (food tags, #784).
+      queryClient.invalidateQueries({ queryKey: ['pantry'] })
+      // #440 — the deduction just landed, so this cook session is over
+      // regardless of which page/flow confirmed it. Recorded outside React
+      // state because the non-draft branch below navigates to a fresh mount
+      // of /chat, which would otherwise have no way to know a deduction it
+      // didn't witness already happened and re-offer "Finished cooking".
+      endCookSession(recipeId)
+      // The deduction landed either way; if the modal is already gone there is
+      // nothing to show and nowhere to redirect from.
+      if (!mountedRef.current) return
+      setSkipped(skippedNow)
       setState('success')
-      if (!isDraft) {
-        redirectTimerRef.current = setTimeout(() => {
-          onCooked()
-          onClose()
-          router.push(`/chat?cooking=${encodeURIComponent(recipeId)}`)
-        }, 1200)
+      if (!isDraft && skippedTotal(skippedNow) === 0) {
+        redirectTimerRef.current = setTimeout(continueToChat, 1200)
       }
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to confirm cook')
@@ -333,368 +274,196 @@ export default function CookModal({
   }
 
   return (
-    <AnimatePresence>
-      {/* Backdrop */}
-      <motion.div
-        className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center"
-        style={{ background: 'rgba(0,0,0,0.4)' }}
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        onClick={(e: React.MouseEvent<HTMLDivElement>) => {
-          if (e.target === e.currentTarget) onClose()
-        }}
-      >
-        {/* Sheet */}
-        <motion.div
-          ref={panelRef}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="cook-modal-title"
-          tabIndex={-1}
-          className="w-full max-w-md mx-2 mb-4 sm:mb-0 rounded-2xl overflow-hidden flex flex-col outline-none"
-          style={{
-            background: 'var(--color-surface)',
-            boxShadow: '0 8px 32px color-mix(in srgb, var(--color-primary) 25%, transparent)',
-            maxHeight: '85vh',
-          }}
-          initial={{ y: 60, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          exit={{ y: 60, opacity: 0 }}
-          transition={{ type: 'spring', stiffness: 380, damping: 32 }}
-        >
-          {/* Header */}
-          <div
-            className="px-5 py-4 flex items-center justify-between flex-shrink-0 border-b border-[var(--color-border)]"
-            style={{ background: 'var(--color-bg)' }}
-          >
-            <div>
-              <h2
-                id="cook-modal-title"
-                className="text-base font-extrabold text-[var(--color-text)]"
-                style={{ fontFamily: 'Nunito, sans-serif' }}
+    <PixelSheet
+      open
+      layer={layer}
+      onClose={dismiss}
+      title={mode === 'preview' ? "What you'll use" : 'Mark as cooked'}
+      titleId="cook-modal-title"
+      subtitle={recipeTitle}
+      footer={
+        state === 'review' || state === 'confirming' ? (
+          <div className="flex flex-col gap-2.5">
+            {/* What will actually happen, stated before the button that does it.
+                In confirm mode a partial deduction is a warning; in preview
+                nothing is being written, so the same numbers are just a plan. */}
+            {summary && <CookDeductionSummary summary={summary} mode={mode} />}
+
+            <div className="flex gap-2">
+              <button
+                onClick={onClose}
+                disabled={state === 'confirming'}
+                className="font-sans flex-1 py-2 rounded-full text-sm font-bold border border-[var(--color-border)] text-[var(--color-muted)] active:scale-95 transition-transform disabled:opacity-50"
               >
-                {mode === 'preview' ? "What you'll use" : 'Mark as cooked'}
-              </h2>
-              <p
-                className="text-xs text-[var(--color-muted)] mt-0.5 line-clamp-1"
-                style={{ fontFamily: 'Nunito, sans-serif' }}
-              >
-                {recipeTitle}
-              </p>
-            </div>
-            <button
-              onClick={onClose}
-              className="text-[var(--color-muted)] hover:text-[var(--color-text)] text-xl leading-none px-1"
-              aria-label="Close"
-            >
-              ✕
-            </button>
-          </div>
-
-          {/* Body */}
-          <div className="flex-1 overflow-y-auto px-5 py-4">
-            {state === 'loading' && (
-              <div role="status" aria-live="polite" className="flex flex-col gap-4 py-2">
-                <span className="sr-only">Matching recipe ingredients against your pantry</span>
-
-                <div className="flex items-center gap-2.5">
-                  <div
-                    className="w-5 h-5 rounded-full border-2 border-t-transparent animate-spin motion-reduce:animate-none shrink-0"
-                    style={{ borderColor: 'var(--color-primary)', borderTopColor: 'transparent' }}
-                  />
-                  <p
-                    className="text-sm font-semibold text-[var(--color-text)]"
-                    style={{ fontFamily: 'Nunito, sans-serif' }}
-                  >
-                    {LOADING_STAGES[loadingStage].label}
-                  </p>
-                </div>
-
-                {/* Skeleton rows standing in for the match table. Gives the wait a
-                    shape that matches what arrives, so the modal doesn't jump
-                    from a centred spinner to a dense table (#245 / audit B8). */}
-                <div className="flex flex-col gap-2" aria-hidden="true">
-                  {SKELETON_ROWS.map((width, i) => (
-                    <div key={i} className="flex items-center gap-2">
-                      <div
-                        className={`h-3 ${PULSE} flex-1`}
-                        style={{ ...PULSE_BG, maxWidth: width }}
-                      />
-                      <div className={`h-3 w-12 ${PULSE}`} style={PULSE_BG} />
-                      <div className={`h-4 w-14 rounded-full ${PULSE}`} style={PULSE_BG} />
-                    </div>
-                  ))}
-                </div>
-
-                <p
-                  className="text-xs text-[var(--color-muted)]"
-                  style={{ fontFamily: 'Nunito, sans-serif' }}
-                >
-                  {LOADING_STAGES[loadingStage].hint}
-                </p>
-              </div>
-            )}
-
-            {state === 'error' && (
-              <div className="py-8 text-center">
-                <p className="text-sm font-semibold text-red-500" style={{ fontFamily: 'Nunito, sans-serif' }}>
-                  {errorMsg || 'Something went wrong. Please try again.'}
-                </p>
-              </div>
-            )}
-
-            {state === 'success' && (
-              <div className="py-8 text-center flex flex-col items-center gap-3">
-                <p className="text-3xl">✅</p>
-                <p
-                  className="text-sm font-extrabold text-[var(--color-text)]"
-                  style={{ fontFamily: 'Nunito, sans-serif' }}
-                >
-                  Pantry updated!
-                </p>
-                {isDraft ? (
-                  <>
-                    <p
-                      className="text-sm text-[var(--color-muted)]"
-                      style={{ fontFamily: 'Nunito, sans-serif' }}
-                    >
-                      Add <span className="font-semibold">{recipeTitle}</span> to your library?
-                    </p>
-                    <div className="flex gap-2 w-full mt-1">
-                      <button
-                        onClick={() => { onCooked(); onClose() }}
-                        className="flex-1 py-2 rounded-full text-sm font-bold border border-[var(--color-border)] text-[var(--color-muted)] active:scale-95 transition-transform"
-                        style={{ fontFamily: 'Nunito, sans-serif' }}
-                      >
-                        Not now
-                      </button>
-                      <button
-                        onClick={async () => {
-                          if (!onAddToLibrary) return
-                          setAddingToLibrary(true)
-                          try { await onAddToLibrary() } finally { setAddingToLibrary(false) }
-                          onCooked(); onClose()
-                        }}
-                        disabled={addingToLibrary}
-                        className="flex-1 py-2 rounded-full text-sm font-bold text-white disabled:opacity-50 active:scale-95 transition-transform"
-                        style={{ background: 'var(--color-primary-dark)', fontFamily: 'Nunito, sans-serif' }}
-                      >
-                        {addingToLibrary ? 'Saving...' : 'Add to library'}
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  <p
-                    className="text-xs text-[var(--color-muted)] mt-1"
-                    style={{ fontFamily: 'Nunito, sans-serif' }}
-                  >
-                    Ingredients deducted — taking you to chat.
-                  </p>
-                )}
-              </div>
-            )}
-
-            {(state === 'review' || state === 'confirming') && proposal && (
-              <div className="flex flex-col gap-4">
-                {/* Ingredient table — assumed staples are collapsed into a summary line below */}
-                {proposal.matches.filter((m: IngredientMatch) => m.status !== 'assumed').length > 0 && (
-                  <table className="w-full text-xs" style={{ fontFamily: 'Nunito, sans-serif' }}>
-                    <thead>
-                      <tr className="text-[var(--color-muted)] text-left">
-                        <th className="pb-1 font-semibold">Ingredient</th>
-                        <th className="pb-1 font-semibold">Pantry match</th>
-                        <th className="pb-1 font-semibold text-right">Deduct</th>
-                        <th className="pb-1 font-semibold text-right">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {proposal.matches
-                        .map((m: IngredientMatch, origIdx: number) => ({ m, origIdx }))
-                        .filter(({ m }) => m.status !== 'assumed')
-                        .map(({ m, origIdx }) => (
-                        <tr key={origIdx} className="border-t border-[var(--color-border)]">
-                          <td className="py-1.5 pr-2 font-semibold text-[var(--color-text)]">
-                            {m.ingredient_name}
-                            {m.match_type === 'substitute' && m.substitution_note && (
-                              <span className="block font-normal text-[10px] leading-snug text-[var(--color-muted)] mt-0.5">
-                                {m.substitution_note}
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-1.5 pr-2 text-[var(--color-muted)]">
-                            {m.pantry_item_name ?? '—'}
-                            {m.match_type === 'substitute' && (
-                              <span className="block text-[10px] italic mt-0.5">substituted</span>
-                            )}
-                          </td>
-                          <td className="py-1.5 pr-2 text-right text-[var(--color-muted)]">
-                            {m.status === 'unit_conflict' ? (
-                              <input
-                                type="number"
-                                min="0"
-                                step="0.1"
-                                value={overrides[String(origIdx)] ?? ''}
-                                onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                                  setOverrides((prev: Record<string, string>) => ({
-                                    ...prev,
-                                    [String(origIdx)]: e.target.value,
-                                  }))
-                                }
-                                className="w-16 text-right border border-[var(--color-border)] rounded px-1 py-0.5 text-xs"
-                                placeholder="qty"
-                                aria-label={`Deduct quantity for ${m.ingredient_name}`}
-                              />
-                            ) : (
-                              formatQty(m.deduct_qty, m.base_unit)
-                            )}
-                          </td>
-                          <td className="py-1.5 text-right">
-                            <span
-                              className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold"
-                              style={{
-                                background: statusColor(m.status),
-                                color: '#4a4a4a',
-                              }}
-                            >
-                              {statusLabel(m.status)}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
-
-                {/* Assumed staples — collapsed into one unobtrusive line (#305) */}
-                {(() => {
-                  const assumedNames = proposal.matches
-                    .filter((m: IngredientMatch) => m.status === 'assumed')
-                    .map((m: IngredientMatch) => m.ingredient_name)
-                  if (assumedNames.length === 0) return null
-                  return (
-                    <p
-                      className="text-[10px] text-[var(--color-muted)] italic"
-                      style={{ fontFamily: 'Nunito, sans-serif' }}
-                      aria-label="Assumed culinary staples"
-                    >
-                      Basics assumed: {assumedNames.join(', ')}
-                    </p>
-                  )
-                })()}
-
-                {/* Missing items */}
-                {proposal.missing.length > 0 && (
-                  <div>
-                    <p
-                      className="text-xs font-bold text-[var(--color-muted)] mb-1"
-                      style={{ fontFamily: 'Nunito, sans-serif' }}
-                    >
-                      Not in pantry
-                    </p>
-                    <MissingItemsList
-                      missing={proposal.missing}
-                      missingNotes={proposal.missing_notes}
-                      compoundSuggestions={proposal.compound_suggestions}
-                    />
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Footer actions */}
-          {(state === 'review' || state === 'confirming') && (
-            <div
-              className="px-5 py-3 flex flex-col gap-2.5 flex-shrink-0 border-t border-[var(--color-border)]"
-              style={{ background: 'var(--color-bg)' }}
-            >
-              {/* What will actually happen, stated before the button that does it.
-                  In confirm mode a partial deduction is a warning; in preview
-                  nothing is being written, so the same numbers are just a plan. */}
-              {summary && summary.matchedCount > 0 && (
-                <div
-                  className="text-xs leading-snug"
-                  style={{ fontFamily: 'Nunito, sans-serif' }}
-                >
-                  <p
-                    className={
-                      notDeducted.length > 0 && mode === 'confirm'
-                        ? 'font-bold text-[var(--color-text)]'
-                        : 'text-[var(--color-muted)]'
-                    }
-                  >
-                    {notDeducted.length > 0 && mode === 'confirm' && '⚠️ '}
-                    {summary.deductions.length} of {summary.matchedCount} ingredient
-                    {summary.matchedCount === 1 ? '' : 's'}{' '}
-                    {mode === 'preview' ? 'will come from your pantry' : 'will be deducted'}
-                    {needsQuantity.length > 0 && ` — ${needsQuantity.length} need${
-                      needsQuantity.length === 1 ? 's' : ''
-                    } a quantity`}
-                  </p>
-                  {notDeducted.length > 0 && (
-                    <p className="text-[var(--color-muted)] mt-0.5">
-                      Not {mode === 'preview' ? 'counted' : 'deducted'}:{' '}
-                      {notDeducted.map((s) => s.name).join(', ')}
-                    </p>
-                  )}
-                  {imprecise.length > 0 && (
-                    <p className="text-[var(--color-muted)] mt-0.5">
-                      You have {imprecise.map((s) => s.name).join(', ')} — we can&apos;t tell how
-                      much of a pack the recipe uses, so the quantity is left as it is.
-                    </p>
-                  )}
-                </div>
-              )}
-
-              <div className="flex gap-2">
+                {mode === 'preview' ? 'Back' : 'Cancel'}
+              </button>
+              {mode === 'preview' ? (
                 <button
-                  onClick={onClose}
-                  disabled={state === 'confirming'}
-                  className="flex-1 py-2 rounded-full text-sm font-bold border border-[var(--color-border)] text-[var(--color-muted)] active:scale-95 transition-transform disabled:opacity-50"
-                  style={{ fontFamily: 'Nunito, sans-serif' }}
+                  onClick={onStartCooking}
+                  className="font-sans flex-1 py-2 rounded-full text-sm font-bold text-white active:scale-95 transition-transform"
+                  style={{ background: 'var(--color-primary-dark)' }}
                 >
-                  {mode === 'preview' ? 'Back' : 'Cancel'}
+                  Start cooking →
                 </button>
-                {mode === 'preview' ? (
-                  <button
-                    onClick={onStartCooking}
-                    className="flex-1 py-2 rounded-full text-sm font-bold text-white active:scale-95 transition-transform"
-                    style={{ background: 'var(--color-primary-dark)', fontFamily: 'Nunito, sans-serif' }}
-                  >
-                    Start cooking →
-                  </button>
-                ) : (
-                  <button
-                    onClick={handleConfirm}
-                    disabled={state === 'confirming'}
-                    /* Demoted to a secondary treatment while rows are unresolved:
-                       confirming then silently drops them, so it should not look
-                       like the obviously-correct action (#245). Still reachable —
-                       some quantities genuinely cannot be measured. */
-                    className={[
-                      'flex-1 py-2 rounded-full text-sm font-bold active:scale-95 transition-transform disabled:opacity-50',
-                      hasUnresolved
-                        ? 'border-2 border-[var(--color-primary-dark)] text-[var(--color-primary-dark)]'
-                        : 'text-white',
-                    ].join(' ')}
-                    style={{
-                      background: hasUnresolved ? 'transparent' : 'var(--color-primary-dark)',
-                      fontFamily: 'Nunito, sans-serif',
-                    }}
-                  >
-                    {state === 'confirming'
-                      ? 'Saving...'
-                      : hasUnresolved
-                      ? 'Cook anyway'
-                      : 'Yes, I cooked this'}
-                  </button>
-                )}
-              </div>
+              ) : (
+                <button
+                  onClick={handleConfirm}
+                  disabled={state === 'confirming'}
+                  /* Demoted to a secondary treatment while rows are unresolved:
+                     confirming then silently drops them, so it should not look
+                     like the obviously-correct action (#245). Still reachable —
+                     some quantities genuinely cannot be measured. */
+                  className={[
+                    'font-sans flex-1 py-2 rounded-full text-sm font-bold active:scale-95 transition-transform disabled:opacity-50',
+                    hasUnresolved
+                      ? 'border-2 border-[var(--color-primary-dark)] text-[var(--color-primary-dark)]'
+                      : 'text-white',
+                  ].join(' ')}
+                  style={{
+                    background: hasUnresolved ? 'transparent' : 'var(--color-primary-dark)',
+                  }}
+                >
+                  {state === 'confirming'
+                    ? 'Saving...'
+                    : hasUnresolved
+                    ? 'Cook anyway'
+                    : 'Yes, I cooked this'}
+                </button>
+              )}
             </div>
+          </div>
+        ) : null
+      }
+    >
+      {state === 'loading' && (
+        <div role="status" aria-live="polite" className="flex flex-col gap-4 py-2">
+          <span className="sr-only">Matching recipe ingredients against your pantry</span>
+
+          <div className="flex items-center gap-2.5">
+            <BubblesMascot state="thinking" size={32} />
+            <div
+              className="w-5 h-5 rounded-full border-2 border-t-transparent animate-spin motion-reduce:animate-none shrink-0"
+              style={{ borderColor: 'var(--color-primary)', borderTopColor: 'transparent' }}
+            />
+            <p
+              className="font-sans text-sm font-semibold text-[var(--color-text)]"
+            >
+              {LOADING_STAGES[loadingStage].label}
+            </p>
+          </div>
+
+          {/* Skeleton rows standing in for the match table. Gives the wait a
+              shape that matches what arrives, so the modal doesn't jump
+              from a centred spinner to a dense table (#245 / audit B8). */}
+          <div className="flex flex-col gap-2" aria-hidden="true">
+            {SKELETON_ROWS.map((width, i) => (
+              <div key={i} className="flex items-center gap-2">
+                <div
+                  className={`h-3 ${PULSE} flex-1`}
+                  style={{ ...PULSE_BG, maxWidth: width }}
+                />
+                <div className={`h-3 w-12 ${PULSE}`} style={PULSE_BG} />
+                <div className={`h-4 w-14 rounded-full ${PULSE}`} style={PULSE_BG} />
+              </div>
+            ))}
+          </div>
+
+          <p
+            className="font-sans text-xs text-[var(--color-muted)]"
+          >
+            {LOADING_STAGES[loadingStage].hint}
+          </p>
+        </div>
+      )}
+
+      {state === 'error' && (
+        <div className="py-8 text-center">
+          <p className="font-sans text-sm font-semibold text-red-500">
+            {errorMsg || 'Something went wrong. Please try again.'}
+          </p>
+        </div>
+      )}
+
+      {state === 'success' && (
+        <div className="py-8 text-center flex flex-col items-center gap-3">
+          <BubblesMascot state="celebrate" size={80} />
+          <p
+            className="font-sans text-sm font-extrabold text-[var(--color-text)]"
+          >
+            Pantry updated!
+          </p>
+          {showSkippedNotice && (
+            <SkippedDeductionsNotice names={skipped.names} unnamed={skipped.unnamed} total={skipped.total} />
           )}
-        </motion.div>
-      </motion.div>
-    </AnimatePresence>
+          {isDraft ? (
+            <>
+              <p
+                className="font-sans text-sm text-[var(--color-muted)]"
+              >
+                Add <span className="font-semibold">{recipeTitle}</span> to your library?
+              </p>
+              <div className="flex gap-2 w-full mt-1">
+                <button
+                  onClick={() => { onCooked(); onClose(); onDone?.() }}
+                  className="font-sans flex-1 py-2 rounded-full text-sm font-bold border border-[var(--color-border)] text-[var(--color-muted)] active:scale-95 transition-transform"
+                >
+                  Not now
+                </button>
+                <button
+                  onClick={async () => {
+                    if (!onAddToLibrary) return
+                    setAddingToLibrary(true)
+                    try { await onAddToLibrary() } finally { setAddingToLibrary(false) }
+                    onCooked(); onClose(); onDone?.()
+                  }}
+                  disabled={addingToLibrary}
+                  className="font-sans flex-1 py-2 rounded-full text-sm font-bold text-white disabled:opacity-50 active:scale-95 transition-transform"
+                  style={{ background: 'var(--color-primary-dark)' }}
+                >
+                  {addingToLibrary ? 'Saving...' : 'Add to library'}
+                </button>
+              </div>
+            </>
+          ) : pausedForNotice ? (
+            <button
+              type="button"
+              ref={continueRef}
+              onClick={continueToChat}
+              className="font-sans min-h-[44px] px-6 rounded-full text-sm font-bold text-white active:scale-95 transition-transform"
+              style={{ background: 'var(--color-primary-dark)' }}
+              data-testid="cook-modal-continue"
+            >
+              Continue
+            </button>
+          ) : (
+            <p
+              className="font-sans text-xs text-[var(--color-muted)] mt-1"
+            >
+              {onDone ? 'Ingredients deducted.' : 'Ingredients deducted — taking you to chat.'}
+            </p>
+          )}
+        </div>
+      )}
+
+      {(state === 'review' || state === 'confirming') && proposal && amendedList && (
+        <p
+          data-testid="cook-modal-amended-note"
+          className="font-sans mb-3 rounded-xl bg-[var(--color-bg)] px-3 py-2 text-xs text-[var(--color-muted)]"
+        >
+          Using your changes to this recipe. Your saved recipe stays as it was.
+        </p>
+      )}
+      {(state === 'review' || state === 'confirming') && proposal && (
+        <CookReviewBody
+          proposal={proposal}
+          overrides={overrides}
+          onOverrideChange={(key, value) =>
+            setOverrides((prev: Record<string, string>) => ({ ...prev, [key]: value }))
+          }
+          expiredDismissed={expiredDismissed}
+          onDismissExpired={() => setExpiredDismissed(true)}
+        />
+      )}
+    </PixelSheet>
   )
 }

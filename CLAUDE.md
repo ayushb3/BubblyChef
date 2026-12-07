@@ -81,8 +81,8 @@ BubblyChef/
 │       │   ├── page.tsx             # Dashboard
 │       │   ├── login/page.tsx       # Auth (sign in / sign up)
 │       │   ├── recipes/page.tsx     # Recipe library
-│       │   ├── pantry/page.tsx
-│       │   ├── chat/page.tsx
+│       │   ├── pantry/page.tsx      # redirect only: the Pantry tab is gone (#750)
+│       │   ├── chat/page.tsx        # redirect only: opens Ask Bubbles over home
 │       │   └── api/                 # CRUD route handlers
 │       │       ├── pantry/          # GET/POST, expiring/, [id]/, [id]/slot/
 │       │       ├── recipes/         # GET/POST, [id]/
@@ -118,24 +118,32 @@ BubblyChef/
 
 ## Frontend Routes
 
+The bottom nav is the Kitchen Answers PRD's four surfaces: **Kitchen** (`/`), **Saved** (`/recipes`, also lit on `/meals/*`), **Pantry** (the fridge storage sheet, `/?place=fridge&view=list`) and **Ask Bubbles** (a button that opens the chat sheet). Scan is one tap from the kitchen header's receipt key (`/?add=scan`); Grocery and Profile stay in the header and storage rows.
+
 | Path | Page | Notes |
 |---|---|---|
-| `/` | Dashboard | Expiring items widget, quick actions |
-| `/pantry` | Pantry | Browse/manage all items |
-| `/recipes` | Recipe library | Search, save, edit, favourite |
-| `/chat` | Chat | AI assistant — general or recipe mode |
+| `/` | Kitchen home | The pixel kitchen wall, expiring items, quick actions. Tapping a storage place opens its storage sheet (Scene \| List). The List is the whole pantry: filters, swipe-to-resolve, Used up / Tossed, edit, and select mode for bulk Move to / Used up / Tossed (issue #750). Deep links: `/?place=fridge&view=scene\|list` (issue #749), `&expiry=expiring,expired` starts the List with the expiry filter on, `/?add=scan\|type` opens the add sheet on that tab |
+| `/pantry` | (redirect) | There is no Pantry tab (issue #750). `/pantry` redirects to `/?place=fridge&view=list`, `/pantry?add=scan` to `/?add=scan` (`/pantry/use-soon` was retired, Kitchen Answers PRD) |
+| `/recipes` | Saved | The recipe and meal library (nav label "Saved"): search, save, edit, favorite |
+| `/chat` | (redirect) | Chat is not a page: it is **Ask Bubbles**, a sheet over any screen (`components/ask/AskBubblesHost.tsx`, mounted in the root layout). Open it with `openAskBubbles(context?)` from `lib/ask-bubbles.ts`. In-app `/chat?…` seed links open it in place; a direct load of `/chat?…` redirects to `/` with it open |
 | `/profile` | Profile | User settings, dietary preferences |
 | `/login` | Auth | Sign in / sign up (Supabase) |
-| `/scan` | Scan | Receipt OCR upload + review flow |
+| `/share` | Share target | Android Web Share Target (`app/manifest.ts` `share_target`, GET). Pulls the link from the shared title/text/url (`lib/share-link.ts`), imports and saves it, lands on `/recipes/<id>?saved=new\|existing` with a "Saved" banner; on failure shows why and keeps the link to retry. Works for guests. The PWA service worker (`public/sw.js`, production only) caches the app shell, never pages, API or auth |
+| `/scan` | Scan | Receipt OCR upload, then hand-off to the kitchen put-away |
+| `/grocery` | Grocery list | Client-side list (`lib/grocery*.ts`, localStorage per user): category groups, check-off, quantity edit, free-text add, Regenerate, Share. Removed or cleared suggestions stay dismissed until the pantry state changes. Entry from the storage rows' cart key, the bell, and the meal and recipe "N to buy" lines (issue #497). No nav tab |
 
-Receipt scanning has two entry points that share the same review UI and the
-same confirm semantics (nothing is written without an explicit confirm):
-the full-page `/scan` route (`app/scan/page.tsx`) and the quick path inside
-the pantry add sheet (`components/pantry/PantryAddSheet.tsx`, tabs `scan` and
-`type`, reached as `/pantry?add=scan`). Both mount the presentation-only
-`components/scan/ReviewSurface.tsx` for the tiered review; `ScanTab.tsx` still
-owns the sheet's own upload/processing state machine, and `/scan` owns its own
-(issue #259).
+Receipt scanning has two entry points that share one hand-off: the full-page
+`/scan` route (`app/scan/page.tsx`) and the quick path inside the pantry add
+sheet (`components/pantry/PantryAddSheet.tsx`, tabs `scan` and `type`, reached
+as `/?add=scan`, state machine in `ScanTab.tsx`; the old `/pantry?add=scan` redirects there). Neither reviews or
+writes: when the parse returns, `hooks/useScanHandOff.ts` saves it as the
+pending put-away (`lib/kitchen/pending-putaway.ts`, localStorage, survives a
+reload until it is put away or discarded) and goes to the kitchen home. There
+`components/kitchen/PutAwaySheet.tsx` opens over the scene, Bubbles stands at
+the door, each place shows +N, and the review (`components/scan/ReviewSurface.tsx`,
+presentation-only, items grouped by place) ends in the "Put away N items" key,
+which is the only write (`bulkAddPantryItems`, each item with its storage
+location). Nothing is written without that tap (issues #259, #753).
 
 ---
 
@@ -177,6 +185,7 @@ POST  /v1/chat/stream                    # SSE — the path the UI actually uses
 POST  /v1/chat                           # non-streaming fallback
 GET   /v1/chat/history/{conversation_id}
 GET   /v1/chat/sessions
+DELETE /v1/chat/history/{conversation_id}/unanswered   # Dismiss on a failed send: drops the trailing user turn with no reply (#871)
 
 # Scan (OCR + AI parse)
 POST  /v1/scan/receipt
@@ -194,6 +203,21 @@ POST  /v1/pantry/estimate-category
 # Unified ingest dispatcher (receipt + barcode + URL)
 POST  /v1/ingest
 
+# Direct link import (Kitchen Answers PRD, "Import"): wraps the URL pipeline, no chat
+# router, returns {recipe, source_url, source_platform: tiktok|instagram|youtube|web}.
+# Does not save; the caller saves via POST /api/recipes (proxied at /api/recipes/import)
+POST  /v1/import
+
+# Grocery (issue #497): read-only, deterministic, no LLM. The grocery list itself
+# is client-side (nextjs/src/lib/grocery.ts + grocery-store.ts, localStorage);
+# this is only a saved meal's missing ingredients, proxied at /api/ai/grocery/meal-to-buy
+POST  /v1/grocery/meal-to-buy
+
+# Kitchen Answers direct endpoints (PRD 2026-12-01): home-card picks and post-cook
+# feedback, no chat router. Contract: docs/plans/2026-12-03-kitchen-answers-endpoints-api.md
+GET   /v1/suggestions                    # 3 time-aware picks (?tz=, ?variant= for "show me others")
+POST  /v1/feedback                       # thumbs + would_make_again for a recipe or meal
+
 # Apply proposal (human-reviewed → DB)
 POST  /v1/workflows/apply
 ```
@@ -207,8 +231,8 @@ POST  /v1/workflows/apply
 Upload image → (optional) preprocess → Gemini Vision OCR
 → AI parses items with confidence scores
 → ≥0.8 ready_to_add | 0.5–0.8 needs_review | <0.5 skipped
-→ User reviews/edits → clicks "Add X Items"
-→ POST /scan/confirm writes to DB
+→ Kitchen put-away sheet: user reviews/edits → taps "Put away N items"
+→ POST /api/pantry/bulk writes to DB
 Nothing auto-adds without explicit user confirm.
 ```
 
@@ -249,10 +273,10 @@ AIManager.get_provider()  # returns first available: Gemini → Ollama
 **Done:**
 - Phase 1 + 2: pantry CRUD, receipt scanning, recipe generation, chat intent router, 454+ tests
 - Migration: Next.js + Supabase + FastAPI AI microservice (three-tier)
-- Recipe library UI: save, search, edit, delete, favourite
+- Recipe library UI: save, search, edit, delete, favorite
 - Phase 7: Deployed to Vercel + Railway; Gemini Vision OCR; all core features working in production
 
-**Next:** See `ROADMAP.md` for open issues and upcoming work.
+**Next:** The plan of record is `docs/plans/2026-12-01-kitchen-answers-prd.md` (Kitchen Answers PRD); open issues are on GitHub.
 
 ---
 
@@ -294,7 +318,7 @@ AIManager.get_provider()  # returns first available: Gemini → Ollama
 
 ## Working with Claude Code
 
-**Session orientation:** Read `ROADMAP.md` for current phase + open issues.
+**Session orientation:** Read `docs/plans/2026-12-01-kitchen-answers-prd.md` (the plan of record) for the current phase; open issues are on GitHub (`ROADMAP.md` is history only).
 
 **Never cite a bare issue or PR number.** Every time you mention one — in a status
 table, a recommendation, a batch summary, a merge suggestion — carry three things
@@ -348,7 +372,9 @@ depth), and `docs/WORKFLOW.md` for BubblyChef's own operational quick-reference
 
 **Agent team:** `pm` (you, orchestrating) plus `backend`, `frontend`, `ui-ux`,
 `qa-reviewer` — see `docs/agents/roles/` for each role's full mandate and
-ownership boundary. PM delegates one level deep only — dev roles don't spawn
+ownership boundary. Dev roles run on Sonnet, in the session's
+worktree (not their own — see `WORKFLOW.md` §5). Use the `explorer` utility agent
+(Haiku, read-only) for "where is X" lookups instead of a dev role. PM delegates one level deep only — dev roles don't spawn
 further subagents; see `WORKFLOW.md` §5.
 
 **For non-trivial features:**
@@ -412,10 +438,19 @@ watching it stop is evidence; "tests pass" alone is not), and what the change
 explicitly does *not* cover. An unstated gap reads as a claim it was handled.
 Full rules in `WORKFLOW.md` §4.
 
-**Review tiers are enforced by a hook, and they differ.** Opening a PR needs a
-`/code-review` marker (agent-invocable). Merging needs a `thermo-nuclear-review`
-marker — `main` auto-deploys, so every merge gets the deep pass; on a small fix
-it's quick. See `WORKFLOW.md` §7.
+**Claude merges its own PRs; nothing needs your approval.** A PR merges once the
+required checks are green, the latest `claude[bot]` review says `looks mergeable`
+for the head (or for an earlier commit where everything since only merged `main`
+in), and, for anything user-visible, a `verify` run passed. Real merge commits, one PR
+at a time: update the branch, wait for CI, merge. A PR that changes CI, the gates
+or agent config (`.github/`, `.claude/` settings/hooks/agents/workflows,
+`scripts/agent-gates/`, `scripts/merge/`) is named in the sprint doc so you can see
+when the rules change: visibility, not approval. See `WORKFLOW.md` §6–7.
+
+**Product calls and slice size.** Claude decides reversible product calls itself
+and logs each, with the alternative it rejected, in the sprint doc. Only a change to
+v1 scope, or anything that costs money, goes to you. Ship one PR per vertical
+feature, not one per sub-behaviour.
 
 ---
 
@@ -427,6 +462,10 @@ NEXT_PUBLIC_SUPABASE_URL=...
 NEXT_PUBLIC_SUPABASE_ANON_KEY=...
 SUPABASE_SERVICE_ROLE_KEY=...
 NEXT_PUBLIC_AI_SERVICE_URL=http://localhost:8888
+# optional — Sentry + PostHog; all empty = off (docs/analytics-events.md)
+NEXT_PUBLIC_SENTRY_DSN=
+NEXT_PUBLIC_POSTHOG_KEY=
+NEXT_PUBLIC_POSTHOG_HOST=
 ```
 
 ### ai-service/.env
@@ -436,10 +475,18 @@ BUBBLY_SUPABASE_SECRET_KEY=...          # NOT ..._SERVICE_ROLE_KEY — see note 
 BUBBLY_SUPABASE_JWT_SECRET=...
 BUBBLY_GEMINI_API_KEY=...
 BUBBLY_GEMINI_MODEL=gemini-3.1-flash-lite    # optional
+BUBBLY_GEMINI_FALLBACK_API_KEY=...      # optional — second Gemini key (its own Google project + spend cap), tried only after the primary fails with quota/auth/rate-limit, before Ollama; unset = no second provider (#737)
 BUBBLY_OLLAMA_BASE_URL=http://localhost:11434   # optional
 BUBBLY_AUTO_ADD_CONFIDENCE_THRESHOLD=0.8
 BUBBLY_REVIEW_CONFIDENCE_THRESHOLD=0.5
 BUBBLY_CORS_ORIGINS=["http://localhost:3000"]
+BUBBLY_HEALTH_GENERATION_PROBE_TTL_SECONDS=3600   # optional — /health/ai runs a tiny real generation, a successful result cached this long (single-flight); 0 disables the probe and /health/ai only checks reachability
+BUBBLY_HEALTH_GENERATION_PROBE_FAILURE_TTL_SECONDS=60   # optional — a FAILED probe is cached only this long so /health/ai recovers soon after an outage; 0 re-probes every call
+BUBBLY_HEALTH_GENERATION_PROBE_MAX_OUTPUT_TOKENS=16   # optional — token cap on that probe (16 leaves room for thinking tokens on a thinking model)
+BUBBLY_GIT_SHA=...                      # optional — deployed commit SHA, surfaced on /health and /health/ai for post-merge smoke tests; falls back to Railway's own RAILWAY_GIT_COMMIT_SHA, then "unknown"
+BUBBLY_SENTRY_DSN=...                   # optional — Sentry error reporting; empty = off (docs/analytics-events.md)
+BUBBLY_SENTRY_ENVIRONMENT=production    # optional
+BUBBLY_SENTRY_TRACES_SAMPLE_RATE=0.1    # optional
 ```
 
 Every name here must match a field on `Settings` in `ai-service/bubbly_chef/config.py`
@@ -459,17 +506,18 @@ the same credential differently.
   fixing the baselined errors themselves is issue #128
 - `tenacity` is imported by `tools/llm_client.py` but not declared in
   `ai-service/pyproject.toml`; it resolves transitively through langchain — issue #130
-- Duplicate pantry rows under-report available stock in the cook flow — issue #127
+- Pantry lots (#356): each add of a food is its own row with its own expiry, and the cook matcher sums them through the base unit. Chat `use` spends across lots in the cook deduction's order, fresh lots soonest-expiry first and expired lots only after them (#711, #767), and `remove` clears every lot (#711); cook deduction spends fresh lots first and expired lots only after them (#756); chat `update` still edits one lot (the soonest stocked); the pantry list shows the lots as separate rows
 - `ruff` is pinned `<0.16`; the newer default rule set reports 144 findings — issue #129
-- No unit conversion (can't deduct "3 eggs" from "1 dozen eggs") — issue #6
+- Unit conversion (#6): within-dimension, count (dozen, pair), typical piece weights, staples-only densities and typical can/bag sizes convert deterministically; conversions resting on a typical figure are flagged `approximate` and shown as "≈" (ADR 0005). Still `imprecise`: a loaf's slice count, a bunch's leaf count, and any volume of a food with no density entry.
 - `mutating` state in RecipeBook — buttons not yet `disabled={mutating}`
 - iOS Safari bottom nav bug — issue #4
 - Recipe generation ignores constraint modifications from chat follow-up — BubblyChef-747
-- The `decorations` table and `GET /api/decorations` exist, but nothing in
-  `nextjs/src` consumes them and there is no kitchen-scene component — the
-  milestone/decoration feature is a backend stub with no UI. The gamification
-  and live-kitchen design that would build on it is held (high risk, medium
-  value, not MVP) — see PR #124
+- The home kitchen is the pixel dollhouse wall (`components/kitchen/KitchenWall.tsx`,
+  issue #748, Goal 2 of `docs/plans/2026-09-29-signature-prd.md`): inline SVG, four
+  storage places (`lib/kitchen/places.ts`) and the M1 decoration slots, themes and
+  unlocks carried over. The Kitchen Answers PRD (`docs/plans/2026-12-01-kitchen-answers-prd.md`,
+  now the plan of record) pauses the rest of Goal 2's scene work beyond reactions to pantry
+  state; decorations are still emoji (issue #751, pixel decorations, paused)
 - Chat can't be told to ignore the pantry, and the instruction is lost on the
   next turn — issue #287
 - Expiring items are forced into every suggestion regardless of whether they
@@ -483,13 +531,15 @@ the same credential differently.
 
 **Installed skills live in `.claude/skills/`, committed to the repo** — so they work
 in a fresh clone, in CI, and in cloud sessions, not just on a configured laptop.
-27 skills vendored — 19 from `mattpocock/skills`, 8 from `cursor/plugins`.
-`skills-lock.json` records each upstream commit and per-skill hashes for drift
-detection. See `WORKFLOW.md` §9.
+21 skills loaded from `.claude/skills/` (including the project's own `verify`,
+which runs a production build on the worktree's ports and walks the changed flow);
+9 more sit unloaded in
+`.claude/skills-archive/` (archived 2026-09-17, reversible — move a directory back
+to restore it). `skills-lock.json` records each upstream commit and per-skill hashes
+for drift detection, archived entries included. See `WORKFLOW.md` §9.
 
 Most-used: `/implement-issue` (this project's pickup skill — grab the next
 `ready-for-agent` issue, branch, delegate, gate, open a draft PR),
-`/implement` (build from a ticket — wraps `tdd` + `code-review`),
 `/to-spec` → `/to-tickets` (plan), `/triage` (label state machine),
 `/wayfinder` (chart unknown-shaped work), `/diagnosing-bugs`, `/handoff`.
 
@@ -514,12 +564,15 @@ add a new one.
 
 ### Review
 
-`/code-review` on every PR; `/interrogate` before merging a feature-level PR;
-`thermo-nuclear-review` fires automatically as a `PreToolUse` hook when a PR is
-about to be created or merged — via the `gh` CLI *or* the GitHub MCP tools. It is a
-gate: the call is denied until the review is recorded for the current HEAD. Hook
-script `.claude/hooks/pr-review-gate.sh`, registered in `.claude/settings.json`.
-See `WORKFLOW.md` §7.
+`/code-review` on every PR (agent-invocable, two axes: standards and spec). The
+Claude GitHub Action reviews each PR on open from a fresh context, and calls out any
+deleted or skipped test with whether its reason holds. Required checks on `main`:
+`Next.js (typecheck + test)`, `AI service (lint + typecheck + test)` and
+`Claude review verdict`, with the branch up to date. There is no CODEOWNERS file
+and no human approval step; Claude merges on green checks plus a `looks mergeable`
+review (see above). `thermo-nuclear-review` is still available and
+user-invocation-only — worth running on anything large or security-shaped.
+See `WORKFLOW.md` §6–7.
 
 ---
 

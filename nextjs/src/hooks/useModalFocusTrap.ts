@@ -5,7 +5,7 @@ import { useEffect, useRef } from 'react'
 /**
  * Shared modal keyboard/focus behaviour — issue #291.
  *
- * Every bottom-sheet/dialog in the app (`AddItemModal`, `PantryAddSheet`,
+ * Every bottom-sheet/dialog in the app (`EditItemModal`, `PantryAddSheet`,
  * `CookModal`, `RecipeEditModal`, `RecipeImportModal`,
  * `RecipeRefinementModal`, `RecipeDeleteConfirm`, `ThemePicker`) rolled its
  * own backdrop + `motion.div`, but none of them moved focus in on open,
@@ -15,8 +15,13 @@ import { useEffect, useRef } from 'react'
  * once. Callers still own their own `role="dialog"` / `aria-modal` /
  * `aria-labelledby` markup since that is tied to their own heading ids.
  *
+ * Issue #742: `components/ui/PixelSheet.tsx` now calls this hook for every
+ * bottom sheet, so a sheet migrated onto it (AddItemModal, PantryAddSheet,
+ * CookModal, MealTimelineSheet, MealCookSheet) no longer calls it directly.
+ * The hook itself is unchanged.
+ *
  * Two call shapes, matching the two ways modals exist in this codebase:
- *  - Stays-mounted sheets (`AddItemModal`, `PantryAddSheet`,
+ *  - Stays-mounted sheets (`EditItemModal`, `PantryAddSheet`,
  *    `RecipeRefinementModal`) pass their own `isOpen` prop through — the
  *    effect re-arms every time it flips to true.
  *  - Mounts-to-open modals (`RecipeEditModal`, `RecipeImportModal`,
@@ -33,11 +38,29 @@ import { useEffect, useRef } from 'react'
  * conditional JSX).
  */
 
+// Note the trailing `:not(:disabled)` on the `[tabindex]` branch (PR #475):
+// `:not([disabled])` on the other branches only narrows *that* branch's own
+// tag match (`button:not([disabled])`, etc.) — it says nothing about the
+// separate `[tabindex]:not([tabindex="-1"])` branch, so a disabled control
+// that also carries an explicit `tabindex="0"` still matched via that last
+// branch even though real browsers never let Tab land on it (the `disabled`
+// attribute wins over any `tabindex`). This bit in practice: framer-motion's
+// `motion.button` stamps a bare `tabIndex={0}` onto every button using
+// `whileHover`/`whileTap` regardless of its `disabled` state (PantryAddSheet's
+// disabled "Add Items" footer CTA is one), so the trap's "last focusable"
+// element was one Tab always skips — forward-Tab from the real last control
+// walked off the end of the trap instead of wrapping back to the first.
+// `:disabled` is the CSS pseudo-class (true for the *actual* disabled state,
+// not merely "has a disabled attribute" in some non-form element), and is
+// deliberately NOT applied to `[aria-disabled="true"]` controls — those are
+// used elsewhere in this codebase (PantryAddSheet's "Type" tab switcher,
+// issue #402) specifically to stay focusable and announced while visually
+// looking disabled, and must keep working.
 const FOCUSABLE_SELECTOR =
-  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
+  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"]):not(:disabled)'
 
 // `offsetParent !== null` is the usual cheap visibility check, but every
-// modal panel in this codebase (`AddItemModal`, `PantryAddSheet`, `CookModal`,
+// modal panel in this codebase (`EditItemModal`, `PantryAddSheet`, `CookModal`,
 // `RecipeEditModal`, `RecipeImportModal`, `RecipeRefinementModal`) is itself
 // `position: fixed`, and `offsetParent` is spec'd to be `null` for a
 // fixed-position element's own layout box regardless of visibility — it would
@@ -72,7 +95,7 @@ function isVisible(el: HTMLElement): boolean {
   return true
 }
 
-function getFocusable(panel: HTMLElement): HTMLElement[] {
+export function getFocusable(panel: HTMLElement): HTMLElement[] {
   return Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(isVisible)
 }
 
@@ -209,12 +232,19 @@ export function useModalFocusTrap(
         document.activeElement !== document.body && panel.contains(document.activeElement)
       if (!alreadyFocusedInside) {
         const focusable = getFocusable(panel)
-        ;(focusable[0] ?? panel).focus()
+        ;(focusable[0] ?? panel).focus({ preventScroll: true })
       }
     }
 
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape') {
+        // A control inside the modal (e.g. an open autocomplete listbox) that
+        // handles Escape itself calls preventDefault. Respect that instead of
+        // closing the whole modal. stopPropagation in that control can't do
+        // this job: Next.js hydrates the entire document, so React's delegated
+        // listener sits on `document` alongside this one, and a sibling listener
+        // on the same node isn't stopped by stopPropagation (issue #439).
+        if (e.defaultPrevented) return
         e.preventDefault()
         onCloseRef.current()
         return
@@ -238,11 +268,11 @@ export function useModalFocusTrap(
       if (e.shiftKey) {
         if (active === first || !panel.contains(active)) {
           e.preventDefault()
-          last.focus()
+          last.focus({ preventScroll: true })
         }
       } else if (active === last || !panel.contains(active)) {
         e.preventDefault()
-        first.focus()
+        first.focus({ preventScroll: true })
       }
     }
 
@@ -264,7 +294,7 @@ export function useModalFocusTrap(
       // actually just leaving focus wherever the browser already put it.
       const trigger = triggerRef.current
       if (trigger?.isConnected && trigger !== document.body) {
-        trigger.focus()
+        trigger.focus({ preventScroll: true })
       } else {
         // Nothing usable survived to hand focus back to. Rather than leave
         // that to chance (the whole point of this hook), fall back to the
@@ -274,7 +304,7 @@ export function useModalFocusTrap(
         const main = document.querySelector<HTMLElement>('main')
         if (main) {
           if (!main.hasAttribute('tabindex')) main.setAttribute('tabindex', '-1')
-          main.focus()
+          main.focus({ preventScroll: true })
         }
       }
     }

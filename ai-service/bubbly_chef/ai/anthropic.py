@@ -9,13 +9,19 @@ BUBBLY_USE_ANTHROPIC_PROXY=true.  Do NOT enable it in production.
 
 import json
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from typing import Any, TypeVar
 
 import httpx
 from pydantic import BaseModel, ValidationError
 
-from .provider import AIProvider, ProviderUnavailableError, StructuredOutputError, ToolCall, ToolCallResponse
+from .provider import (
+    AIProvider,
+    ProviderUnavailableError,
+    StructuredOutputError,
+    ToolCall,
+    ToolCallResponse,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -128,6 +134,7 @@ Return ONLY the JSON, no markdown formatting or extra text."""
         prompt: str,
         response_schema: type[T] | None = None,
         temperature: float = 0.7,
+        max_output_tokens: int | None = None,
     ) -> T | str:
         """Generate a completion using the Anthropic Messages API."""
         url = f"{self.base_url}/v1/messages"
@@ -135,7 +142,7 @@ Return ONLY the JSON, no markdown formatting or extra text."""
 
         payload: dict[str, Any] = {
             "model": self.model,
-            "max_tokens": self.max_tokens,
+            "max_tokens": max_output_tokens or self.max_tokens,
             "temperature": temperature,
             "messages": [
                 {
@@ -304,8 +311,13 @@ Return ONLY the JSON, no markdown formatting or extra text."""
         mime_type: str = "image/jpeg",
         response_schema: type[T] | None = None,
         temperature: float = 0.3,
+        time_remaining: Callable[[], float] | None = None,
     ) -> T | str:
-        """Generate a completion from an image + text prompt."""
+        """Generate a completion from an image + text prompt.
+
+        ``time_remaining`` is accepted for interface parity and not enforced:
+        this provider is a dev-only proxy, never used for production scans.
+        """
         import base64
 
         url = f"{self.base_url}/v1/messages"
@@ -387,6 +399,9 @@ Return ONLY the JSON, no markdown formatting or extra text."""
             async with self._client.stream(
                 "POST", url, json=payload, headers=self._headers()
             ) as response:
+                if response.is_error:
+                    # Read the error body before the stream closes; see GeminiProvider (#732).
+                    await response.aread()
                 response.raise_for_status()
                 async for line in response.aiter_lines():
                     if not line.startswith("data: "):
@@ -404,7 +419,7 @@ Return ONLY the JSON, no markdown formatting or extra text."""
                         continue
         except httpx.HTTPStatusError as e:
             if e.response.status_code == 429:
-                error_body = e.response.text[:500] if hasattr(e.response, "text") else str(e)
+                error_body = e.response.text[:500]
                 logger.warning(
                     f"Anthropic [{self.model}] stream hit 429 rate limit, cascading: "
                     f"{error_body[:200]}"

@@ -3,13 +3,31 @@
  *
  * Covers the two halves of the fix:
  *  1. `app/loading.tsx` renders a theme-safe skeleton (no hardcoded palette hexes).
- *  2. `HeroHome` paints the greeting / mascot / tip immediately instead of
+ *  2. `HeroHome` paints the header / wall / mascot immediately instead of
  *     blocking the whole hero behind one all-or-nothing `loading` flag.
  */
 import { render, screen, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import Loading from '@/app/loading'
 import ProfileLoading from '@/app/profile/loading'
 import HeroHome from '@/components/dashboard/HeroHome'
+
+// The kitchen wall's places navigate (#748), so HeroHome reads the router.
+jest.mock('next/navigation', () => ({
+  useRouter: () => ({ replace: jest.fn(), push: jest.fn(), refresh: jest.fn() }),
+  useSearchParams: () => new URLSearchParams(''),
+}))
+
+// HeroHome now also fetches decorations via `useDecorations()` (#521), which
+// needs a QueryClient in context.
+function renderHero() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={client}>
+      <HeroHome displayName="ayush" />
+    </QueryClientProvider>,
+  )
+}
 
 // Any 6- or 3-digit hex colour literal. The 5-theme system means the skeleton
 // must resolve every colour through a CSS custom property.
@@ -85,26 +103,27 @@ describe('HeroHome progressive paint', () => {
     jest.restoreAllMocks()
   })
 
-  it('paints the greeting and mascot while the data fetches are still pending', () => {
+  it('paints the header and the wall while the data fetches are still pending', () => {
     // Never-resolving fetches: this is the "still loading" frame.
     global.fetch = jest.fn(() => new Promise<Response>(() => {})) as unknown as typeof fetch
 
-    render(<HeroHome displayName="ayush" />)
+    renderHero()
 
-    // Greeting + name are known server-side, so they must be on screen already.
-    expect(screen.getByText('ayush')).toBeInTheDocument()
-    expect(screen.getByAltText(/^Bubbles /)).toBeInTheDocument()
+    // The title and the wall (at its final size) need no data, so they must be on
+    // screen already; the places show their names without counts.
+    expect(screen.getByRole('heading', { name: 'Your kitchen' })).toBeInTheDocument()
+    expect(screen.getByTestId('kitchen-wall').className).toContain('aspect-[96/80]')
+    expect(screen.getByRole('button', { name: 'Fridge' })).toBeInTheDocument()
 
-    // ...while the data-dependent hero message AND the tip (sourced from
-    // `GET /v1/dashboard/daily`, #225 spec-review finding 1) are still
-    // skeletons — the tip is data-dependent too, unlike the greeting, so it
-    // must not paint the fallback tip on this frame only to reflow once the
-    // AI tip lands.
-    expect(screen.queryByText(/How about|expires|pantry is empty|looking great/)).toBeNull()
+    // ...while the Bubbles card (#755) is its skeleton: it must not paint a
+    // quieter case (a fallback tip) on this frame only to swap it for the real
+    // one once the data lands.
+    expect(screen.getByTestId('bubbles-card-skeleton')).toBeInTheDocument()
+    expect(screen.queryByTestId('bubbles-card')).toBeNull()
     expect(screen.queryByText(/Tip:/)).toBeNull()
   })
 
-  it('fills in the data-dependent hero message and tip once the fetches resolve', async () => {
+  it('swaps the card skeleton for the Bubbles card once the fetches resolve', async () => {
     global.fetch = jest.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
       if (url.includes('/api/pantry/expiring')) return jsonResponse({ items: [], count: 0 })
@@ -113,13 +132,14 @@ describe('HeroHome progressive paint', () => {
       return jsonResponse({ recipes: [], total_count: 0 })
     }) as unknown as typeof fetch
 
-    render(<HeroHome displayName="ayush" />)
+    renderHero()
 
-    await waitFor(() =>
-      expect(screen.getByText(/Your pantry is empty/)).toBeInTheDocument()
-    )
-    expect(screen.getByText(/Tip:/)).toBeInTheDocument()
-    // Greeting never disappeared during the transition.
-    expect(screen.getByText('ayush')).toBeInTheDocument()
+    // Whichever case the clock gives (a mealtime, or a quiet moment's tip), it is
+    // exactly one card.
+    expect(await screen.findByTestId('bubbles-card')).toBeInTheDocument()
+    expect(screen.queryByTestId('bubbles-card-skeleton')).toBeNull()
+    expect(screen.getAllByTestId('bubbles-card')).toHaveLength(1)
+    // The title never disappeared during the transition.
+    expect(screen.getByRole('heading', { name: 'Your kitchen' })).toBeInTheDocument()
   })
 })

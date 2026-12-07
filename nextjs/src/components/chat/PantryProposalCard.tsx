@@ -4,7 +4,10 @@ import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import SpringButton from '@/components/ui/SpringButton'
 import Chip from '@/components/ui/Chip'
+import PixelPanel from '@/components/ui/PixelPanel'
+import ChatCardHeader from './ChatCardHeader'
 import { titleCase } from '@/lib/format'
+import { proposalActionKey } from '@/types/chat'
 import type { PantryProposalData, PantryProposalAction, TermSuggestion } from '@/types/chat'
 
 interface PantryProposalCardProps {
@@ -32,6 +35,13 @@ interface PantryProposalCardProps {
    * proposal before the user approves.
    */
   onActionsChange?: (actions: PantryProposalAction[]) => void
+  /**
+   * Keys (`proposalActionKey`) of the rows a failed apply will retry. Rows
+   * outside the set already applied and stay read-only. `undefined` means every
+   * row is retryable (a failed card whose names never reached it degrades to
+   * the pre-existing behaviour instead of locking every row).
+   */
+  failedNames?: string[]
 }
 
 const ACTION_ICONS: Record<PantryProposalAction['action_type'], { icon: string; colorClass: string }> = {
@@ -58,10 +68,15 @@ function needsQtyEdit(action: PantryProposalAction): boolean {
 interface ActionRowProps {
   action: PantryProposalAction
   disabled: boolean
+  /**
+   * Open the editor even though the action looks concrete (a real unit). Set
+   * on a failed or retrying row so the user can fix a refused unit.
+   */
+  forceEditor?: boolean
   onQtyChange: (quantity: number | undefined, unit: string | undefined) => void
 }
 
-function ActionRow({ action, disabled, onQtyChange }: ActionRowProps) {
+function ActionRow({ action, disabled, forceEditor, onQtyChange }: ActionRowProps) {
   const { icon, colorClass } = ACTION_ICONS[action.action_type]
   // Once the editor is shown on mount (backend gave a vague unit/null qty), it
   // must stay mounted for the life of this row so the user can fill in both
@@ -69,7 +84,7 @@ function ActionRow({ action, disabled, onQtyChange }: ActionRowProps) {
   // `wasEverEditable` is frozen at mount; `needsQtyEdit(action)` catches the
   // initial render for rows that were always concrete (stays false → no editor).
   const [wasEverEditable] = useState(() => needsQtyEdit(action))
-  const showEditor = wasEverEditable || needsQtyEdit(action)
+  const showEditor = wasEverEditable || needsQtyEdit(action) || Boolean(forceEditor)
 
   // Local controlled state for the inline editor fields — only rendered when
   // showEditor is true. Initialised from whatever the backend gave us (or
@@ -164,12 +179,15 @@ export default function PantryProposalCard({
   clarificationTerms = [],
   onStagePick,
   onActionsChange,
+  failedNames,
 }: PantryProposalCardProps) {
   const isPending = state === 'pending'
   const isApproving = state === 'approving'
   const isApproved = state === 'approved'
   const isFailed = state === 'failed'
   const isEditable = isPending || isFailed
+  const failedSet = new Set(failedNames ?? [])
+  const retryable = (key: string) => !failedNames || failedSet.has(key)
 
   // Multi-select: track which items the user has tapped per vague term.
   // Tapping toggles the item; the updated selection map is forwarded to the
@@ -215,8 +233,8 @@ export default function PantryProposalCard({
   useEffect(() => {
     setLocalActions((prev) => {
       return proposal.actions.map((incoming) => {
-        const key = incoming.item.name.toLowerCase()
-        const existing = prev.find((a) => a.item.name.toLowerCase() === key)
+        const key = proposalActionKey(incoming)
+        const existing = prev.find((a) => proposalActionKey(a) === key)
         // If the user has edited this item's qty/unit, keep their version.
         if (existing && editedNamesRef.current.has(key)) return existing
         // Otherwise take the fresh backend action (handles new items and resets
@@ -237,45 +255,52 @@ export default function PantryProposalCard({
         return { ...action, item: { ...action.item, quantity, unit } }
       })
       // Mark this item name as user-edited so the reconcile effect preserves it.
-      editedNamesRef.current.add(prev[index]?.item.name.toLowerCase() ?? '')
+      if (prev[index]) editedNamesRef.current.add(proposalActionKey(prev[index]))
       return next
     })
     onActionsChange?.(next)
   }
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35, ease: 'easeOut' }}
-      className="rounded-2xl bg-white border border-[var(--color-border)] shadow-sm overflow-hidden max-w-[85%]"
-    >
-      {/* Header */}
-      <div className="px-4 py-3 border-b border-[var(--color-border)] flex items-center gap-2">
-        <span className="text-lg" role="img" aria-label="basket">🧺</span>
-        <span className="font-bold text-sm text-[var(--color-text)]">Pantry Update</span>
-        <span className="ml-auto text-xs text-[var(--color-muted)]">
-          {proposal.actions.length} item{proposal.actions.length !== 1 ? 's' : ''}
-        </span>
-      </div>
+    <PixelPanel entrance contentClassName="p-0" className="max-w-[85%] mr-1 mb-1">
+      <ChatCardHeader
+        emoji="🧺"
+        emojiLabel="basket"
+        title="Pantry Update"
+        trailing={
+          <span className="text-xs text-[var(--color-muted)]">
+            {proposal.actions.length} item{proposal.actions.length !== 1 ? 's' : ''}
+          </span>
+        }
+      />
 
       {/* Actions list */}
       <div className="px-4 py-2 flex flex-col divide-y divide-[var(--color-border)]">
-        {localActions.map((action, i) => (
-          <ActionRow
-            key={i}
-            action={action}
-            disabled={!isEditable}
-            onQtyChange={(qty, unit) => handleQtyChange(i, qty, unit)}
-          />
-        ))}
+        {localActions.map((action, i) => {
+          const key = proposalActionKey(action)
+          return (
+            <ActionRow
+              key={i}
+              action={action}
+              // Rows that already applied stay read-only after a partial
+              // failure: an edit to them would be dropped by useChat.
+              disabled={!isEditable || isApproving || (isFailed && !retryable(key))}
+              // The editor stays open (disabled) while a retry is in flight,
+              // so it doesn't collapse and reopen around the request. A FIRST
+              // approve has no failedNames yet (undefined reads as "every row
+              // retryable"), so it must not open every row's editor.
+              forceEditor={(isFailed || (isApproving && failedNames !== undefined)) && retryable(key)}
+              onQtyChange={(qty, unit) => handleQtyChange(i, qty, unit)}
+            />
+          )
+        })}
       </div>
 
       {/* Still-vague terms from this turn or a later one. Tapping a pill toggles
           selection; the parent stages the accumulated natural-language text in
           the input field so the user can review/edit before sending. */}
       {isPending && clarificationTerms.length > 0 && (
-        <div className="px-4 py-3 border-t border-[var(--color-border)] flex flex-col gap-3">
+        <div className="px-4 py-3 border-t-2 border-[var(--color-border)] flex flex-col gap-3">
           <span className="text-xs text-[var(--color-muted)]">
             🤔 Still not sure what you meant by:
           </span>
@@ -292,7 +317,7 @@ export default function PantryProposalCard({
                       key={item}
                       tone={isSelected ? 'fresh' : 'accent'}
                       onClick={() => togglePill(term, item)}
-                      ariaLabel={`${isSelected ? 'Deselect' : 'Select'} ${item}`}
+                      pressed={isSelected}
                     >
                       {titleCase(item)}
                     </Chip>
@@ -305,7 +330,7 @@ export default function PantryProposalCard({
       )}
 
       {/* Footer */}
-      <div className="px-4 py-3 border-t border-[var(--color-border)]">
+      <div className="px-4 py-3 border-t-2 border-[var(--color-border)]">
         {isFailed && (
           <p className="text-xs text-red-600 mb-2">
             {error ?? 'Could not add items. Please try again.'}
@@ -337,6 +362,6 @@ export default function PantryProposalCard({
           <p className="text-sm text-[var(--color-muted)]">Skipped</p>
         )}
       </div>
-    </motion.div>
+    </PixelPanel>
   )
 }

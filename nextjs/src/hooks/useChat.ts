@@ -1,59 +1,22 @@
 'use client'
 
 import { useState, useRef, useCallback, useEffect } from 'react'
-import { streamChatMessage, fetchChatHistory, applyPantryProposal } from '@/lib/api/chat'
-import type { ChatMessage, ChatResponse, PantryProposalData, PantryProposalAction } from '@/types/chat'
-import { getClarificationSuggestions, mergeTermSuggestions, mergeActions, filterResolvedTerms } from '@/types/chat'
-
-/** Everything needed to apply a pantry proposal once the user approves it. */
-interface PendingProposal {
-  requestId: string
-  actions: PantryProposalAction[]
-}
-
-/**
- * Issue #265 — the active conversation survives navigation.
- *
- * The id lives in `localStorage`, not the URL: the chat URL is reserved for
- * one-shot deep-link seeds (`?tip=`, `?use=`) that get consumed and stripped
- * after use (see `chat-seed.ts`), and mixing continuous session identity into
- * it would conflate two concerns and needlessly expose an internal id in
- * links and history.
- */
-const STORAGE_KEY = 'bubblychef:chat:conversationId'
-
-function readStoredConversationId(): string | null {
-  if (typeof window === 'undefined') return null
-  try {
-    return window.localStorage.getItem(STORAGE_KEY)
-  } catch {
-    // Storage unavailable (private mode, disabled, etc.) — behave as if empty.
-    return null
-  }
-}
-
-function writeStoredConversationId(id: string): void {
-  if (typeof window === 'undefined') return
-  try {
-    window.localStorage.setItem(STORAGE_KEY, id)
-  } catch {
-    // Best effort — persistence just won't survive this session.
-  }
-}
-
-function clearStoredConversationId(): void {
-  if (typeof window === 'undefined') return
-  try {
-    window.localStorage.removeItem(STORAGE_KEY)
-  } catch {
-    // Nothing to do — if it couldn't be read, it wasn't going to resume anyway.
-  }
-}
+import { streamChatMessage, fetchChatHistory, dismissUnansweredTurn } from '@/lib/api/chat'
+import type { ChatMessage, ChatResponse } from '@/types/chat'
+import { isRecipeAmendmentProposal } from '@/types/chat'
+import { buildRestoredThread } from '@/lib/chat-restore'
+import {
+  readStoredConversationId,
+  writeStoredConversationId,
+  clearStoredConversationId,
+} from '@/hooks/chat/conversation-storage'
+import { usePantryProposalCards } from '@/hooks/chat/usePantryProposalCards'
+import { useCookAmendmentCards } from '@/hooks/chat/useCookAmendmentCards'
 
 export interface UseChatOptions {
   /**
-   * Skip auto-resuming a persisted conversation on mount. Used when the page
-   * has its own seed (e.g. `?tip=`, `?use=`, `?cooking=`) that should start a
+   * Skip auto-resuming a persisted conversation on mount. Used when Ask Bubbles
+   * opens with its own seed (`ask=`, `use=`, `cooking=`, …) that should start a
    * fresh, purpose-built conversation rather than silently resuming whatever
    * was last open.
    */
@@ -61,10 +24,13 @@ export interface UseChatOptions {
 }
 
 /**
- * Chat state machine hook.
+ * Chat state machine hook: messages, streaming, conversation identity and
+ * resume, sending (with retry / dismiss of a failed send). The cards a reply can
+ * carry keep their own state beside it:
  *
- * Manages messages, streaming, conversation identity, and proposal states.
- * Ported from web/src/pages/Chat.tsx state logic.
+ *  - `hooks/chat/usePantryProposalCards.ts`  pantry proposal cards
+ *  - `hooks/chat/useCookAmendmentCards.ts`   "Update what I'm cooking" cards
+ *  - `hooks/chat/conversation-storage.ts`    the persisted conversation id
  */
 export function useChat(options?: UseChatOptions) {
   const skipResume = options?.skipResume ?? false
@@ -76,20 +42,6 @@ export function useChat(options?: UseChatOptions) {
   const [isStreaming, setIsStreaming] = useState(false)
   const [conversationId, setConversationId] = useState<string | null>(null)
   const streamAbortRef = useRef<AbortController | null>(null)
-  const [proposalStates, setProposalStates] = useState<
-    Record<string, 'pending' | 'approving' | 'approved' | 'rejected' | 'failed'>
-  >({})
-  const [proposalErrors, setProposalErrors] = useState<Record<string, string>>({})
-  /**
-   * Stores the requestId + actions needed to call applyPantryProposal when the
-   * user clicks "Add to Pantry". Keyed by the message ID that owns the card.
-   *
-   * Replaces the old `workflowIds` map — there is no `/v1/workflows/{id}/events`
-   * route; approval goes through `POST /v1/workflows/apply` instead.
-   */
-  const [pendingProposals, setPendingProposals] = useState<
-    Record<string, PendingProposal>
-  >({})
   const historyLoaded = useRef(false)
   // Guards against `sendMessage` racing the in-flight history fetch below: if
   // the user sends before the fetch resolves, the resolution must not clobber
@@ -97,44 +49,38 @@ export function useChat(options?: UseChatOptions) {
   const hasSentRef = useRef(false)
   // True only while a stored conversation id exists and its history fetch is
   // in flight. Gates the empty-state UI so the welcome screen doesn't flash
-  // before the restored messages appear. Resolves to false whether the fetch
-  // succeeds, fails, or is skipped (no stored id / skipResume).
+  // before the restored messages appear.
   const [isResuming, setIsResuming] = useState(() => {
     if (skipResume) return false
     return Boolean(readStoredConversationId())
   })
 
-  // ── History loading / resume ─────────────────────────────────────────────
-  // Mirror messages/proposalStates for synchronous reads in onDone (below) —
-  // sendMessage's closure over `messages`/`proposalStates` from render time
-  // would otherwise be stale by the time a streamed response completes.
+  // Mirror messages for synchronous reads when a streamed reply settles —
+  // sendMessage's closure over render-time `messages` would be stale by then.
   const messagesRef = useRef(messages)
   useEffect(() => {
     messagesRef.current = messages
   }, [messages])
-  const proposalStatesRef = useRef(proposalStates)
+  // The conversation an approve/reject records against (#444). Read through a
+  // ref, never a closure: on a fresh mount the id is only set inside the resume
+  // effect, after the first render, so a captured value would be null.
+  const conversationIdRef = useRef(conversationId)
   useEffect(() => {
-    proposalStatesRef.current = proposalStates
-  }, [proposalStates])
-  // Mirror pendingProposals for synchronous reads in setMessages — the merge
-  // path needs the EDITED actions (which live only in pendingProposals after
-  // updateProposalActions) to build the display-correct merged card.
-  const pendingProposalsRef = useRef(pendingProposals)
-  useEffect(() => {
-    pendingProposalsRef.current = pendingProposals
-  }, [pendingProposals])
+    conversationIdRef.current = conversationId
+  }, [conversationId])
 
-  // ── History loading ──────────────────────────────────────────────────────
+  const pantry = usePantryProposalCards(messagesRef, setMessages, conversationIdRef)
+  const amendments = useCookAmendmentCards(messagesRef, conversationIdRef)
+  const { resetPantryCards, findOpenCardBefore, mergeCardForward, registerPantryTurn } = pantry
+  const { resetAmendments, registerAmendment } = amendments
+
+  // ── History loading / resume ─────────────────────────────────────────────
 
   useEffect(() => {
-    // `skipResume` is derived from URL params the page deliberately strips
-    // after use (dismissing a seed card, ending a cook session, "New Chat"
-    // all `router.replace('/chat')`). That flips `skipResume` true → false
-    // on an already-mounted, already-live conversation, which re-runs this
-    // effect (it's a dependency). The guard must be set on *every* path
-    // through this effect on its FIRST run — including the skipped one — or
-    // that later false re-run reads storage and overwrites the live thread
-    // with whatever the server has persisted so far (#265 follow-up).
+    // The guard is set on *every* path through this effect on its FIRST run —
+    // including the skipped one. `skipResume` can flip true → false on a live
+    // conversation (a seed dropped after use), and that later re-run must not
+    // read storage and overwrite the live thread (#265 follow-up).
     if (historyLoaded.current) return
     historyLoaded.current = true
     if (skipResume) return
@@ -142,22 +88,20 @@ export function useChat(options?: UseChatOptions) {
     const storedId = readStoredConversationId()
     if (!storedId) return
 
-    // Set synchronously, not after the fetch resolves: if `sendMessage` fires
-    // while the fetch is in flight, it must see this id already in place and
-    // reuse it, rather than mint a second id that a slower-resolving fetch
-    // would later stomp back over (the id) while also discarding the
-    // just-sent message (the content).
+    // Set synchronously, not after the fetch resolves: a send while the fetch is
+    // in flight must reuse this id, not mint a second one. (localStorage is an
+    // external system read once on mount, which is what this effect is for.)
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setConversationId(storedId)
+    conversationIdRef.current = storedId
 
     fetchChatHistory(storedId)
       .then((turns) => {
-        // A send that happened while this fetch was in flight already owns
-        // the thread — restoring history now would discard it.
+        // A send that happened while this fetch was in flight owns the thread.
         if (hasSentRef.current) { setIsResuming(false); return }
 
-        // Stale id handling: a persisted id that no longer resolves to any
-        // history must not silently attach new messages to invisible prior
-        // context — clear it and fall back to a fresh conversation.
+        // A persisted id with no history must not silently attach new messages
+        // to invisible prior context — clear it and start fresh.
         if (!turns || turns.length === 0) {
           clearStoredConversationId()
           setConversationId(null)
@@ -165,37 +109,39 @@ export function useChat(options?: UseChatOptions) {
           return
         }
 
-        const restored: ChatMessage[] = turns.map((turn) => ({
-          id: crypto.randomUUID(),
-          role: turn.role as 'user' | 'assistant',
-          content: turn.content,
-          intent: (turn.intent as ChatMessage['intent']) ?? undefined,
-          timestamp: new Date(turn.created_at),
-        }))
-        setMessages(restored)
+        // Cards restore from the outcome the AI service recorded on the
+        // persisted turns, so a card is live only if it was never handled
+        // (#444, #490). The mapper never throws.
+        const restored = buildRestoredThread(turns, storedId)
+        setMessages(restored.messages)
+        resetPantryCards(restored)
+        resetAmendments(restored.amendmentStates)
         setIsResuming(false)
       })
       .catch(() => {
-        // A send that happened while this fetch was in flight already owns
-        // the thread — the fetch failing now doesn't make that id invalid.
         if (hasSentRef.current) { setIsResuming(false); return }
-
-        // History fetch failed — the id is unusable. Clear it rather than
-        // starting fresh with a dangling id still in storage.
+        // History fetch failed — the id is unusable. Clear it.
         clearStoredConversationId()
         setConversationId(null)
         setIsResuming(false)
       })
-  }, [skipResume])
+  }, [skipResume, resetPantryCards, resetAmendments])
 
   // ── Send message ─────────────────────────────────────────────────────────
 
   /**
    * Send a message. `context` is optional extra payload for the AI workflow
    * (e.g. `{ cooking_recipe: {...} }` after the Cook flow hands off to chat).
+   * `forcedIntent` is set by the confirm-band to deterministically route the
+   * turn without going through the classifier.
    */
   const sendMessage = useCallback(
-    (text: string, context?: Record<string, unknown> | null) => {
+    (
+      text: string,
+      context?: Record<string, unknown> | null,
+      forcedIntent?: 'recipe_card' | 'recipe_brainstorm' | null,
+      forcedIntentSource?: string | null,
+    ) => {
       const trimmed = text.trim()
       if (!trimmed || isStreaming) return
 
@@ -208,6 +154,7 @@ export function useChat(options?: UseChatOptions) {
       if (!convId) {
         convId = crypto.randomUUID()
         setConversationId(convId)
+        conversationIdRef.current = convId
         // Persist as soon as the conversation actually exists, so it becomes
         // resumable after navigation even if the user never returns before
         // sending another message.
@@ -240,6 +187,10 @@ export function useChat(options?: UseChatOptions) {
           message: trimmed,
           conversation_id: convId,
           ...(context ? { context } : {}),
+          ...(forcedIntent ? { forced_intent: forcedIntent } : {}),
+          ...(forcedIntent && forcedIntentSource
+            ? { forced_intent_source: forcedIntentSource }
+            : {}),
         },
 
         // onToken — append each token to the placeholder
@@ -262,114 +213,14 @@ export function useChat(options?: UseChatOptions) {
             response.assistant_message ||
             "I'm not sure how to help with that. Try asking about recipes or groceries!"
 
-          const proposal = response.proposal as PantryProposalData | null
-          const hasActions = !!proposal && proposal.actions.length > 0
-          const clarificationTerms = getClarificationSuggestions(response)
-          const isPantryTurn = response.intent === 'pantry_update'
-
-          // Find the nearest earlier pantry card that's still open (pending).
-          // Both vague-only turns (0 actions, new clarification pills) AND
-          // pill-tap turns (real actions from a resolved term) merge here —
-          // the goal is one card per "add session", not one card per turn.
-          //
-          // Absent from proposalStatesRef means setProposalStates hasn't
-          // flushed yet (useEffect re-sync lags one render behind the setter).
-          // Absent = never approved/rejected = still pending.
-          let mergeTargetId: string | null = null
-          if (isPantryTurn) {
-            const priorMessages = messagesRef.current
-            for (let i = priorMessages.length - 1; i >= 0; i--) {
-              const candidate = priorMessages[i]
-              if (candidate.id === assistantMsgId) continue
-              const candidateProposal = candidate.response?.proposal as
-                | PantryProposalData
-                | undefined
-              const candidateState = proposalStatesRef.current[candidate.id]
-              if (
-                candidate.intent === 'pantry_update' &&
-                (candidateProposal?.actions.length ?? 0) > 0 &&
-                (candidateState === 'pending' || candidateState === undefined)
-              ) {
-                mergeTargetId = candidate.id
-                break
-              }
-            }
-          }
+          // A pantry turn joins the nearest still-open card (one card per "add
+          // session"); the card moves forward onto this turn.
+          const mergeTargetId = findOpenCardBefore(response, assistantMsgId)
 
           setMessages((prev) => {
             if (mergeTargetId) {
-              // Move the card to this turn (the latest message) rather than
-              // leaving it anchored at the earlier turn. The user just said
-              // something new — the card should follow the conversation forward.
-              // Strip it from the old turn (null out proposal + clarifications)
-              // and attach the merged state here.
-              const targetId = mergeTargetId
-              const targetMsg = prev.find((m) => m.id === targetId)
-              const targetProposal = targetMsg?.response?.proposal as PantryProposalData | undefined
-
-              // Fix #340 display/write desync: use the edited actions from
-              // pendingProposals (which updateProposalActions patches) as the
-              // merge base — NOT targetProposal.actions from the message, which
-              // still holds the original un-edited backend values. Without this,
-              // an edit-then-merge remounts the card showing the original qty.
-              const editedBaseActions =
-                pendingProposalsRef.current[targetId]?.actions ?? targetProposal?.actions ?? []
-
-              const mergedProposal: PantryProposalData | null = targetProposal
-                ? {
-                    ...targetProposal,
-                    actions: hasActions
-                      ? mergeActions(editedBaseActions, proposal!.actions)
-                      : editedBaseActions,
-                  }
-                : null
-
-              const mergedClarifications = filterResolvedTerms(
-                mergeTermSuggestions(
-                  getClarificationSuggestions(targetMsg?.response),
-                  clarificationTerms,
-                ),
-                mergedProposal?.actions ?? [],
-              )
-
-              return prev.map((msg) => {
-                // Old card owner: strip its proposal and clarifications so no
-                // card renders there anymore. Keep the reply bubble text.
-                if (msg.id === targetId && msg.response) {
-                  return {
-                    ...msg,
-                    response: {
-                      ...msg.response,
-                      proposal: null,
-                      metadata: { ...msg.response.metadata, clarification_suggestions: [] },
-                    },
-                  }
-                }
-                // This turn: attach the merged card. Strip the verbose
-                // "(still with X from earlier...)" prefix the backend prepends —
-                // the card itself makes the context clear; the note is noise.
-                if (msg.id === assistantMsgId) {
-                  const cleanContent = (msg.content || fallbackContent)
-                    .replace(/^\([^)]*(?:still with|still don't know)[^)]*\)\s*/i, '')
-                    .trim()
-                  return {
-                    ...msg,
-                    content: cleanContent,
-                    intent: response.intent,
-                    response: {
-                      ...response,
-                      proposal: mergedProposal,
-                      metadata: {
-                        ...response.metadata,
-                        clarification_suggestions: mergedClarifications,
-                      },
-                    },
-                  }
-                }
-                return msg
-              })
+              return mergeCardForward(prev, mergeTargetId, assistantMsgId, response, fallbackContent)
             }
-
             return prev.map((msg) =>
               msg.id === assistantMsgId
                 ? {
@@ -377,73 +228,20 @@ export function useChat(options?: UseChatOptions) {
                     content: msg.content || fallbackContent,
                     intent: response.intent,
                     response,
+                    ...(response.next_action === 'confirm_choice'
+                      ? { confirmSource: trimmed }
+                      : {}),
                   }
                 : msg,
             )
           })
 
-          // The card is now owned by this turn (assistantMsgId), whether it
-          // started fresh or was merged from an earlier one. Register the
-          // pending proposal here so approve/reject callbacks resolve correctly.
-          //
-          // When merging: migrate the original card's pending proposal
-          // (mergeTargetId → assistantMsgId) so clicking "Add to Pantry" on
-          // the merged-forward card finds the accumulated actions. Without this,
-          // `pending === undefined` on the new owner and the button silently
-          // no-ops. Also layer in any new actions from this turn on top.
-          if (mergeTargetId) {
-            const targetId = mergeTargetId
-            setPendingProposals((prev) => {
-              const originalPending = prev[targetId]
-              const next = { ...prev }
-              delete next[targetId]
-              // Build the merged action list: start from the original pending
-              // actions and layer in any new actions from this turn.
-              if (originalPending) {
-                const mergedActions = hasActions
-                  ? mergeActions(originalPending.actions, proposal!.actions)
-                  : originalPending.actions
-                next[assistantMsgId] = {
-                  requestId: response.request_id ?? originalPending.requestId,
-                  actions: mergedActions,
-                }
-              } else if (
-                response.requires_review &&
-                response.intent === 'pantry_update' &&
-                proposal &&
-                'actions' in proposal
-              ) {
-                next[assistantMsgId] = {
-                  requestId: response.request_id,
-                  actions: proposal.actions,
-                }
-              }
-              return next
-            })
-            setProposalStates((prev) => {
-              const next = { ...prev }
-              delete next[targetId]
-              next[assistantMsgId] = 'pending'
-              return next
-            })
-          } else if (
-            response.requires_review &&
-            response.intent === 'pantry_update' &&
-            proposal &&
-            'actions' in proposal
-          ) {
-            setPendingProposals((prev) => ({
-              ...prev,
-              [assistantMsgId]: {
-                requestId: response.request_id,
-                actions: proposal.actions,
-              },
-            }))
-            setProposalStates((prev) => ({
-              ...prev,
-              [assistantMsgId]: 'pending',
-            }))
+          // A mid-cook amendment (#489) gets its own card state. It never merges.
+          if (response.intent === 'cooking_help' && isRecipeAmendmentProposal(response.proposal)) {
+            registerAmendment(assistantMsgId)
           }
+
+          registerPantryTurn(response, assistantMsgId, mergeTargetId)
         },
 
         // onError
@@ -455,7 +253,19 @@ export function useChat(options?: UseChatOptions) {
               msg.id === assistantMsgId
                 ? {
                     ...msg,
-                    content: `Oops! Something went wrong (${err.message}). Please try again!`,
+                    // A hung stream (the idle watchdog in streamChatMessage) reads as
+                    // what it is, not as a crash; either way Retry / Dismiss follow.
+                    content:
+                      err.name === 'ChatStreamTimeoutError'
+                        ? 'Bubbly took too long to answer. Try again?'
+                        : `Oops! Something went wrong (${err.message}). Please try again!`,
+                    // Remember exactly what was sent so Retry is identical (#847).
+                    sendFailure: {
+                      text: trimmed,
+                      context: context ?? null,
+                      forcedIntent: forcedIntent ?? null,
+                      forcedIntentSource: forcedIntentSource ?? null,
+                    },
                   }
                 : msg,
             ),
@@ -463,9 +273,50 @@ export function useChat(options?: UseChatOptions) {
         },
 
         abortController.signal,
+
+        {
+          // Chips land after the envelope (issue #498); the turn is already
+          // settled and the input unlocked by then.
+          onFollowUps: (suggestions: string[]) => {
+            setMessages((prev) =>
+              prev.map((msg) =>
+                msg.id === assistantMsgId && msg.response
+                  ? {
+                      ...msg,
+                      response: {
+                        ...msg.response,
+                        metadata: {
+                          ...msg.response.metadata,
+                          follow_up_suggestions: suggestions,
+                          follow_ups_pending: false,
+                        },
+                      },
+                    }
+                  : msg,
+              ),
+            )
+          },
+          // However the stream ended, stop waiting for chips; a reply that
+          // never got them falls back to the static set.
+          onStreamEnd: () => {
+            setMessages((prev) =>
+              prev.map((msg) =>
+                msg.id === assistantMsgId && msg.response?.metadata?.follow_ups_pending === true
+                  ? {
+                      ...msg,
+                      response: {
+                        ...msg.response,
+                        metadata: { ...msg.response.metadata, follow_ups_pending: false },
+                      },
+                    }
+                  : msg,
+              ),
+            )
+          },
+        },
       )
     },
-    [isStreaming, conversationId],
+    [isStreaming, conversationId, findOpenCardBefore, mergeCardForward, registerAmendment, registerPantryTurn],
   )
 
   // ── Cancel stream ────────────────────────────────────────────────────────
@@ -484,115 +335,102 @@ export function useChat(options?: UseChatOptions) {
     cancelStream()
     setMessages([])
     setConversationId(null)
-    setProposalStates({})
+    conversationIdRef.current = null
     clearStoredConversationId()
-    setProposalErrors({})
-    setPendingProposals({})
+    resetPantryCards(null)
+    resetAmendments({})
     historyLoaded.current = false
-  }, [cancelStream])
-
-  // ── Proposal approval/rejection ──────────────────────────────────────────
-
-  /**
-   * Approve a chat-proposed pantry update.
-   *
-   * Goes through the same `/api/ai/workflows/apply` proxy the receipt-scan
-   * confirmation flow uses (see `lib/api/scan.ts#confirmScanItems`), so chat
-   * and scan persist items via the same mechanism. The AI service registers
-   * only `POST /v1/workflows/apply` — there is no `/v1/workflows/{id}/events`
-   * route, so this must never target one.
-   *
-   * A non-success response (network error, non-2xx, or `success: false` in
-   * the envelope) must not render as approved — it flips to 'failed' with an
-   * error message and stays retryable via the same button.
-   *
-   * Retry safety: on partial failure (some actions succeeded, some failed) the
-   * response includes a `failedActions` list derived from error messages. On
-   * retry, only those failed actions are resent — the ones that already
-   * succeeded are not replayed (the backend `add` path does
-   * `new_qty = existing + qty`, so replaying would double-count).
-   */
-  const approveProposal = useCallback(async (msgId: string) => {
-    const pending = pendingProposals[msgId]
-    if (!pending) return
-
-    setProposalStates((prev) => ({ ...prev, [msgId]: 'approving' }))
-    setProposalErrors((prev) => {
-      const next = { ...prev }
-      delete next[msgId]
-      return next
-    })
-
-    try {
-      const result = await applyPantryProposal(pending.requestId, pending.actions)
-
-      if (!result.success) {
-        // If only some actions failed, update pendingProposals to hold only
-        // the failed actions so a retry doesn't double-count the ones that
-        // already succeeded.
-        if (result.failedActions && result.failedActions.length > 0) {
-          setPendingProposals((prev) => ({
-            ...prev,
-            [msgId]: { ...pending, actions: result.failedActions! },
-          }))
-        }
-        setProposalErrors((prev) => ({
-          ...prev,
-          [msgId]: result.errors[0] ?? 'Some items could not be added. Please try again.',
-        }))
-        setProposalStates((prev) => ({ ...prev, [msgId]: 'failed' }))
-        return
-      }
-
-      setProposalStates((prev) => ({ ...prev, [msgId]: 'approved' }))
-    } catch (err) {
-      setProposalErrors((prev) => ({
-        ...prev,
-        [msgId]: err instanceof Error ? err.message : 'Failed to add items. Please try again.',
-      }))
-      setProposalStates((prev) => ({ ...prev, [msgId]: 'failed' }))
-    }
-  }, [pendingProposals])
-
-  /**
-   * Update the pending actions for a proposal in place (no AI round-trip).
-   *
-   * Called by PantryProposalCard whenever the user edits a quantity/unit
-   * inline. The edited actions are what get sent to the DB on approve, not
-   * the original backend values.
-   */
-  const updateProposalActions = useCallback((msgId: string, actions: PantryProposalAction[]) => {
-    setPendingProposals((prev) => {
-      const existing = prev[msgId]
-      if (!existing) return prev
-      return { ...prev, [msgId]: { ...existing, actions } }
-    })
-  }, [])
-
-  /**
-   * Reject a chat-proposed pantry update.
-   *
-   * The AI service has no reject/skip operation for proposals (only
-   * `POST /v1/workflows/apply`, which writes to the DB) — rejection is a
-   * client-side dismissal only. It does not call the AI service, so a failed
-   * "rejection" can never happen and this is synchronous.
-   */
-  const rejectProposal = useCallback((msgId: string) => {
-    setProposalStates((prev) => ({ ...prev, [msgId]: 'rejected' }))
-  }, [])
+  }, [cancelStream, resetPantryCards, resetAmendments])
 
   // ── Chip tap send (interrupts streaming) ────────────────────────────────
   // Clarification pill taps need to send even while a prior response is
   // streaming — the user has already seen enough to respond. Abort the
   // current stream first so sendMessage's isStreaming guard doesn't block it.
+  //
+  // `context` (issue #651, §1c/§4) forwards a stamped pill's request context
+  // (e.g. `{ meal_followup: true }`) straight through to `sendMessage` — set
+  // only by the resolver, never from model output.
   const sendChipMessage = useCallback(
-    (text: string) => {
+    (text: string, context?: Record<string, unknown> | null) => {
       if (streamAbortRef.current) {
         streamAbortRef.current.abort()
         streamAbortRef.current = null
         setIsStreaming(false)
       }
-      sendMessage(text)
+      sendMessage(text, context)
+    },
+    [sendMessage],
+  )
+
+  // ── Failed send: Retry / Dismiss (#847) ──────────────────────────────────
+
+  /** Drop a failed reply and the user bubble that triggered it; returns what was sent. */
+  const takeFailedSend = useCallback((failedId: string) => {
+    const list = messagesRef.current
+    const at = list.findIndex((m) => m.id === failedId)
+    const failure = at >= 0 ? list[at].sendFailure : undefined
+    if (!failure) return null
+    const userId = list[at - 1]?.role === 'user' ? list[at - 1].id : null
+    setMessages((prev) => prev.filter((m) => m.id !== failedId && m.id !== userId))
+    return failure
+  }, [])
+
+  /**
+   * Resend a failed turn: the identical text, context and forced intent, once.
+   * The failed pair is replaced by the fresh send, so the thread keeps a single
+   * user bubble for it.
+   */
+  const retryFailedSend = useCallback(
+    (failedId: string) => {
+      if (isStreaming) return
+      const failure = takeFailedSend(failedId)
+      if (!failure) return
+      sendMessage(failure.text, failure.context, failure.forcedIntent, failure.forcedIntentSource)
+    },
+    [isStreaming, takeFailedSend, sendMessage],
+  )
+
+  /**
+   * Drop a failed turn without resending; returns its text so the page can put it back in the input.
+   *
+   * The AI service stored the user turn before the reply failed, so Dismiss also
+   * asks it to delete that unanswered turn (#871); otherwise it returns on reload.
+   * The dismissed text goes along so the service deletes only a matching turn.
+   * Fire and forget: if the call fails the bubble is still gone and the turn is
+   * simply restored on the next reload, as it was before.
+   */
+  const dismissFailedSend = useCallback(
+    (failedId: string): string | null => {
+      const failure = takeFailedSend(failedId)
+      if (!failure) return null
+      const convId = conversationIdRef.current
+      if (convId) {
+        dismissUnansweredTurn(convId, failure.text).catch((err: unknown) => {
+          console.warn('[useChat] Could not delete the dismissed turn:', err)
+        })
+      }
+      return failure.text
+    },
+    [takeFailedSend],
+  )
+
+  // ── Confirm-band send ────────────────────────────────────────────────────
+  // Called when the user taps a confirm-band button. Aborts any in-flight
+  // stream (same as sendChipMessage), then sends the button label as the
+  // visible user turn with forced_intent set so the backend bypasses the
+  // classifier entirely and routes deterministically.
+  const sendConfirmChoice = useCallback(
+    (
+      label: string,
+      forcedIntent: 'recipe_card' | 'recipe_brainstorm',
+      source?: string | null,
+    ) => {
+      if (streamAbortRef.current) {
+        streamAbortRef.current.abort()
+        streamAbortRef.current = null
+        setIsStreaming(false)
+      }
+      sendMessage(label, null, forcedIntent, source)
     },
     [sendMessage],
   )
@@ -602,14 +440,22 @@ export function useChat(options?: UseChatOptions) {
     isStreaming,
     isResuming,
     conversationId,
-    proposalStates,
-    proposalErrors,
+    proposalStates: pantry.proposalStates,
+    proposalErrors: pantry.proposalErrors,
+    proposalFailedNames: pantry.proposalFailedNames,
+    amendmentStates: amendments.amendmentStates,
+    amendmentErrors: amendments.amendmentErrors,
     sendMessage,
     sendChipMessage,
+    sendConfirmChoice,
+    retryFailedSend,
+    dismissFailedSend,
     cancelStream,
     startNewChat,
-    approveProposal,
-    rejectProposal,
-    updateProposalActions,
+    approveProposal: pantry.approveProposal,
+    rejectProposal: pantry.rejectProposal,
+    updateProposalActions: pantry.updateProposalActions,
+    applyAmendment: amendments.applyAmendment,
+    dismissAmendment: amendments.dismissAmendment,
   }
 }

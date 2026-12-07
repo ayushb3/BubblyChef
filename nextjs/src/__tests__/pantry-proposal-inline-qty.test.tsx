@@ -13,10 +13,18 @@
  */
 
 import { act, renderHook } from '@testing-library/react'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import PantryProposalCard from '@/components/chat/PantryProposalCard'
 import { useChat } from '@/hooks/useChat'
 import type { PantryProposalData, ChatResponse, PantryProposalAction } from '@/types/chat'
+
+// useChat invalidates the ['bubbles'] query on proposal approval (#520) —
+// it needs a QueryClientProvider to render.
+function wrapper({ children }: { children: React.ReactNode }) {
+  const client = new QueryClient()
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>
+}
 
 // ─── Module mocks ─────────────────────────────────────────────────────────────
 
@@ -194,11 +202,88 @@ describe('ActionRow inline qty editor — onChange', () => {
   })
 })
 
+// ─── 2b. Failed card: editor on the failed rows only (#677 §2) ────────────────
+
+describe('failed card — inline editor follows failedNames', () => {
+  const eggs: PantryProposalAction = {
+    action_type: 'use',
+    item: { name: 'eggs', quantity: 2, unit: 'item' },
+    confidence: 0.9,
+  }
+  // Capitalised on purpose: the failedNames key is trim().toLowerCase().
+  const spinach: PantryProposalAction = {
+    action_type: 'use',
+    item: { name: 'Spinach', quantity: 1, unit: 'handful' },
+    confidence: 0.9,
+  }
+  const proposal = makeProposal([eggs, spinach])
+
+  function card(
+    state: 'pending' | 'approving' | 'approved' | 'failed',
+    failedNames?: string[],
+  ) {
+    return (
+      <PantryProposalCard
+        proposal={proposal}
+        onApprove={jest.fn()}
+        onReject={jest.fn()}
+        state={state}
+        error="Units don't match (handful vs g), edit the unit for: Spinach"
+        failedNames={failedNames}
+      />
+    )
+  }
+
+  it('walks pending -> failed -> approving -> approved', async () => {
+    const { rerender } = render(card('pending'))
+    // A real unit ("handful") gets no editor on a pending card.
+    expect(screen.queryByRole('textbox', { name: /unit for spinach/i })).not.toBeInTheDocument()
+
+    rerender(card('failed', ['spinach']))
+    const spinachUnit = screen.getByRole('textbox', { name: /unit for spinach/i })
+    expect(spinachUnit).toHaveValue('handful')
+    expect(spinachUnit).not.toBeDisabled()
+    // Eggs shows its editor (unit "item") but it already applied: read-only.
+    expect(screen.getByRole('textbox', { name: /unit for eggs/i })).toBeDisabled()
+    expect(screen.getByRole('spinbutton', { name: /quantity for eggs/i })).toBeDisabled()
+
+    rerender(card('approving', ['spinach']))
+    expect(screen.getByRole('textbox', { name: /unit for spinach/i })).toBeDisabled()
+
+    rerender(card('approved'))
+    await waitFor(() => {
+      expect(screen.queryByRole('textbox', { name: /unit for spinach/i })).not.toBeInTheDocument()
+    })
+    // The eggs row (unit "item") keeps its editor for the life of the row by
+    // design (`wasEverEditable`, frozen at mount), on main too. It is inert.
+    expect(screen.getByRole('textbox', { name: /unit for eggs/i })).toBeDisabled()
+  })
+
+  it('a first approve (no failedNames yet) does not open any editor', () => {
+    render(
+      <PantryProposalCard
+        proposal={makeProposal([spinach])}
+        onApprove={jest.fn()}
+        onReject={jest.fn()}
+        state="approving"
+      />
+    )
+    expect(screen.queryByRole('textbox', { name: /unit for spinach/i })).not.toBeInTheDocument()
+  })
+
+  it('a failed card with failedNames undefined leaves every row editable', () => {
+    render(card('failed', undefined))
+    expect(screen.getByRole('textbox', { name: /unit for spinach/i })).not.toBeDisabled()
+    expect(screen.getByRole('textbox', { name: /unit for eggs/i })).not.toBeDisabled()
+    expect(screen.getByRole('spinbutton', { name: /quantity for eggs/i })).not.toBeDisabled()
+  })
+})
+
 // ─── 3. Edited values reach the DB write via useChat ─────────────────────────
 
 describe('useChat — edited qty/unit flows through to applyPantryProposal', () => {
   it('sends edited actions when the user changes qty/unit before approving', async () => {
-    const { result } = renderHook(() => useChat())
+    const { result } = renderHook(() => useChat(), { wrapper })
 
     // Simulate a chat response with a "1 item" default for eggs
     const response = baseResponse({
@@ -236,7 +321,7 @@ describe('useChat — edited qty/unit flows through to applyPantryProposal', () 
   })
 
   it('sends original backend values when the user does not edit', async () => {
-    const { result } = renderHook(() => useChat())
+    const { result } = renderHook(() => useChat(), { wrapper })
 
     const response = baseResponse({
       proposal: {
@@ -264,7 +349,7 @@ describe('useChat — edited qty/unit flows through to applyPantryProposal', () 
   })
 
   it('updateProposalActions is a no-op when msgId has no pending proposal', () => {
-    const { result } = renderHook(() => useChat())
+    const { result } = renderHook(() => useChat(), { wrapper })
     // Should not throw for an unknown msgId
     act(() => {
       result.current.updateProposalActions('unknown-id', [
@@ -289,7 +374,7 @@ describe('useChat — edited qty/unit flows through to applyPantryProposal', () 
    * reflect the edit (Eggs = 12 dozen, Milk = 2 litres).
    */
   it('edit-then-merge: displayed proposal and applied actions both reflect the user edit', async () => {
-    const { result } = renderHook(() => useChat())
+    const { result } = renderHook(() => useChat(), { wrapper })
 
     // Turn 1: Eggs with the backend's "1 item" default
     const turn1Response = baseResponse({

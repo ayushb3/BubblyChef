@@ -31,7 +31,7 @@ def _load_fixtures() -> dict[str, Any]:
             "run `python tests/capture_intent_fixtures.py` first",
             allow_module_level=True,
         )
-    with _FIXTURES_PATH.open() as f:
+    with _FIXTURES_PATH.open(encoding="utf-8") as f:
         return json.load(f)  # type: ignore[no-any-return]
 
 
@@ -96,7 +96,8 @@ async def test_intent_snapshot(input_text: str, fixture_data: dict[str, Any]) ->
     with _mock_ai(fixture_data):
         result = await classify_intent(_base_state(input_text))
 
-    assert result["intent"] == expected_intent, (
+    acceptable = expected_intent if isinstance(expected_intent, list) else [expected_intent]
+    assert result["intent"] in acceptable, (
         f"Expected {expected_intent!r}, got {result['intent']!r} for {input_text!r}"
     )
     assert result.get("intent_confidence", 0) >= 0.7

@@ -1,5 +1,11 @@
 # BubblyChef — Roadmap
 
+> **Superseded.** The plan of record is now
+> [`docs/plans/2026-12-01-kitchen-answers-prd.md`](docs/plans/2026-12-01-kitchen-answers-prd.md)
+> (Kitchen Answers PRD, 2026-12-01), which replaced the 2026-09-29 signature PRD (itself
+> the successor of the 2026-09-23 friend-ready PRD).
+> This file is kept for history only and is no longer updated.
+
 ## Vision
 
 A Sanrio-inspired pantry + recipe assistant grounded in your actual kitchen.

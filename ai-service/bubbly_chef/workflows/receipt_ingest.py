@@ -5,17 +5,26 @@ This graph parses OCR-extracted receipt text into structured
 pantry update proposals.
 """
 
+import asyncio
 import logging
 from datetime import date
 
 from langgraph.graph import END, StateGraph
 
 from bubbly_chef.api.deps import get_ai_manager
+from bubbly_chef.domain.normalizer import (
+    normalize_food_name,
+    normalize_to_base_unit,
+    resolve_category,
+)
 from bubbly_chef.models.base import ProposalEnvelope
 from bubbly_chef.models.pantry import (
     PantryProposal,
 )
-from bubbly_chef.domain.normalizer import normalize_food_name, normalize_to_base_unit, resolve_category
+from bubbly_chef.prompts.ingest import (
+    RECEIPT_PARSE_SYSTEM_PROMPT,
+    RECEIPT_PARSE_USER_PROMPT_TEMPLATE,
+)
 from bubbly_chef.tools.expiry import get_expiry_heuristics
 from bubbly_chef.workflows.ingest_spine import (
     build_actions_from_normalized,
@@ -28,58 +37,6 @@ from bubbly_chef.workflows.state import (
 )
 
 logger = logging.getLogger(__name__)
-
-
-# =============================================================================
-# LLM Prompts
-# =============================================================================
-
-RECEIPT_PARSE_SYSTEM_PROMPT = """\
-You are a precise grocery-item extractor for receipt OCR text.
-
-Receipt text is often messy with abbreviations, prices, and store-specific formatting.
-Your job is to extract the actual food/grocery items.
-
-Rules:
-1. Extract only food/grocery items. Skip non-food lines (tax, totals, store headers, bag fees,
-   loyalty points, etc.) — but DO NOT filter by keyword; use context and your own judgment.
-2. All items from a receipt are "add" actions (purchases).
-3. Extract quantities when visible.
-4. Guess the food category: one of produce, dairy, meat, seafood, frozen, canned,
-   dry_goods, condiments, beverages, snacks, bakery, other.
-5. Handle common receipt abbreviations (e.g., "ORG" = organic, "GAL" = gallon,
-   "LB" = pound, "CT" = count, "PK" = pack).
-6. If quantity is unclear, default to 1.
-7. PRESERVE the product name — expand abbreviations but keep the full product identity
-   (e.g., "ITALIAN BOMBA HOT PEPPER" stays "Italian Bomba Hot Pepper", not "pepper";
-   "ORG CANE SUGAR" becomes "Organic Cane Sugar", not "sugar";
-   "MILK CHOC ALMONDS" becomes "Milk Chocolate Almonds", not "milk").
-8. Return a SEPARATE confidence score for each individual item (0.0–1.0), based on how
-   clearly that specific line could be read and interpreted — not a single score for all.
-9. Set source_line to the raw receipt line this item was extracted from.
-10. Set price to the item's price if visible, otherwise null."""
-
-
-RECEIPT_PARSE_USER_PROMPT_TEMPLATE = """Parse the following receipt text into grocery items:
-
-"{text}"
-
-This receipt text may contain:
-- Item names (possibly abbreviated)
-- Prices
-- Quantities
-- Tax, totals, headers, and non-food lines (skip these)
-
-For each food item extract:
-- name: full product name (expand abbreviations, preserve product identity)
-- quantity: numeric amount (default 1)
-- unit: unit of measurement
-- category: one of produce, dairy, meat, seafood, frozen, canned, dry_goods,
-  condiments, beverages, snacks, bakery, other
-- action: always "add" for receipt items
-- confidence: per-item confidence 0.0–1.0 (how clearly this specific line read)
-- source_line: the exact raw receipt line this item came from
-- price: item price as a number, or null if not visible"""
 
 
 # =============================================================================
@@ -101,6 +58,15 @@ async def parse_receipt_llm(state: WorkflowState) -> WorkflowState:
             "confidence": 0.0,
         }
 
+    # Per-request budget (issue #481): the scan route hands us what is left
+    # of its wall-clock budget after OCR. None = unbounded (callers with no
+    # upstream leg); <= 0 = already exhausted, so don't start an AI call
+    # whose result the client will never see.
+    parse_timeout = state.get("parse_timeout_seconds")
+    if parse_timeout is not None and parse_timeout <= 0:
+        logger.warning("Receipt parse skipped: request budget exhausted before parse")
+        return _parse_timed_out(state, parse_timeout)
+
     llm = get_ai_manager()
     prompt = (
         RECEIPT_PARSE_SYSTEM_PROMPT
@@ -109,17 +75,27 @@ async def parse_receipt_llm(state: WorkflowState) -> WorkflowState:
     )
 
     try:
-        result = await llm.complete(
+        completion = llm.complete(
             prompt=prompt,
             response_schema=LLMParseResult,
             temperature=0.1,
         )
+        # One wall-clock cap around the whole call. AIManager.complete retries
+        # structured-output failures internally (up to 2) and falls back
+        # Gemini -> Ollama; wait_for encloses all of that and cancels the
+        # in-flight request on expiry, so the retries live inside the budget
+        # instead of multiplying it.
+        if parse_timeout is not None:
+            result = await asyncio.wait_for(completion, timeout=parse_timeout)
+        else:
+            result = await completion
 
         if not isinstance(result, LLMParseResult):
             return {
                 **state,
                 "parsed_items": [],
                 "parse_error": "LLM returned non-structured response",
+                "warnings": state.get("warnings", []) + [PARSE_FAILED_WARNING],
                 "errors": state.get("errors", []) + ["LLM returned non-structured response"],
                 "confidence": 0.0,
                 "requires_review": True,
@@ -146,19 +122,57 @@ async def parse_receipt_llm(state: WorkflowState) -> WorkflowState:
             **state,
             "parsed_items": parsed_items,
             "parse_error": None,
+            "is_receipt": result.is_receipt,
             "confidence": adjusted_confidence,
         }
 
+    except TimeoutError:
+        logger.error(f"Receipt parse timed out after {parse_timeout:.1f}s budget")
+        return _parse_timed_out(state, parse_timeout)
     except Exception as e:
         logger.error(f"LLM error: {e}")
         return {
             **state,
             "parsed_items": [],
             "parse_error": str(e),
+            "warnings": state.get("warnings", []) + [PARSE_FAILED_WARNING],
             "errors": state.get("errors", []) + [f"LLM error: {e}"],
             "confidence": 0.0,
             "requires_review": True,
         }
+
+
+# User-safe copy for a parse that ran out of budget. Carries no provider
+# name, model id or exception text (#396) — it is forwarded to the client as
+# a warning so a timed-out scan is not a silent "0 items".
+PARSE_TIMEOUT_WARNING = (
+    "Reading the receipt took too long and item extraction was cut short. "
+    "Please try again."
+)
+
+# User-safe copy for any other parse-leg failure — a provider error, a rate
+# limit, or a structured-output response the parser couldn't use (issue
+# #510). Same #396 constraint as PARSE_TIMEOUT_WARNING: no provider name,
+# model id or exception text. Deliberately distinct wording from the timeout
+# warning so the two failure shapes stay distinguishable if a caller wants to
+# branch on the message; today the client only checks presence.
+PARSE_FAILED_WARNING = (
+    "We couldn't read the items on this receipt. Please try again or add them manually."
+)
+
+
+def _parse_timed_out(state: WorkflowState, parse_timeout: float | None) -> WorkflowState:
+    """State after the LLM parse leg ran out of its per-request budget (#481)."""
+    budget = f"{parse_timeout:.1f}s" if parse_timeout is not None else "unbounded"
+    return {
+        **state,
+        "parsed_items": [],
+        "parse_error": f"Receipt parse timed out (budget {budget})",
+        "warnings": state.get("warnings", []) + [PARSE_TIMEOUT_WARNING],
+        "errors": state.get("errors", []) + [f"Receipt parse timed out (budget {budget})"],
+        "confidence": 0.0,
+        "requires_review": True,
+    }
 
 
 def clean_receipt_items(state: WorkflowState) -> WorkflowState:
@@ -325,6 +339,7 @@ async def run_receipt_ingest(
     ocr_text: str,
     store_name: str | None = None,
     purchase_date: str | None = None,
+    parse_timeout_seconds: float | None = None,
 ) -> ProposalEnvelope[PantryProposal]:
     """
     Run the receipt ingest workflow and return a proposal envelope.
@@ -333,6 +348,9 @@ async def run_receipt_ingest(
         ocr_text: OCR-extracted text from receipt
         store_name: Optional store name for context
         purchase_date: Optional purchase date (YYYY-MM-DD)
+        parse_timeout_seconds: Wall-clock cap for the LLM parse leg (issue
+            #481) — what is left of the scan request's budget after OCR.
+            None leaves it unbounded.
 
     Returns:
         ProposalEnvelope containing the pantry update proposal
@@ -354,6 +372,7 @@ async def run_receipt_ingest(
         "confidence": 0.0,
         "field_confidences": {},
         "requires_review": True,
+        "parse_timeout_seconds": parse_timeout_seconds,
     }
 
     # Run the graph

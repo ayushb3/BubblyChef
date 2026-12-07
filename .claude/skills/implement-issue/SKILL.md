@@ -14,6 +14,14 @@ the skill.
 Do exactly one issue per invocation. If asked to "clear the queue", run this
 skill once per issue, not as a batch.
 
+**Prefer the scripted loop.** `.claude/workflows/agent-loop.js` runs the same
+lifecycle with fixed control flow: it adds a failing-test-first step for bugs, an
+Opus decision agent for ambiguity, a running-app `verify` step, a fresh-context
+review, and it acts as `bubblychef-bot` so its PRs are attributable. Run it with the
+Workflow tool (`name: "agent-loop"`, `args: {issue: <n>}`).
+Use this skill instead only when working an issue interactively with Ayush, and in
+that case still open the PR as the bot (`WORKFLOW.md` §7, "The agent loop").
+
 ## Run budget — check as you go, not at the end
 
 Unattended, the failure mode is a run that never admits it's stuck. Stop and take
@@ -27,7 +35,7 @@ the give-up path below when any of these trips:
   or the approach is wrong.
 - **More than roughly an hour of wall clock**, or your context filling with tool
   output rather than orchestration decisions (§5 PM hygiene).
-- **The ticket needs something you cannot do** — credentials, a production
+- **The ticket needs something you cannot do** — credentials, a destructive
   migration (see §3.1), or a judgment call the issue doesn't settle.
 
 These are ceilings, not targets. Most tickets finish well under all of them.
@@ -85,6 +93,27 @@ If the acceptance criteria are actually unclear once you read it, it was
 mislabelled — comment saying why, relabel `needs-info`, and pick the next issue
 instead of guessing.
 
+### 1.1 Feasibility check — before any delegation (WORKFLOW.md §5)
+
+Before spawning a dev role, answer two questions from the issue body and its
+comments. Either "yes" means **don't spawn**:
+
+1. **Blocked?** Does the issue or a comment say "blocked by", "depends on", or
+   "after #N", where #N is still open? Check with `gh issue view N --json state`.
+   If so, pick the blocker if it's `ready-for-agent`, otherwise skip.
+2. **Needs the human?** Can it only be finished by changing v1 scope or spending
+   money? If so, comment the question, relabel `needs-info`, and skip. Any other
+   open product question is yours: decide it, log the decision and the
+   alternative in the sprint doc, and build.
+
+If the change touches CI, the gates or agent config (`.github/`,
+`.claude/{settings.json,hooks,agents,workflows}`, `scripts/agent-gates/`,
+`scripts/merge/`), build it and name the PR in the sprint doc. A migration still
+follows §3.1.
+
+Record the outcome in one line when you report ("feasibility: clear" or which
+question stopped it).
+
 ## 2. Branch
 
 Off the current default branch (`main`), per WORKFLOW.md §4:
@@ -119,8 +148,9 @@ Route by ownership boundary (`.claude/agents/` + `docs/agents/roles/`):
 | `nextjs/src/components/**`, design system, motion, a11y | `ui-ux` |
 | Tests / e2e / DoD review | `qa-reviewer` |
 
-- If an issue spans two roles, it's a **feature-level** change (see §6) — delegate
-  each slice to its owning role, one at a time, and keep the boundaries clean.
+- If an issue spans two roles, delegate each slice to its owning role, one at a
+  time, and keep the boundaries clean. It is still one PR: one per vertical
+  feature, not one per slice.
 - **One level of delegation only** (WORKFLOW.md §5). Dev roles do **not** spawn
   their own subagents. If a role reports the task is too big to do in one session,
   that's a signal the ticket was under-sliced — say so and stop; don't grow a
@@ -128,44 +158,75 @@ Route by ownership boundary (`.claude/agents/` + `docs/agents/roles/`):
 - Where there's a natural test seam, tell the dev role to use `/tdd`. Reviewing
   is `/code-review` (§7), run before the PR.
 
-### 3.1 Hard stop: database migrations
+### 3.1 Database migrations: apply before merge
 
-**If the work adds or changes a file under `supabase/migrations/`, this PR cannot
-merge from an agent session under any circumstance — including a sub-PR that §6
-would otherwise let you mark ready and merge on green.**
+**If the work adds or changes a file under `supabase/migrations/`, the migration
+must be applied to the hosted database before the PR merges.** `main`
+auto-deploys to Vercel. If the PR merges first, the code goes live against a
+schema that lacks the column, and every affected request fails until the SQL
+runs. PR #293 hit exactly this ordering problem with
+`00007_add_pantry_events.sql`, and PR #655 would have broken every recipe save.
 
-Applying a migration needs a Postgres password or a Supabase personal access
-token. An agent session has neither: `ai-service/.env` carries PostgREST API keys,
-and PostgREST has no arbitrary-SQL endpoint. So the migration cannot be applied,
-and therefore cannot be verified. Meanwhile `main` auto-deploys to Vercel —
-merging first puts code live against a schema that lacks the table, and every
-affected request 500s until a human runs the SQL.
+Agent sessions can apply additive migrations themselves through the Supabase
+CLI. Ayush asked for this on 2026-09-29 ("install supabase cli so you can
+handle it going forward"), then installed the CLI and linked the project with
+his own login. The CLI runs on that login token, so it needs no password.
 
-This is not hypothetical. PR #293 hit exactly this ordering problem with
-`00007_add_pantry_events.sql`.
+**Push as late as possible.** Write the migration with the code, but apply it
+only once gates are green and `/code-review` and the Claude review say
+mergeable, then run `verify`. Verify usually needs the new schema, so the push
+normally happens just before verify, after review. If anything after the push
+asks for a schema change (a verify finding, or a later review round), step 6
+applies: fix forward, never edit.
 
-When a migration is in scope:
+1. **Say so up front.** Put it in the PR title or the summary's first line, and
+   add a **Migration** section to the PR body: the filename, what it does in two
+   or three lines, and whether it is **additive** (new table, new nullable column,
+   new index, or a function whose name doesn't exist yet) or **destructive**
+   (drops, renames, type changes, data rewrites, new NOT NULL columns without a
+   default, `CREATE OR REPLACE` of an existing function, view or policy — with
+   one shared database, replacing a body is a live behaviour change — or
+   `ENABLE ROW LEVEL SECURITY` on an existing table, which locks everyone out
+   until its policies exist).
+2. **Link the worktree** if it isn't linked yet:
+   ```bash
+   supabase link --project-ref obmbwuqwpvntxhhbdfsg < /dev/null
+   ```
+3. **Dry run**, and confirm that only your migration would be pushed:
+   ```bash
+   supabase db push --linked --dry-run
+   ```
+   If older migrations show up as pending, the history has drifted. Check each
+   one's footprint with a read-only query before running
+   `supabase migration repair --status applied <versions> --linked`. Never
+   repair a migration you haven't confirmed is really in the database. If
+   nothing is pending, including your own migration, check the PR body's
+   Migration section: it was already applied in an earlier round, so skip to
+   step 4's confirmation.
+4. **Apply it, additive migrations only:**
+   ```bash
+   supabase db push --linked --yes
+   ```
+   Then confirm with `supabase migration list`, and with a read-only
+   `supabase db query --linked -f check.sql` (a subcommand in CLI 2.118+), that
+   the change exists. Record in the PR body's Migration section that it was
+   applied, and when.
+5. **Destructive migrations stay with the human.** Deleting or rewriting data is
+   still a human call (ADR 0004). Don't push one. Put the SQL in the PR body, say
+   what it would destroy, and wait.
+6. **Never edit a migration that has been pushed.** Re-pushing the same version
+   does nothing, so an edited file would silently drift from the live schema.
+   If review wants a change after the push, add a new migration
+   (`000NN_fix_...`) that makes it. If the PR is abandoned after the push, land
+   the migration file itself on `main` in a one-file PR, so the repo describes
+   the live schema. Reverting it instead (dropping what it added) is destructive,
+   so that choice is the human's under step 5: propose it in the PR, don't push
+   it. Either way, the migrations in `main` and the live schema must end up
+   agreeing.
 
-1. Write it, and say so in the PR title or the first line of the summary.
-2. Add a **Migration** section to the PR body: filename, what it does in two or
-   three lines, and whether it is additive or destructive.
-3. Treat the PR as feature-level regardless of how many role boundaries it
-   touches.
-4. Tell the human it needs applying **before** merge, and give both routes — the
-   Supabase dashboard SQL Editor, or `supabase db push`.
-5. Do not merge. Do not `gh pr ready`. Wait.
-
-You can check whether a table already exists without any of the missing
-credentials, which is worth doing before assuming the work is needed:
-
-```bash
-curl -s -o /dev/null -w "%{http_code}" \
-  "$BUBBLY_SUPABASE_URL/rest/v1/<table>?select=id&limit=1" \
-  -H "apikey: $BUBBLY_SUPABASE_SECRET_KEY" \
-  -H "Authorization: Bearer $BUBBLY_SUPABASE_SECRET_KEY"
-```
-
-`200` means it exists; `404` with `PGRST205` means it does not. Read-only.
+There is one database. Local development and the deployed app share it, so an
+applied migration is live for both at once. That's why only additive changes are
+applied from an agent session.
 
 ## 4. Quality gates (before any commit)
 
@@ -183,6 +244,17 @@ errors; otherwise skip it — do not block the PR on it.
 Only run the gates relevant to what changed (a `nextjs`-only change doesn't need
 `pytest`), but never skip a gate that covers touched code. If a gate fails, the
 issue is **not** done — keep the dev role on it; do not open the PR.
+
+### 4.1 Pre-PR edge-case review (WORKFLOW.md §7)
+
+Before opening the PR, **you** (the orchestrator, not the dev role) get a
+**fresh-context Opus review** of the branch's diff. Run the `code-review` skill, or
+spawn a reviewer with `model: opus` that has seen none of the implementation. The
+dev role can't do this itself: `code-review` spawns two sub-agents, and dev roles
+have no `Agent` tool. Send the findings back to the dev role to fix. Tell it to hunt edge cases, not style. The classes that cost
+review rounds before: key casing, duplicates, cross-user data leaking through
+caches, null or missing fields, and ordering. For every finding, fix the class,
+then grep the diff for siblings of the same pattern before pushing.
 
 ## 5. Open a draft PR
 
@@ -219,12 +291,12 @@ in prose):
 - Keep it reviewable on a phone (§6): no pasted logs, diffs, or transcripts —
   link the CI run and artifacts instead.
 
-Open it as **draft**. It stays draft until you have *watched CI finish* — see §6.
+Open it as **draft**. It stays draft until CI on it is green — see §6.
 Creating the PR is not the end of the run.
 
 ## 6. Autonomy gate (WORKFLOW.md §6)
 
-**Wait for CI before deciding anything.** Pushing and opening the PR takes
+**Wait for CI before doing anything else.** Pushing and opening the PR takes
 seconds; the checks take minutes. Do not end the run at `gh pr create` — poll
 until the checks on the head commit have actually completed:
 
@@ -232,29 +304,42 @@ until the checks on the head commit have actually completed:
 gh pr checks <n> --watch    # blocks until every check finishes
 ```
 
-Then:
+**Then mark it ready.** `claude-review.yml`'s review job requires `draft ==
+false` — a draft PR is never reviewed, however green its checks are. Once checks
+are green:
 
-- **Sub-PR** (a scoped slice of a larger parent ticket, one role's ownership):
-  CI green + a legible summary on the PR → `gh pr ready <n>`, and it may merge
-  autonomously. No human wait.
-- **Feature-level / large PR** (closes a top-level spec ticket, or crosses more
-  than one role's ownership boundary): leave it as **draft**, post the summary,
-  and **stop for the human**. Do not merge.
-- **CI red, either bucket:** it is not done. Back to §3 with the failure; fix and
-  push. Never mark ready on red.
+```bash
+gh pr ready <n>
+```
 
-When unsure which bucket an issue is in, treat it as feature-level and wait.
+**Wait for the `claude[bot]` review** that going ready triggers, then read it in
+full, inline comments included (§7 "Reading the review"). `needs changes`: fix
+the findings, sweep for the same pattern elsewhere, push — a bot-authored PR
+re-reviews on every push, so nothing extra is needed to get a fresh look.
+`needs a human`: stop and report why.
 
-**A migration overrides all three bullets.** If the diff touches
-`supabase/migrations/`, it stays draft and waits for the human however small,
-single-boundary or green it is. See §3.1.
+Once the review says `looks mergeable` for the head — or for an earlier commit
+where everything since only merged `main` in — **merge it yourself**; nothing
+waits for the human. All three must hold:
 
-**If the run ends before CI finishes** — the session is cut short, the watch
-times out — leave the PR as draft and say so explicitly in the handoff: *"draft
-pending CI, sub-PR, ready to flip when green."* A draft PR left silently behind
-green CI reads as "the agent judged this needs a human", which is the opposite of
-what happened. Only the deliberate cases above — feature-level, CI red, and a
-migration — may leave a PR in draft on purpose.
+- every required check is green;
+- the latest `claude[bot]` review says `looks mergeable` for the head, or for an
+  earlier commit where everything since only merged `main` in;
+- for anything a user could see or trigger, `verify` passed on the final commit.
+
+Merge with a real merge commit, one PR at a time: if `main` has moved, update the
+branch, wait for CI again, then `gh pr merge <n> --merge`.
+
+**A migration adds one condition to this.** If the diff touches
+`supabase/migrations/`, the migration must already be applied to the hosted
+database (§3.1 steps 3–4) before you merge. A destructive migration stays draft
+and waits for the human however small or green it is (§3.1 step 5).
+
+**If the run ends before it can merge** — the session is cut short, the watch
+times out, the review hasn't landed — leave the PR as draft (or ready but still
+awaiting review) and say so explicitly in the handoff: *"pending CI/review,
+ready to merge when green."* A draft PR left silently behind green CI reads as
+"the agent judged this needs a human", which is the opposite of what happened.
 
 ## Worked example (do not implement here)
 
@@ -264,11 +349,13 @@ spurious unit conflicts" — labelled `bug`, `backend`, `ready-for-agent`.
 1. Pick: top of the `ready-for-agent` bug list, no open PR/branch for it.
 2. Branch: `fix/issue-223-size-adjective-units` off `main`.
 3. Delegate to **`backend`** — it's entirely in `ai-service/**` (the
-   normalizer / cook-matcher unit handling). Single role → not feature-level.
+   normalizer / cook-matcher unit handling).
 4. Gates: `cd ai-service && pytest && ruff check bubbly_chef/`. No `nextjs`
    change, so `tsc` is not needed; `mypy --strict` skipped (not a gate).
 5. Draft PR titled `fix: don't treat size adjectives as units (#223)`, body has
    `Fixes #223` on its own line.
-6. Single role, bounded bug → this is a **sub-PR**: watch `gh pr checks --watch`,
-   then `gh pr ready` + auto-merge on green. If the run ends first, the PR stays
-   draft and the handoff says "pending CI".
+6. Watch `gh pr checks --watch` until green, run `verify` since the fix is
+   user-visible, then `gh pr ready` — that's what triggers the Claude review.
+   Read it, fix or dispute any findings, then merge once it says `looks
+   mergeable`. If the run ends first, the PR stays draft (or ready, pending
+   review) and the handoff says "pending CI/review".

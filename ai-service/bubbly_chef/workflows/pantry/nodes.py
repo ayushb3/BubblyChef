@@ -1,5 +1,5 @@
 """
-Pantry workflow nodes extracted from chat_ingest.py.
+Pantry workflow nodes extracted from the chat router (workflows/router.py).
 
 These are the pure node functions for the pantry-update path of the
 chat router graph. They operate on WorkflowState (not a sub-state) so
@@ -8,7 +8,6 @@ they can be dropped directly into the existing StateGraph.
 
 import logging
 from datetime import date
-from typing import cast
 from uuid import uuid4
 
 from bubbly_chef.ai.manager import NoProviderAvailableError
@@ -27,6 +26,13 @@ from bubbly_chef.models.pantry import (
     PantryProposal,
     PantryUpsertAction,
 )
+from bubbly_chef.prompts.pantry import (
+    PANTRY_PARSE_SYSTEM_PROMPT,
+    PANTRY_PARSE_USER_PROMPT,
+    SUGGEST_SPECIFICS_SYSTEM_PROMPT,
+    SUGGEST_SPECIFICS_USER_PROMPT,
+)
+from bubbly_chef.repository.supabase_repo import get_repository
 from bubbly_chef.tools.expiry import get_expiry_heuristics
 from bubbly_chef.workflows.state import (
     LLMClarificationResult,
@@ -38,36 +44,6 @@ from bubbly_chef.workflows.state import (
 )
 
 logger = logging.getLogger(__name__)
-
-
-# =============================================================================
-# LLM Prompts (pantry-specific)
-# =============================================================================
-
-PANTRY_PARSE_SYSTEM_PROMPT = """You are a grocery/pantry item extractor.
-
-Extract ALL grocery items mentioned in the text. For each item:
-- name: the item name (e.g., "milk", "eggs", "bread")
-- quantity: numeric amount (default 1 if not specified)
-- unit: unit of measurement (e.g., "gallon", "dozen", "lb", "item")
-- category: food category (produce, dairy, meat, seafood, frozen,
-  canned, dry_goods, condiments, beverages, snacks, bakery, other)
-- action: "add" for purchases, "remove" for items used/thrown out,
-  "use" for partial consumption
-- confidence: how confident you are about this item (0-1)
-
-Rules:
-1. Be conservative - only extract items you're confident about
-2. Default quantity to 1 if unclear
-3. Default unit to "item" if not specified
-4. Be specific with categories
-5. Mark low confidence (< 0.7) for ambiguous items"""
-
-PANTRY_PARSE_USER_PROMPT = """Extract grocery items from:
-
-"{text}"
-
-Return a list of items with name, quantity, unit, category, action, and confidence."""
 
 
 # =============================================================================
@@ -605,22 +581,69 @@ def review_gate(state: WorkflowState) -> WorkflowState:
     # this, each pantry-update turn reads as if it started a brand new
     # conversation.
     session = state.get("session") or {}
-    pending = cast(PendingProposalMemory, session.get("pending_proposal") or {})
+    raw_pending = session.get("pending_proposal")
+    pending = (
+        PendingProposalMemory.model_validate(raw_pending)
+        if isinstance(raw_pending, dict)
+        else PendingProposalMemory()
+    )
     current_names_lower = {action.item.name.lower() for action in actions}
     current_generic_lower = {term.lower() for term in generic_pantry_terms}
 
+    # Genuinely still-pending items (the #307-followup mechanism --
+    # `pending.item_names`, e.g. a proposal awaiting confirmation) always
+    # surface: they are unresolved regardless of what this turn is about.
     still_pending_items = [
         name
-        for name in pending.get("item_names", [])
+        for name in pending.item_names
         if name.lower() not in current_names_lower
     ]
+    # `pending.continuity_item_names` (#370) is a SEPARATE, already-*proposed*
+    # set from a recent clean turn -- kept only as short-lived context, not
+    # as something still awaiting resolution. It is surfaced only when THIS
+    # turn is itself ambiguous (has its own generic_pantry_terms) and is
+    # actually trying to resolve something against them, i.e. issue #370's
+    # own repro ("I have apples and eggs" -> "some dairy"). An ordinary add
+    # with nothing of its own to resolve must stay silent about them
+    # (orchestrator review on PR #600, finding 1).
+    #
+    # Wording (orchestrator third-round review on PR #600, inline comment on
+    # nodes.py:628; Ayush's call): a clean turn only *proposes* items --
+    # `review_gate -> suggest_specifics -> finalize_pantry -> update_session`
+    # has no apply node, and the frontend still requires an explicit Approve
+    # tap even for a high-confidence proposal. "you already added X" would
+    # assert something the backend can't know -- the user may never have
+    # approved it. "earlier you mentioned X" is true either way.
+    #
+    # Dedupe (orchestrator third-round review, finding 3): the same name can
+    # land in both buckets -- e.g. a clean add of "apples", then a later
+    # review turn that re-adds "apples" alongside a genuinely-unclear term.
+    # still_pending_items (below) wins in that overlap, since it reflects
+    # this session's most current, authoritative merge of what's actually
+    # still outstanding; continuity_item_names is a stale snapshot from an
+    # earlier clean turn by comparison. Without this, the note would name
+    # the same item under two different, contradictory claims in one
+    # sentence.
+    still_pending_lower = {name.lower() for name in pending.item_names}
+    already_added_items = (
+        [
+            name
+            for name in pending.continuity_item_names
+            if name.lower() not in current_names_lower
+            and name.lower() not in still_pending_lower
+        ]
+        if generic_pantry_terms
+        else []
+    )
     still_unclear_terms = [
         term
-        for term in pending.get("unclear_terms", [])
+        for term in pending.unclear_terms
         if term.lower() not in current_generic_lower
     ]
 
     note_clauses = []
+    if already_added_items:
+        note_clauses.append(f"earlier you mentioned {', '.join(already_added_items)}")
     if still_pending_items:
         note_clauses.append(f"still with {', '.join(still_pending_items)} from earlier in this chat")
     if still_unclear_terms:
@@ -641,18 +664,6 @@ def review_gate(state: WorkflowState) -> WorkflowState:
         if requires_review
         else WorkflowStatus.COMPLETED.value,
     }
-
-
-SUGGEST_SPECIFICS_SYSTEM_PROMPT = """You help a grocery/pantry app turn vague terms into
-concrete suggestions. For each vague term below, list 3-5 concrete, commonly-bought
-grocery items it could plausibly mean. Be specific (e.g. "onion", "broccoli", not
-"vegetable"). Keep each suggestion to 1-3 words."""
-
-SUGGEST_SPECIFICS_USER_PROMPT = """The user said: "{text}"
-
-These terms from that message were too vague to add to their pantry directly: {terms}
-
-For each term, suggest 3-5 concrete grocery items it could mean."""
 
 
 async def suggest_specifics(state: WorkflowState) -> WorkflowState:
@@ -698,7 +709,55 @@ async def suggest_specifics(state: WorkflowState) -> WorkflowState:
         return {**state, "clarification_suggestions": []}
 
 
-def finalize_pantry_proposal(state: WorkflowState) -> WorkflowState:
+async def _lot_notes(user_id: str, actions: list[PantryUpsertAction]) -> list[str]:
+    """One sentence per `remove` or `use` action that reaches several lots (#711).
+
+    Applying a remove clears every lot of the food, so the card says how many go
+    and what they are. A use only gets a sentence when it would draw on a lot
+    under a different name than the user said (the same grouping that makes
+    `remove onion` reach `organic onion`). Best effort: a lookup that fails or
+    finds one lot (or none) adds nothing, and never blocks the proposal.
+    """
+    targets = [
+        (a.item.name, a.action_type)
+        for a in actions
+        if a.action_type in (ActionType.REMOVE, ActionType.USE)
+    ]
+    if not targets or not user_id:
+        return []
+    notes: list[str] = []
+    try:
+        repo = await get_repository()
+        for name, action_type in targets:
+            lots = await repo.find_food_lots(user_id, name)
+            if len(lots) < 2:
+                continue
+            # Lots are grouped by synonym-normalised name, so a lot can carry a
+            # different name ("organic onion"): say so, it is part of what is touched.
+            renamed = any(lot.name.strip().lower() != name.strip().lower() for lot in lots)
+            described = "; ".join(
+                f"{lot.quantity:g} {lot.unit}"
+                + (f" of {lot.name}" if lot.name.strip().lower() != name.strip().lower() else "")
+                + (f", expires {lot.expiry_date.isoformat()}" if lot.expiry_date else "")
+                for lot in lots
+            )
+            if action_type == ActionType.REMOVE:
+                notes.append(
+                    f"You have {len(lots)} lots of {name} ({described}); removing it clears all "
+                    f"{len(lots)} lots."
+                )
+            elif renamed:
+                notes.append(
+                    f"You have {len(lots)} lots of {name} ({described}); using it takes from "
+                    "fresh lots first, soonest expiry first, and expired lots last."
+                )
+    except Exception as e:
+        logger.warning(f"Could not look up lots for a pantry proposal: {e}")
+        return []
+    return notes
+
+
+async def finalize_pantry_proposal(state: WorkflowState) -> WorkflowState:
     """
     Node: Create final PantryProposal from state.
     """
@@ -711,6 +770,15 @@ def finalize_pantry_proposal(state: WorkflowState) -> WorkflowState:
         dedup_applied=bool(state.get("pantry_snapshot")),
         normalization_applied=True,
     )
+
+    notes = await _lot_notes(state.get("user_id") or "", actions)
+    if notes:
+        message = state.get("assistant_message", "")
+        return {
+            **state,
+            "proposal": proposal,
+            "assistant_message": " ".join([message, *notes]).strip(),
+        }
 
     return {
         **state,

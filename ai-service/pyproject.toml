@@ -16,6 +16,12 @@ requires-python = ">=3.11"
 # re-run the full test suite against the frozen versions before committing.
 dependencies = [
     "fastapi>=0.110.0",
+    # Temporary cap: opentelemetry-api 1.46 deprecated `opentelemetry._logs`, and
+    # fastapi's telemetry module (0.164+) then calls get_logger with arguments the
+    # 1.46 shim rejects, which breaks every streamed route
+    # (test_chat_stream_returns_sse). Lift it once fastapi or opentelemetry fixes
+    # that clash upstream. Production installs requirements.lock, unaffected.
+    "opentelemetry-api<1.46",
     "uvicorn[standard]>=0.27.0",
     "pydantic>=2.0",
     "pydantic-settings>=2.0",
@@ -38,6 +44,9 @@ dependencies = [
     "python-multipart>=0.0.9",
     "recipe-scrapers>=15.0",
     "tenacity>=8.0",
+    # Error reporting (Kitchen Answers PRD, "Production before friends"). A no-op
+    # unless BUBBLY_SENTRY_DSN is set; see bubbly_chef/observability.py.
+    "sentry-sdk[fastapi]>=2.0,<3",
 ]
 
 [project.optional-dependencies]

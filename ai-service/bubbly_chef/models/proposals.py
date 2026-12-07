@@ -2,10 +2,10 @@
 
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Any
+from typing import Annotated, Any, Literal, Union
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 
 class HandoffKind(StrEnum):
@@ -25,6 +25,7 @@ class HandoffProposal(BaseModel):
     the actual data yet.
     """
 
+    proposal_type: Literal["handoff"] = "handoff"
     kind: HandoffKind = Field(description="Type of handoff (receipt, product, recipe)")
     instructions: str = Field(description="User-friendly instructions for what to do next")
     required_inputs: list[str] = Field(
@@ -122,6 +123,41 @@ class ReviewEvent(BaseModel):
     })
 
 
+class FailedRow(BaseModel):
+    """One pantry row that failed on the latest apply attempt, with the values
+    that were SENT (edits included), so a restored card shows what a retry sends."""
+
+    key: str = Field(description="proposal_action_key of the row's name")
+    name: str
+    quantity: float | None = None
+    unit: str | None = None
+
+
+class ProposalReview(BaseModel):
+    """The recorded outcome of a pantry proposal turn (issue #444).
+
+    Stored at `conversation_history.metadata.proposal_review` on the assistant
+    `pantry_update` turn; `proposal` itself stays the pristine original offer.
+    """
+
+    status: Literal["applied", "failed", "rejected"]
+    applied_keys: list[str] = Field(
+        default_factory=list,
+        description="Cumulative, never shrinks: keys of THIS turn's rows that applied",
+    )
+    failed: list[FailedRow] = Field(
+        default_factory=list, description="This turn's rows that failed on the LATEST attempt"
+    )
+    error: str | None = Field(
+        default=None, description="First error of the latest attempt, or null"
+    )
+    chain_request_ids: list[str] = Field(
+        default_factory=list,
+        description="turn_request_ids of the LATEST apply or reject, oldest first",
+    )
+    updated_at: datetime
+
+
 class IntentClassification(BaseModel):
     """
     Result of LLM intent classification.
@@ -202,6 +238,25 @@ class GeneralChatResponse(BaseModel):
     )
 
 
+class FollowUpSuggestions(BaseModel):
+    """Structured output for the follow-up-chip pass (issue #498).
+
+    Produced after a chat / cooking-help prose reply is complete, from the
+    reply itself, so the chips under the message reflect what was actually
+    said rather than a fixed per-intent set.  Carries the same field as
+    ``GeneralChatResponse.follow_up_suggestions``; the reply is not
+    regenerated, so ``response_text`` is deliberately absent.
+    """
+
+    follow_up_suggestions: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Two or three short follow-up questions, in the user's voice, that "
+            "follow directly from the content of the reply. Plain text only."
+        ),
+    )
+
+
 class RecipeIngredientAmendment(BaseModel):
     """A single ingredient in a user-amended recipe ingredient list."""
 
@@ -233,3 +288,111 @@ class RecipeAmendmentDetection(BaseModel):
         default=None,
         description="Short human-readable summary of what changed (1-2 sentences)",
     )
+
+
+class RecipeAmendmentProposal(BaseModel):
+    """Chat proposal for a mid-cook amendment to the pinned recipe's ingredients.
+
+    This is what ``cooking_help_response`` emits into ``state["proposal"]`` when
+    the amendment-detection pass (:class:`RecipeAmendmentDetection`) reports a
+    real change.  It is a member of the discriminated proposal union, so it
+    round-trips through ``AnyProposalAdapter`` like every other proposal.
+
+    Distinct from :class:`bubbly_chef.models.cook.CookProposal`, which is the
+    pantry-deduction proposal returned by ``POST /v1/recipes/cook``.  Applying
+    an amendment to that deduction is a separate ticket; this type only carries
+    the reviewed payload.
+
+    Wire shape: ``is_amendment`` / ``amended_ingredients`` / ``change_summary``
+    match the detection schema so the frontend's existing duck-typing keeps
+    working; ``proposal_type`` is added alongside rather than replacing them.
+    """
+
+    proposal_type: Literal["recipe_amendment"] = "recipe_amendment"
+    is_amendment: bool = Field(
+        default=True,
+        description="Always True for an emitted proposal; kept for wire compatibility",
+    )
+    amended_ingredients: list[RecipeIngredientAmendment] = Field(
+        min_length=1,
+        description="Full amended ingredient list replacing the pinned recipe's",
+    )
+    change_summary: str | None = Field(
+        default=None,
+        description="Short human-readable summary of what changed (1-2 sentences)",
+    )
+    recipe_id: str | None = Field(
+        default=None,
+        description="Pinned recipe id the amendment applies to (None if the pin has no id)",
+    )
+    recipe_title: str | None = Field(
+        default=None, description="Pinned recipe title, for display"
+    )
+
+    @classmethod
+    def from_detection(
+        cls,
+        detection: RecipeAmendmentDetection,
+        *,
+        recipe_id: str | None = None,
+        recipe_title: str | None = None,
+    ) -> "RecipeAmendmentProposal | None":
+        """Convert an LLM detection result into a proposal.
+
+        Returns ``None`` when the detection is not an amendment or carries no
+        ingredients, so callers can fall through to the prose-only path.
+        """
+        if not detection.is_amendment or not detection.amended_ingredients:
+            return None
+        return cls(
+            amended_ingredients=list(detection.amended_ingredients),
+            change_summary=detection.change_summary,
+            recipe_id=recipe_id,
+            recipe_title=recipe_title,
+        )
+
+
+# ---------------------------------------------------------------------------
+# Discriminated proposal union
+# ---------------------------------------------------------------------------
+# Imported here (not at top) to avoid circular imports with pantry/recipe/cook/meal.
+from bubbly_chef.models.cook import CookProposal  # noqa: E402
+from bubbly_chef.models.meal import MealOptionsProposal, MealProposal  # noqa: E402
+from bubbly_chef.models.pantry import PantryProposal  # noqa: E402
+from bubbly_chef.models.recipe import RecipeCardProposal  # noqa: E402
+
+ProposalUnion = (
+    PantryProposal
+    | HandoffProposal
+    | RecipeCardProposal
+    | CookProposal
+    | RecipeAmendmentProposal
+    | MealOptionsProposal
+    | MealProposal
+)
+"""Bare union of all concrete proposal types.
+
+Use this in TypedDict fields and plain ``isinstance`` checks.  For
+discriminated-union validation (e.g. round-tripping ``model_dump()`` dicts),
+use :data:`AnyProposal` / :data:`AnyProposalAdapter` instead.
+"""
+
+AnyProposal = Annotated[
+    Union[
+        PantryProposal,
+        HandoffProposal,
+        RecipeCardProposal,
+        CookProposal,
+        RecipeAmendmentProposal,
+        MealOptionsProposal,
+        MealProposal,
+    ],
+    Field(discriminator="proposal_type"),
+]
+"""Discriminated union of all concrete proposal types.
+
+Use ``AnyProposalAdapter.validate_python(data)`` to reconstruct a concrete
+proposal from a plain dict (e.g. a round-tripped ``model_dump()``).
+"""
+
+AnyProposalAdapter: TypeAdapter[AnyProposal] = TypeAdapter(AnyProposal)

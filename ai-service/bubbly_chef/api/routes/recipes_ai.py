@@ -14,8 +14,16 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from bubbly_chef.api.auth import get_current_user_id
-from bubbly_chef.models.cook import CookConfirmRequest, CookProposal
+from bubbly_chef.models.cook import CookConfirmRequest, CookProposal, MealCookIngredient
 from bubbly_chef.repository.supabase_repo import get_repository
+from bubbly_chef.services.allergen_guard import AllergenViolation, allergen_refusal_message
+from bubbly_chef.services.expiry_priority import get_stored_expiry_priority
+from bubbly_chef.services.food_exclusions import get_stored_food_exclusions
+from bubbly_chef.services.meal_cook import (
+    apply_collapsed_deductions,
+    correlate_expired,
+    resolve_supplied_ingredients,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +78,7 @@ async def generate_recipe(
     try:
         from bubbly_chef.api.deps import get_ai_manager
         from bubbly_chef.services.recipe_generator import generate_recipe as gen_recipe
+        from bubbly_chef.workflows.recipe.exclusions import apply_food_exclusions
 
         ai_manager = get_ai_manager()
 
@@ -91,15 +100,25 @@ async def generate_recipe(
         if request.servings:
             constraints["servings"] = request.servings
 
+        # Profile allergies (a hard "never") and dislikes (#500): the prompt is the
+        # first line of defence, `gen_recipe`'s allergen guard the second.
+        applied = apply_food_exclusions(
+            constraints, await get_stored_food_exclusions(user_id), request.prompt
+        )
+
         result = await gen_recipe(
             prompt=request.prompt,
             pantry_items=pantry_items,
             ai_manager=ai_manager,
-            constraints=constraints if constraints else None,
+            constraints=applied.constraints if applied.constraints else None,
+            allergies=applied.allergies,
+            expiry_priority=await get_stored_expiry_priority(user_id),
         )
 
         return {
-            "recipe": result.recipe.model_dump(mode="json") if hasattr(result.recipe, "model_dump") else result.recipe,
+            "recipe": result.recipe.model_dump(mode="json")
+            if hasattr(result.recipe, "model_dump")
+            else result.recipe,
             "ingredients_status": [
                 s.model_dump(mode="json") if hasattr(s, "model_dump") else s
                 for s in (result.ingredients_status or [])
@@ -110,6 +129,11 @@ async def generate_recipe(
             "pantry_match_score": result.pantry_match_score,
         }
 
+    except AllergenViolation as e:
+        raise HTTPException(
+            status_code=422,
+            detail=allergen_refusal_message(e.allergens, "that recipe"),
+        ) from e
     except Exception as e:
         logger.error(f"Recipe generation failed: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Recipe generation failed: {str(e)}") from e
@@ -132,26 +156,65 @@ async def refine_recipe(
 
     try:
         from bubbly_chef.api.deps import get_ai_manager
-        from bubbly_chef.services.recipe_generator import generate_recipe as gen_recipe
         from bubbly_chef.models.recipe import RecipeCard
+        from bubbly_chef.services.recipe_generator import generate_recipe as gen_recipe
+        from bubbly_chef.workflows.recipe.nodes import (
+            carry_dietary_tags,
+            refine_dietary_constraints,
+        )
 
         ai_manager = get_ai_manager()
 
         # Build a RecipeCard from the dict for the previous_recipe param
-        previous_recipe = RecipeCard(**request.recipe) if request.recipe else None
+        recipe_row = dict(request.recipe) if request.recipe else {}
+        # A saved recipe row carries its diet in `tags`; map it to
+        # `dietary_tags` the way recipe_card_from_row does (strings only) so the
+        # refine diet check can read it (#544).
+        raw_tags = recipe_row.get("tags")
+        if not recipe_row.get("dietary_tags") and isinstance(raw_tags, list):
+            recipe_row["dietary_tags"] = [t for t in raw_tags if isinstance(t, str)]
+        previous_recipe = RecipeCard(**recipe_row) if recipe_row else None
 
         repo = await get_repository()
         pantry_items = await repo.get_all_pantry_items(user_id)
+
+        # No session and no carried field here, so keep the stored diet except
+        # what the tweak adds or the saved recipe's ingredients contradict.
+        decision = await refine_dietary_constraints(
+            user_id, request.prompt, None, previous_recipe, library=True
+        )
 
         result = await gen_recipe(
             prompt=request.prompt,
             pantry_items=pantry_items,
             ai_manager=ai_manager,
+            constraints=decision.constraints,
             previous_recipe=previous_recipe,
+            allergies=list(decision.allergies),
         )
 
+        # The generator never emits tags. Carry the saved recipe's own onto the
+        # refined card (minus any the tweak set aside) so the library's next
+        # refine of it still finds the tag that protects its diet (#544).
+        if isinstance(result.recipe, RecipeCard) and not result.recipe.dietary_tags:
+            result.recipe = result.recipe.model_copy(
+                update={
+                    "dietary_tags": carry_dietary_tags(
+                        previous_recipe, request.prompt, decision.diets_set_aside_now
+                    )
+                }
+            )
+
         return {
-            "recipe": result.recipe.model_dump(mode="json") if hasattr(result.recipe, "model_dump") else result.recipe,
+            # `diets_set_aside` / `exclusions_set_aside` are chat-session state;
+            # the library has no session.
+            "recipe": (
+                result.recipe.model_dump(
+                    mode="json", exclude={"diets_set_aside", "exclusions_set_aside"}
+                )
+                if hasattr(result.recipe, "model_dump")
+                else result.recipe
+            ),
             "ingredients_status": [
                 s.model_dump(mode="json") if hasattr(s, "model_dump") else s
                 for s in (result.ingredients_status or [])
@@ -159,8 +222,16 @@ async def refine_recipe(
             "missing_count": result.missing_count,
             "have_count": result.have_count,
             "pantry_match_score": result.pantry_match_score,
+            # Set when the user's own saved recipe still carries a profile allergen
+            # (#500): the card is kept as they made it and the library says so.
+            "allergy_warning": result.allergy_warning,
         }
 
+    except AllergenViolation as e:
+        raise HTTPException(
+            status_code=422,
+            detail=allergen_refusal_message(e.allergens, "that change"),
+        ) from e
     except Exception as e:
         logger.error(f"Recipe refinement failed: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Recipe refinement failed: {str(e)}") from e
@@ -175,6 +246,18 @@ class CookRequest(BaseModel):
     """Request body for POST /v1/recipes/cook."""
 
     recipe_id: str = Field(description="UUID of the recipe to cook")
+    ingredients: list[str | MealCookIngredient] | None = Field(
+        default=None,
+        min_length=1,
+        max_length=100,
+        description=(
+            "The list as cooked (#489): the recipe's ingredients after a confirmed mid-cook "
+            "amendment. When set, THIS list is matched against the pantry instead of the stored "
+            "row's (same override a meal dish takes on POST /v1/meals/cook, #654). The saved "
+            "recipe is still looked up -- for ownership and title -- and never written. Objects "
+            "are used verbatim; strings are parsed."
+        ),
+    )
 
 
 @router.post(
@@ -203,17 +286,18 @@ async def cook_recipe(
 
         repo = await get_repository()
 
-        # Fetch recipe (raw dict — get_recipe returns dict)
         recipe_data = await repo.get_recipe(user_id, request.recipe_id)
         if recipe_data is None:
             raise HTTPException(status_code=404, detail="Recipe not found")
 
         pantry_items = await repo.get_all_pantry_items(user_id)
 
-        # get_recipe returns a raw Supabase dict at runtime despite the RecipeCard type hint
-        recipe_dict: dict[str, Any] = recipe_data  # type: ignore[assignment]
-        ingredients: list[dict[str, Any]] = recipe_dict.get("ingredients", [])
-        title: str = recipe_dict.get("title", "")
+        ingredients: list[Any] = recipe_data.get("ingredients", [])
+        if request.ingredients is not None:
+            # A confirmed amendment is what was actually cooked (#489): match it, not
+            # the stored row. The row is only read, for ownership and the title.
+            ingredients = resolve_supplied_ingredients(request.ingredients)
+        title: str = recipe_data.get("title", "")
 
         # Deterministic matching first; the model is only consulted for whatever
         # the synonym table cannot place, and a provider outage degrades those
@@ -225,6 +309,13 @@ async def cook_recipe(
             pantry_items=pantry_items,
             ai_manager=get_ai_manager(),
         )
+
+        # Post-hoc expiry correlation: identify which matched ingredients
+        # are backed by an expired pantry row. Shared with the meal cook
+        # route (issue #654) -- see services/meal_cook.correlate_expired.
+        expired_items = correlate_expired(proposal.matches, pantry_items)
+        proposal = proposal.model_copy(update={"expired_items": expired_items})
+
         return proposal
 
     except HTTPException:
@@ -232,6 +323,58 @@ async def cook_recipe(
     except Exception as e:
         logger.error(f"Cook proposal failed: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Cook proposal failed: {str(e)}") from e
+
+
+@router.post(
+    "/{recipe_id}/steps/ensure",
+    summary="Ensure a recipe has structured steps, deriving them the first time",
+    responses={
+        200: {"description": "Structured steps -- existing, or just derived and persisted"},
+        401: {"description": "Missing or invalid JWT"},
+        404: {"description": "Recipe not found"},
+        502: {"description": "The model is unavailable or returned invalid step metadata"},
+    },
+)
+async def ensure_recipe_steps(
+    recipe_id: str,
+    user_id: str = Depends(get_current_user_id),
+) -> dict[str, Any]:
+    """Return a recipe's structured steps, deriving and persisting them once.
+
+    Idempotent: a recipe that already has structured steps is returned as-is
+    with no model call (`derived=False`). Nothing is persisted on failure --
+    the caller falls back to the regex duration parser.
+    """
+    from bubbly_chef.api.deps import get_ai_manager
+    from bubbly_chef.services.structured_steps import (
+        RecipeNotFoundError,
+        StructuredStepsUnavailableError,
+        ensure_structured_steps,
+    )
+
+    logger.info(f"Ensure structured steps: user={user_id}, recipe={recipe_id}")
+
+    repo = await get_repository()
+    try:
+        steps, derived = await ensure_structured_steps(
+            user_id=user_id,
+            recipe_id=recipe_id,
+            repo=repo,
+            ai_manager=get_ai_manager(),
+        )
+    except RecipeNotFoundError as e:
+        raise HTTPException(status_code=404, detail="Recipe not found") from e
+    except StructuredStepsUnavailableError as e:
+        raise HTTPException(
+            status_code=502,
+            detail={"error_kind": e.error_kind, "message": e.message},
+        ) from e
+
+    return {
+        "recipe_id": recipe_id,
+        "steps": [s.model_dump(mode="json") for s in steps],
+        "derived": derived,
+    }
 
 
 @router.post(
@@ -261,34 +404,13 @@ async def cook_confirm(
         if recipe_data is None:
             raise HTTPException(status_code=404, detail="Recipe not found")
 
-        # Collapse deductions per pantry item before touching the DB.
-        #
-        # deduct_pantry_item is a read-modify-write, so two deductions naming the
-        # same item would each read the pre-deduction quantity's successor and
-        # apply separately — correct only by luck of ordering. Summing first means
-        # one write per item and a total that cannot depend on iteration order.
-        # The matcher already avoids emitting duplicates, but this endpoint is
-        # reachable with any payload a client cares to send.
-        totals: dict[str, float] = {}
-        for deduction in request.deductions:
-            item_id = str(deduction.pantry_item_id)
-            totals[item_id] = totals.get(item_id, 0.0) + deduction.deduct_qty
-
-        # deduct_pantry_item refuses a row whose base unit is unknown rather than
-        # guessing at it. Count what it actually applied — reporting the
-        # requested total would tell the user their pantry changed when those
-        # rows were deliberately left alone.
-        applied = 0
-        skipped: list[str] = []
-        for item_id, deduct_qty in totals.items():
-            if await repo.deduct_pantry_item(
-                user_id=user_id,
-                item_id=item_id,
-                deduct_qty=deduct_qty,
-            ):
-                applied += 1
-            else:
-                skipped.append(item_id)
+        # Collapse deductions per pantry item before touching the DB, then
+        # apply. Shared with the meal cook confirm route (issue #654) -- see
+        # services/meal_cook.apply_collapsed_deductions for why the collapse
+        # has to happen before any write.
+        applied, requested, skipped = await apply_collapsed_deductions(
+            repo, user_id, request.deductions
+        )
 
         # Mark recipe as cooked
         await repo.update_recipe_cooked(user_id=user_id, recipe_id=str(request.recipe_id))
@@ -296,7 +418,7 @@ async def cook_confirm(
         return {
             "success": True,
             "deductions_applied": applied,
-            "deductions_requested": len(totals),
+            "deductions_requested": requested,
             "deductions_skipped": skipped,
         }
 

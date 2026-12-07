@@ -15,6 +15,13 @@ export interface PantryItem {
   id: string
   name: string
   category: string
+  /**
+   * Kitchen location (`fridge` / `freezer` / `pantry` / `counter`): the storage
+   * place on the kitchen wall (`lib/kitchen/places.ts` maps it to Fridge /
+   * Freezer / Shelves / Basket). Shown and edited through the storage sheet and
+   * the edit sheet's Place field (issue #749). Issue #397 had removed the field
+   * while the gamified kitchen was on hold.
+   */
   location: string
   quantity: number
   unit: string

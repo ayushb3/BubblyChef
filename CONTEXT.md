@@ -15,6 +15,72 @@ A structured instruction for preparing food. Has ingredients, steps, cuisine, di
 - **Constraints**: Can be grounded in pantry (uses available ingredients + expiring items)
 - **Related**: RecipeConstraints (user preferences), ProposalEnvelope (AI-generated with confidence)
 
+### Structured step
+A recipe step with text, a short label, an ongoing label, a duration, hands-on/off and dependencies — replaces regex-guessed cook-mode timers with real ones (issue #648).
+
+- **Fields**: `text` (identical to the matching `instructions` entry), `label` (2-5 word imperative, e.g. "Boil the pasta"), `ongoing_label` (subject+verb clause for a step in progress, e.g. "the pasta boils" — required when hands-off, optional when hands-on), `duration_minutes` (1-240), `duration_estimated` (bool — true when code, not the model, supplied the duration), `hands_on` (bool), `depends_on` (indices of earlier steps in the same recipe that must finish first), `exclusive` (kitchen-limit tags, usually empty)
+- **Storage**: `recipes.steps`, a nullable JSONB column alongside the unchanged `instructions` column. `steps = null` means "not yet structured". RLS is unchanged.
+- **Validation** (Pydantic validators on `StructuredStep`, `bubbly_chef/models/recipe.py`): a missing duration is estimated from a duration phrase in the text, or else 3 minutes, and flagged `duration_estimated`; a null `depends_on` means "the previous step" and an explicit `[]` means "no dependencies"; an index that isn't strictly earlier than the step is dropped (makes a dependency cycle impossible by construction); a missing `hands_on` becomes `true`; labels are trimmed and capped; a step count that doesn't match the instruction count rejects the whole set (`steps` stays `null`, generation still succeeds).
+- **Generation**: every recipe-generation path (the grounded chat recipe, refine, `/v1/recipes/generate`) asks the model for step *metadata only* — `text` always comes from the matching `instructions` entry via `build_structured_steps`, never from the model, so the two can never drift.
+- **Lazy upgrade**: `POST /v1/recipes/{recipe_id}/steps/ensure` returns existing steps with no model call (idempotent), or derives them from `instructions` + a model metadata call, validates, persists, and returns them. A failed or invalid model call persists nothing; the caller falls back to the client-side regex timer parser.
+- **Related**: Recipe (holds `steps` alongside `instructions`), Meal timeline (issue #649, the scheduler this feeds)
+
+### Meal
+A saved or draft grouping of one main and one or two sides, with a single servings number and optional Kitchen limits (issue #650 / spec #647). It refers to its Dishes and never copies them.
+
+- **Fields**: `title`, `description`, `servings` (int), `constraints` (JSONB — kitchen limits, the mapped exclusive tags, and the RecipeConstraints echo used to regenerate sides), `is_draft`, `source_type` (default `chat`), `last_cooked_at`, `times_cooked`, `user_id`, timestamps
+- **Storage**: `meals` + `meal_dishes` (join table: `meal_id`, `recipe_id`, `user_id`, `role`, `position`), `supabase/migrations/00013_meals.sql`. `meal_dishes` cascades on either its meal or its recipe being deleted. One main per meal (a partial unique index on `role = 'main'`), unique `(meal_id, position)`, unique `(meal_id, recipe_id)`. RLS: own rows only, same shape as `recipes`.
+- **Drafts**: opening a meal from chat persists it (and any new Dish recipes) as a draft — the same pattern as a chat-generated Recipe — so it has an id, a route, and a cook session that survives reload. Saving promotes the meal and its draft dishes together.
+- **Deleting**: deleting a meal deletes it and its *draft* dish recipes, keeping saved ones. Deleting a recipe that's a meal's main deletes that meal too (a mainless meal can't stand); deleting a side recipe just removes it from the meal.
+- **The Meal timeline is not stored** — recomputed from the dishes' Structured steps and the meal's constraints, since the scheduler is deterministic.
+- **Related**: Dish, Meal option, Meal timeline, Kitchen limits, Recipe
+
+### Dish
+A Recipe playing a role (`main` | `side`) in a Meal, at a position (0 = main, 1-2 = sides). A Dish *is* a Recipe — dish identity is by recipe id only, never a copy — so the same Recipe can be a Dish in several Meals.
+
+- **Related**: Meal (holds 1-3 Dishes via `meal_dishes`), Recipe
+
+### Meal option
+One of the three lightweight outlines shown as tappable cards before the user picks a Meal to expand (issue #650 / spec #647). Holds dish names and roles, estimated total/hands-on time, pantry coverage, and a rescue flag — not yet a set of full recipes.
+
+- **Fields** (`meal_options` proposal, `intent: "meal_plan"`, `next_action: "pick_meal"`): `option_id` (stable within the conversation), `title`, `blurb`, `dishes` (role, name, key_ingredients, est_total_minutes, est_hands_on_minutes — one main first, then 1-2 sides), `est_total_minutes`, `est_hands_on_minutes`, `coverage` (`pantry_items_used`, `to_buy`), `rescues` (expiring-soon items used, `[]` when none)
+- **Computed in code, never by the model**: coverage, `to_buy`, and the rescue flag — deterministic pantry matching, staples counted as assumed.
+- **Pick**: a tap sends the option's `option_id` in `context.meal_option_id`, never fuzzy-matched from the visible message text. The backend resolves it from the three options retained in the session (next to `brainstorm_ideas`). The response is then a `meal` proposal — one full RecipeCard with Structured steps per Dish.
+- **Related**: Meal (what picking an option expands into), Dish
+
+### Fixed main
+The dish a make-it-a-meal flow keeps as the Meal's main (issue #651 PR B). The user starts from one existing dish ("Make it a meal" on a chat recipe card, a saved-recipe lookup card, or the recipe page); every Meal option then carries that dish unchanged as its main and differs only in its sides.
+
+- **Reference**: a saved Recipe is referenced by id (`context.meal_fixed_main.recipe_id`); an in-chat recipe is sent as a payload (`context.meal_fixed_main.recipe`). A draft row is never referenced by id.
+- **Pick**: the main is not regenerated. A saved main carries its `recipe_id` through to `POST /api/meals`, which links it without copying, so the Meal's main is the same Recipe the user started from.
+- **Related**: Meal option, Dish, Pill (the `meal_followup` pills keep the main; sides-only wording when a main is fixed)
+
+### Meal timeline
+The deterministic meal scheduler's output for a set of 1-3 dishes (a main plus one or two sides) — placements, display rows and cues for cooking them together. Produced by `scheduleMeal()` in `nextjs/src/lib/meal-scheduler.ts` (issue #649).
+
+- **Pure module**: no LLM call, no clock read (`Date.now()`), no I/O, no randomness — the LLM supplies step facts (durations, dependencies, hands-on/off) via Structured step, and code builds the plan. Lives in the Next.js shared library, not ai-service, so cook-along can re-plan instantly and offline-tolerantly on every +2 min or Skip tap.
+- **Algorithm**: backward, as-late-as-possible list scheduling from a common finish time — implemented as forward ("as soon as possible") resource-constrained list scheduling run on the *reversed* dependency graph, then shifted so the earliest start is 0. The cook (one hands-on step at a time, across all dishes) and each Kitchen limit tag are unary resources. Resource-contention ties are broken by critical-path length (more chained work goes first), then column order (main, side 1, side 2), then step index — the last two are what guarantee byte-identical output for the same input. Re-planning (a `progress` input of done/skipped/running steps and `+2 min` extensions) instead runs forward in real time from `now_minutes`, with past placements fixed.
+- **Guarantees** (asserted as property tests over seeded-random dish sets): no two hands-on steps overlap; dependencies are respected; no two steps sharing an exclusive tag overlap; every dish finishes within the finish window when feasible, with the actual spread reported when it isn't; identical input gives identical output; the plan is never longer than cooking the dishes one after another (an explicit sequential-plan comparison is the fallback if it ever would be); re-planning keeps past placements fixed and places nothing before `now_minutes`.
+- **Rows and cues**: one row per moment at least one dish starts a new step. A cell is `start` / `ongoing` (rendered faded, e.g. "pasta boiling · 6 min left") / `waiting` / `done`. A row gets a cue — `"While {ongoing_label}, {label}"` for the longest-remaining ongoing hands-off step (ties by column order), or `"Meanwhile, {label}"` when that step has no ongoing label — generated from labels with no second LLM call.
+- **Defensive degradation**: a missing/invalid duration defaults to 3 minutes (`estimated_duration` warning); a dish whose `depends_on` can't be trusted as given falls back to running its steps strictly in order (`sequential_fallback` warning, `degraded: true`).
+- **Anchoring**: a separate pure helper (`resolveMealAnchor()`, `meal-anchor.ts`) maps offsets to clock time, given an explicit `now` — never reads a clock itself. Start-now shows relative offsets until cooking begins; serve-at computes `start = serve_at − total_minutes` and returns `too_late` plus the earliest ready time when that's already in the past.
+- **Related**: Structured step (the input), Kitchen limits (the `exclusive` resource), the timeline table component (`MealTimelineTable`, renders this) — see also issue #647's "the deterministic meal scheduler (contract)".
+
+### Pill
+A tappable affordance rendered by `PostMessageChips` (chat) or the home screen's starter row — the umbrella term for what issue #651 calls "chips" everywhere else in the codebase (`ChipConfig`, `resolveChips`, `lib/chat-chips.ts`). Two kinds, three sources.
+
+- **Kinds**: **send** (default) — taps `onChipTap(chip)`, which sends `chip.message` as the next user turn; gets a ✎ (edit) affordance when the caller wires `onEditChip`, staging the message in the input instead of sending. **action** — taps `onChipAction(chip.action)`, one of a closed union (`save_meal` | `open_scan` | `open_meal`) that model output can never produce; never gets a ✎; omitted entirely when the caller hasn't wired a handler.
+- **Sources**: **starter** — the empty chat screen's row, ranked from `StarterContext` by `rankStarterPills()` (`lib/starter-pills.ts`); always exactly 3, slot 1 always time-of-day. **predicted** — a model-generated follow-up riding `metadata.follow_up_suggestions`, sanitised and capped by `resolveChips()`. **fallback** — the fixed per-intent set (`resolveStaticChips()`) shown when no usable predicted pills survive sanitising, or topped up alongside them.
+- **The `meal_followup` stamp**: a resolver-only `context: { meal_followup: true }` on specific send pills (never on model output) that routes a tap straight back to the `meal_plan` intent, bypassing the classifier. Lost when a pill is edited via ✎.
+- **Related**: Meal option (the pick stage a meal-plan pill can re-open), Intent (what a stamped pill overrides)
+
+### Kitchen limits
+User-stated cooking constraints, e.g. "I only have one pan" — not an equipment model (no burners/ovens/pans-as-inventory), just what the user says.
+
+- Two halves. A Structured step's `exclusive` tags say what equipment it ties up (`pan`, `oven`), whoever is cooking. The user's limits, extracted from chat as short phrases (`"one pan"` → `pan`), live on the Meal and reach the scheduler as `constraints.exclusive_tags`.
+- The Meal timeline scheduler treats a tag as a unary resource only when it is one of the user's limits. Under "one pan", two pan steps, hands-on or hands-off, never overlap and run one after the other, whichever dish they belong to. With no limit, the same steps overlap freely.
+- Stored on the meal (issue #647's `meals.constraints`), out of scope for #649 itself, which only consumes the tags already present on steps.
+
 ### Pantry
 User's inventory of food items. Tracks what's available, quantities, expiry dates, and location (storage slot).
 
@@ -29,6 +95,15 @@ Extracted user preferences that shape recipe generation. Populated from chat int
 - **Fields**: cuisine (list), max_prep_time (minutes), max_cook_time (minutes), dietary (list), skill_level, restrictions (list)
 - **Source**: LLM extracts from user query in chat workflows
 - **Usage**: Passed to score_and_rank() during recipe generation
+
+### Allergy and Dislike
+Two profile lists (`user_profiles.allergies`, `user_profiles.disliked_ingredients`, migration `00018`; issue #500) that feed `RecipeConstraints.excluded_ingredients` on every generation and chat turn. They differ in strength, and the difference is the point:
+
+- **Allergy** -- a hard "never suggest" (safety, not preference). Nothing in a message overrides it ("I know I'm allergic, do it anyway" changes nothing). Enforced twice: the prompts carry an explicit `NEVER include (allergy)` line, and a deterministic **allergen guard** (`services/allergen_guard.py`, matcher in `domain/allergens.py`) checks every card, meal outline, dish and brainstorm idea the model returns -- regenerate once naming the offence, then refuse honestly rather than return it. The model is never the only line of defence. Broad labels expand ("nuts" covers almond, cashew...; "dairy" covers cheese...). Free-text chat replies are prompt-only (no structured output to check).
+- **Dislike** -- a soft "leave out of suggestions". A message that explicitly asks for the ingredient ("add cilantro on top") wins for that reply only; "without cilantro" does not count as an ask. Rides the same set-aside rules as an exclusion the user typed (`RecipeCard.exclusions_set_aside`).
+- **Not persisted into the session**: profile-origin exclusions are re-read from the profile each turn (`constraints_to_persist` leaves them out), so dropping one from the profile takes effect immediately.
+- **Degrades**: a profile row without the columns (migration not yet applied), a missing row or an unreachable DB reads as "nothing stored" -- never an error.
+- **Related**: RecipeConstraints, Recipe (the card the guard checks), Meal option / Dish (the meal engine runs the same guard)
 
 ### ProposalEnvelope
 AI-generated structured output wrapped with confidence scores. Prevents data corruption from low-confidence AI hallucinations.

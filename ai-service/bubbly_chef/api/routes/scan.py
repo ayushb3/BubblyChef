@@ -10,6 +10,10 @@ from typing import Any
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 
 from bubbly_chef.api.auth import get_current_user_id
+from bubbly_chef.config import settings
+from bubbly_chef.models.pantry import PantryProposal
+from bubbly_chef.services.scan_budget import RequestBudget
+from bubbly_chef.services.scan_errors import classify_scan_error
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +54,12 @@ async def scan_receipt(
         f"preprocess={preprocess}, mode={preprocess_mode}"
     )
 
+    # One wall-clock budget for the whole request (issue #481). Started
+    # before preprocessing so every server-side step draws it down; the
+    # vision leg is bounded per attempt by #476 and the parse leg gets
+    # whatever is left, so the sum stays under the client's fixed abort.
+    budget = RequestBudget(settings.scan_request_budget_seconds)
+
     try:
         # Optional preprocessing
         if preprocess:
@@ -62,7 +72,8 @@ async def scan_receipt(
         from bubbly_chef.services.ocr import get_ocr_service
 
         ocr = get_ocr_service()
-        ocr_text = await ocr.extract_text(image_data)
+        # The vision leg draws from the same clock as the parse leg below.
+        ocr_text = await ocr.extract_text(image_data, time_remaining=budget.remaining)
 
         if not ocr_text.strip():
             return {
@@ -72,6 +83,7 @@ async def scan_receipt(
                 "skipped": [],
                 "total_items": 0,
                 "warnings": ["No text detected in image. Try a clearer photo."],
+                "is_receipt": True,  # no text is no verdict on the document (#856)
             }
 
         # AI parse via the unified ingest dispatcher (single ingest seam — #204).
@@ -84,8 +96,17 @@ async def scan_receipt(
             dispatcher,
         )
 
+        parse_timeout = budget.remaining()
+        logger.info(
+            f"Receipt scan: user={user_id}, OCR took {budget.elapsed():.1f}s, "
+            f"parse budget {parse_timeout:.1f}s of {budget.total_seconds:.0f}s"
+        )
         result = await dispatcher.dispatch(
-            IngestPayload(modality=IngestModality.RECEIPT, ocr_text=ocr_text)
+            IngestPayload(
+                modality=IngestModality.RECEIPT,
+                ocr_text=ocr_text,
+                parse_timeout_seconds=parse_timeout,
+            )
         )
 
         # Extract items from the proposal envelope (Pydantic model)
@@ -125,8 +146,17 @@ async def scan_receipt(
             "skipped": skipped,
             "total_items": len(actions),
             "warnings": warnings,
+            # The parse's document-kind verdict (#856): False -> the UI asks
+            # before putting anything away. Items are still returned.
+            "is_receipt": proposal.is_receipt if isinstance(proposal, PantryProposal) else True,
         }
 
     except Exception as e:
-        logger.error(f"Receipt scan failed: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Receipt scan failed: {str(e)}") from e
+        # Full internal detail (provider names, model IDs, raw exception text)
+        # is logged server-side only — never shipped to the client (#396).
+        logger.error(f"Receipt scan failed for user={user_id}: {e}", exc_info=True)
+        error_info = classify_scan_error(e)
+        raise HTTPException(
+            status_code=error_info.status_code,
+            detail={"message": error_info.message, "code": error_info.code},
+        ) from e

@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server'
 import { createClient as createServiceClient } from '@supabase/supabase-js'
 import { requireAuth, errorResponse } from '@/lib/response-helpers'
-import { mergeTags } from '@/lib/recipe-helpers'
+import { mergeTags, sanitizeSteps } from '@/lib/recipe-helpers'
+import { awardBubbles } from '@/lib/bubbles'
+import { withMealTitles } from '@/lib/meal-helpers'
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!
 const SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!
@@ -71,9 +73,12 @@ export async function GET(request: Request) {
   const limit = parseInt(searchParams.get('limit') || '50', 10)
   const offset = parseInt(searchParams.get('offset') || '0', 10)
 
+  // `meal_dishes(meals(title))` (issue #650) — flattened to `meal_titles`
+  // below, same as the single-recipe GET, so the delete confirmation can
+  // name a recipe's meals without a second round trip per recipe.
   let query = supabase
     .from('recipes')
-    .select('*', { count: 'exact' })
+    .select('*, meal_dishes(meals(title))', { count: 'exact' })
     .eq('user_id', user.id)
 
   if (search) query = query.or(`title.ilike.%${search}%,description.ilike.%${search}%`)
@@ -94,7 +99,7 @@ export async function GET(request: Request) {
   if (error) return errorResponse(error.message)
 
   return NextResponse.json({
-    recipes: data,
+    recipes: (data ?? []).map(withMealTitles),
     total_count: count || 0,
     limit,
     offset,
@@ -141,6 +146,10 @@ export async function POST(request: Request) {
       description: body.description,
       ingredients: body.ingredients || [],
       instructions: body.instructions || [],
+      // Structured steps (issue #648) — `steps` is nullable and absence means
+      // "not yet structured", same as omitting it entirely, so this is not
+      // defaulted to `[]` the way `ingredients`/`instructions` are.
+      steps: sanitizeSteps(body.steps, body.instructions),
       prep_time_minutes: body.prep_time_minutes,
       cook_time_minutes: body.cook_time_minutes,
       total_time_minutes: body.total_time_minutes,
@@ -160,6 +169,12 @@ export async function POST(request: Request) {
     .single()
 
   if (error) return errorResponse(error.message)
+
+  // Only a non-draft save counts as a real recipe save (#520) — otherwise
+  // every autosaved draft would earn bubbles before the user finished it.
+  if (!data.is_draft) {
+    await awardBubbles(user.id, 'recipe_save', data.id)
+  }
 
   return NextResponse.json(data, { status: 201 })
 }

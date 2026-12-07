@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { requireAuth, errorResponse } from '@/lib/response-helpers'
 import { enrichPantryItem, buildPantryListResponse } from '@/lib/pantry-helpers'
 import { estimateExpiry, estimateCategory, normalizeBaseUnit } from '@/lib/api/ai-proxy'
+import { awardBubbles } from '@/lib/bubbles'
 import type { PantryItemRow } from '@/lib/pantry-helpers'
 
 export async function GET(request: Request) {
@@ -46,7 +47,9 @@ export async function POST(request: Request) {
     body.category || (await estimateCategory(body.name as string)) || 'other'
 
   // Estimate an expiry when the user didn't supply one (#158) — same Python
-  // heuristic as the AI paths, via the AI service. Falls back to null on error.
+  // heuristic as the AI paths, via the AI service. If that call fails, a local
+  // deterministic estimate by category/location stands in (#705), so the row is
+  // never saved with a null expiry just because the service was down.
   const expiry =
     body.expiry_date ||
     (await estimateExpiry({
@@ -78,6 +81,13 @@ export async function POST(request: Request) {
       quantity: qty,
       unit,
       expiry_date: expiry || null,
+      // #363/#398/#439: when the client didn't supply a date, this route
+      // guessed one itself, so the flag is always true regardless of what
+      // the client sent (a blank-date row defaults its flag to `false`,
+      // which must not override a real guess). The client's flag is only
+      // honoured when the client actually supplied a date: true means
+      // catalog auto-fill (#398), false means the user typed it themselves.
+      estimated_expiry: body.expiry_date ? Boolean(body.estimated_expiry) : Boolean(expiry),
       slot_index: body.slot_index ?? null,
       quantity_base: quantity_base ?? null,
       unit_base: unit_base ?? null,
@@ -86,6 +96,8 @@ export async function POST(request: Request) {
     .single()
 
   if (error) return errorResponse(error.message)
+
+  await awardBubbles(user.id, 'pantry_add', data.id)
 
   return NextResponse.json(enrichPantryItem(data as PantryItemRow), { status: 201 })
 }

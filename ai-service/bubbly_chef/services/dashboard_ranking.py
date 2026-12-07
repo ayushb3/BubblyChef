@@ -16,25 +16,22 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
+from bubbly_chef.domain.expiry_priority import (
+    EXPIRY_SOON_DAYS,
+    EXPIRY_URGENT_DAYS,
+    expiry_band,
+)
 from bubbly_chef.domain.mealtime import meal_time_bucket
 from bubbly_chef.models.dashboard import DashboardSuggestionReason
 from bubbly_chef.models.pantry import PantryItem
 from bubbly_chef.services.cook_matcher import match_ingredients
 
-# Default expiry-urgency thresholds. Overridable via Settings
-# (dashboard_expiry_urgent_days / dashboard_expiry_soon_days) — kept as
-# defaults here too so callers that ranking directly (as the tests do) don't
-# need to thread config through.
-_DEFAULT_EXPIRY_URGENT_DAYS = 3
-_DEFAULT_EXPIRY_SOON_DAYS = 7
-
 
 def dashboard_meal_time_bucket(now: datetime | None = None) -> str:
     """Return breakfast | lunch | dinner | snack for the given (or current) time.
 
-    Delegates to `domain/mealtime.py` — the same rule
-    `workflows/recipe/nodes.py::_default_meal_type` uses to default a recipe's
-    `meal_type` — folding its "late-night snack" output into "snack" to match
+    Delegates to `domain/mealtime.py` — `meal_time_bucket`, the shared
+    hour-to-bucket rule — folding its "late-night snack" output into "snack" to match
     the vocabulary `models/recipe.py` documents (breakfast|lunch|dinner|snack).
     This is a *matching* rule (compared against a stored tag), not a wording
     rule, so it deliberately does NOT follow `HeroHome.tsx`'s greeting clock;
@@ -126,8 +123,8 @@ def rank_recipes(
     weight_expiry: float,
     weight_pantry: float,
     weight_mealtime: float,
-    expiry_urgent_days: int = _DEFAULT_EXPIRY_URGENT_DAYS,
-    expiry_soon_days: int = _DEFAULT_EXPIRY_SOON_DAYS,
+    expiry_urgent_days: int = EXPIRY_URGENT_DAYS,
+    expiry_soon_days: int = EXPIRY_SOON_DAYS,
 ) -> RankedRecipe | None:
     """Deterministically score and rank the user's saved recipes.
 
@@ -139,8 +136,9 @@ def rank_recipes(
     second matching rule; that function already handles both ingredient
     shapes (str and dict) and unit/synonym resolution.
 
-    `expiry_urgent_days`/`expiry_soon_days` default to 3/7 for callers (like
-    the tests) that rank directly; `dashboard_service.py` passes the
+    `expiry_urgent_days`/`expiry_soon_days` default to the shared expiry rule
+    (`domain/expiry_priority.py`) for callers (like the tests) that rank
+    directly; `dashboard_service.py` passes the
     `Settings`-backed values instead so they're tunable without a deploy, the
     same rationale as the score weights.
     """
@@ -181,13 +179,15 @@ def rank_recipes(
             pantry_item = pantry_by_id.get(m.pantry_item_id) if m.pantry_item_id else None
             if pantry_item is None:
                 continue
-            days = pantry_item.days_until_expiry
-            if days is None or days < 0:
-                continue
-            if days <= expiry_urgent_days:
+            band = expiry_band(
+                pantry_item.days_until_expiry,
+                urgent_days=expiry_urgent_days,
+                soon_days=expiry_soon_days,
+            )
+            if band == "urgent":
                 expiry_urgency = max(expiry_urgency, 1.0)
                 expiring_names.append(pantry_item.name)
-            elif days <= expiry_soon_days:
+            elif band == "soon":
                 expiry_urgency = max(expiry_urgency, 0.5)
 
         meal_type = str(recipe.get("meal_type") or "").lower().strip()

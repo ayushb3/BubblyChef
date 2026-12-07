@@ -5,12 +5,115 @@ Supports structured output generation with Pydantic models.
 """
 
 from abc import ABC, abstractmethod
-from collections.abc import AsyncIterator
-from typing import Any, TypeVar
+from collections.abc import AsyncIterator, Callable
+from typing import Any, Literal, TypeVar
 
 from pydantic import BaseModel
 
 T = TypeVar("T", bound=BaseModel)
+
+
+# =============================================================================
+# Failure classification (issue #514)
+# =============================================================================
+#
+# What actually went wrong on the provider side, carried alongside
+# ProviderUnavailableError / NoProviderAvailableError so callers (chat nodes,
+# /health/ai) can tell a quota failure from an auth failure from a plain
+# network blip, instead of collapsing everything into one generic message.
+
+ProviderFailureKind = Literal[
+    "rate_limited",
+    "quota_exhausted",
+    "auth",
+    "model_not_found",
+    "bad_request",
+    "overloaded",
+    "timeout",
+    "network",
+    "unknown",
+]
+
+# The one case that predates failure-kind classification: no provider is
+# configured at all (empty provider list). Never used for a configured
+# provider that merely failed — see `user_message_for_failure`.
+NOT_CONFIGURED_MESSAGE = "No AI provider is configured. Please add a Gemini API key or start Ollama."
+
+# User-facing copy per failure kind. Kept kawaii-light: no emoji, one or two
+# short sentences, never a status code or an internal word like "provider" /
+# "API" (the not-configured case is the one exception, and that text is
+# unchanged from before this issue). Edit here to change what users see —
+# everything else reads from this map.
+FAILURE_MESSAGES: dict[str, str] = {
+    "quota_exhausted": "Bubbly's AI is over its budget right now. Please try again later.",
+    "rate_limited": "The AI is busy, try again in a minute.",
+    "overloaded": "The AI is busy, try again in a minute.",
+    "auth": (
+        "Bubbly's AI can't sign in right now. The team needs to fix its key, "
+        "so please try again later."
+    ),
+    "model_not_found": "Bubbly's AI can't find the model it needs right now. Please try again later.",
+    "timeout": "Bubbly's AI is having trouble connecting, try again in a moment.",
+    "network": "Bubbly's AI is having trouble connecting, try again in a moment.",
+    "bad_request": "Bubbly's AI hit a snag, try again in a moment.",
+    "unknown": "Bubbly's AI hit a snag, try again in a moment.",
+}
+
+
+def user_message_for_failure(kind: str | None, configured: bool) -> str:
+    """The user-facing message for a given AI failure.
+
+    ``configured=False`` (no provider registered at all) always wins — it is
+    the only case allowed to say "No AI provider is configured", per #514.
+    Otherwise looks up ``kind`` in ``FAILURE_MESSAGES``, falling back to the
+    generic "unknown" copy for an unrecognised or missing kind.
+    """
+    if not configured:
+        return NOT_CONFIGURED_MESSAGE
+    return FAILURE_MESSAGES.get(kind or "unknown", FAILURE_MESSAGES["unknown"])
+
+
+def ai_error_kind_for_failure(kind: str | None, configured: bool) -> str:
+    """The machine-readable tag a chat envelope carries for an AI-error reply.
+
+    Sent as ``metadata.ai_error_kind`` (#732) so the client can tell a canned
+    failure reply from an answer, and decide whether "try again" can help.
+    ``not_configured`` stands in for the empty-provider-list case; otherwise a
+    missing kind reads as ``unknown``.
+    """
+    if not configured:
+        return "not_configured"
+    return kind or "unknown"
+
+
+def infer_kind_from_message(message: str) -> ProviderFailureKind:
+    """Best-effort fallback classification from raw error text.
+
+    Used only when a caller constructs ``ProviderUnavailableError`` /
+    ``NoProviderAvailableError`` without an explicit ``kind`` — production
+    raise sites in ``ai/gemini.py`` always pass one, classified from the
+    actual HTTP status. This exists so error text that already names the
+    problem (e.g. a bubbled-up "429 ... RESOURCE_EXHAUSTED") still gets a
+    sensible kind instead of silently defaulting to "unknown".
+    """
+    text = message.lower()
+    if "429" in text:
+        if any(term in text for term in ("quota", "billing", "resource_exhausted")):
+            return "quota_exhausted"
+        return "rate_limited"
+    if any(term in text for term in ("401", "403", "unauthenticated", "permission_denied")):
+        return "auth"
+    if "404" in text:
+        return "model_not_found"
+    if any(code in text for code in ("500", "502", "503", "504")) or "overload" in text:
+        return "overloaded"
+    if "400" in text:
+        return "bad_request"
+    if "timeout" in text:
+        return "timeout"
+    if "connection" in text or "network" in text:
+        return "network"
+    return "unknown"
 
 
 # =============================================================================
@@ -63,6 +166,7 @@ class AIProvider(ABC):
         prompt: str,
         response_schema: type[T] | None = None,
         temperature: float = 0.7,
+        max_output_tokens: int | None = None,
     ) -> T | str:
         """
         Generate a completion.
@@ -71,6 +175,9 @@ class AIProvider(ABC):
             prompt: The input prompt
             response_schema: Optional Pydantic model for structured output
             temperature: Sampling temperature (0.0 - 1.0)
+            max_output_tokens: Optional hard cap on generated tokens. ``None``
+                keeps the provider's own default. Used by the /health/ai
+                generation probe (#576) to keep each probe nearly free.
 
         Returns:
             Parsed Pydantic model if schema provided, otherwise raw string
@@ -84,18 +191,44 @@ class AIProvider(ABC):
         mime_type: str = "image/jpeg",
         response_schema: type[T] | None = None,
         temperature: float = 0.3,
+        time_remaining: Callable[[], float] | None = None,
     ) -> T | str:
         """
         Generate a completion from an image + text prompt.
 
         Default: raises NotImplementedError — providers that support vision override this.
         Callers should check supports_vision before calling.
+
+        ``time_remaining``, when given, returns the seconds left in the caller's
+        overall budget (issue #481); a provider should not start, or keep
+        waiting on, a call past it.
         """
         raise NotImplementedError(f"{self.name} does not support vision")
 
     @property
     def supports_vision(self) -> bool:
         """Whether this provider supports image input."""
+        return False
+
+    async def video_complete(
+        self,
+        prompt: str,
+        video_url: str,
+        response_schema: type[T] | None = None,
+        temperature: float = 0.3,
+    ) -> T | str:
+        """
+        Generate a completion from a video (by public URL) + text prompt.
+
+        Default: raises ProviderUnavailableError — providers that can watch a
+        video override this. Callers should check supports_video before calling
+        (issue #528).
+        """
+        raise ProviderUnavailableError(f"{self.name} does not support video", kind="bad_request")
+
+    @property
+    def supports_video(self) -> bool:
+        """Whether this provider can watch a video from its URL."""
         return False
 
     @property
@@ -166,9 +299,24 @@ class AIProviderError(Exception):
 
 
 class ProviderUnavailableError(AIProviderError):
-    """Raised when a provider is not available."""
+    """Raised when a provider is not available.
 
-    pass
+    Carries ``kind`` — what actually went wrong (rate limit, auth, model
+    missing, ...) — and the raw HTTP ``status_code`` when there was one, so
+    ``AIManager`` can surface the real failure instead of a generic message
+    (#514). Raise sites should pass an explicit, correctly-classified
+    ``kind``; when omitted it is inferred from ``message`` as a fallback.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        kind: ProviderFailureKind | None = None,
+        status_code: int | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.kind: ProviderFailureKind = kind if kind is not None else infer_kind_from_message(message)
+        self.status_code = status_code
 
 
 class StructuredOutputError(AIProviderError):
