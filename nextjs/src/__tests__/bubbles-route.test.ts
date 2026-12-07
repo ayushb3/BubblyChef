@@ -26,8 +26,31 @@ function userInZone(timeZone: string | null, setAt = '2026-01-01T00:00:00.000Z')
 }
 const mockUser = userInZone('UTC')
 
-/** Today's UTC date as YYYY-MM-DD — the route accepts anything within a day of this. */
-const today = new Date().toISOString().slice(0, 10)
+/**
+ * The pinned "now" for this file. The route reads the real clock (it only
+ * accepts a `date` within a day of the server's own date), and the streak
+ * fixtures below are all built relative to `today` — so an unpinned clock made
+ * results depend on the weekday the suite ran (it broke on Monday 2026-12-07
+ * UTC, when "yesterday" was the last day of the week under test). A fixed
+ * mid-week midday keeps every fixture away from a week boundary; the
+ * boundary cases are pinned explicitly in the 'week boundary' describe.
+ */
+const PINNED_NOW = '2026-12-02T12:00:00.000Z' // Wednesday
+
+/** Fakes only `Date` — timers/microtasks stay real so awaits behave normally. */
+const DATE_ONLY_FAKE = [
+  'nextTick', 'setImmediate', 'clearImmediate', 'setTimeout', 'clearTimeout',
+  'setInterval', 'clearInterval', 'queueMicrotask', 'performance', 'hrtime',
+  'requestAnimationFrame', 'cancelAnimationFrame', 'requestIdleCallback',
+  'cancelIdleCallback',
+] as const
+
+function freezeNow(iso: string) {
+  jest.useFakeTimers({ now: new Date(iso), doNotFake: [...DATE_ONLY_FAKE] })
+}
+
+/** Today's UTC date as YYYY-MM-DD (of the pinned clock) — the route accepts anything within a day of this. */
+let today = PINNED_NOW.slice(0, 10)
 
 const upsertMock = jest.fn(() => ({
   select: async () => ({ data: [{ id: 'evt-1' }], error: null }),
@@ -89,10 +112,16 @@ function makeSupabase(tableData: Record<string, unknown> = {}) {
 
 describe('GET /api/bubbles', () => {
   beforeEach(() => {
+    freezeNow(PINNED_NOW)
+    today = PINNED_NOW.slice(0, 10)
     jest.clearAllMocks()
     upsertMock.mockImplementation(() => ({
       select: async () => ({ data: [{ id: 'evt-1' }], error: null }),
     }))
+  })
+
+  afterEach(() => {
+    jest.useRealTimers()
   })
 
   it('does not need a date query param: the server owns the local date (#550)', async () => {
@@ -387,7 +416,12 @@ describe('GET /api/bubbles', () => {
       // item had since been deleted) — without the judge-once fix this
       // would now read clean and pay retroactively.
       const lastWeekTimestamp = withinLastCompletedWeek()
-      const previousVisitDate = addDaysToDateString(today, -1)
+      // The first day AFTER that week ended (never inside it — "yesterday"
+      // is the week's own last day when today is a Monday).
+      const previousVisitDate = addDaysToDateString(
+        weekRange(isoWeekKey(addDaysToDateString(today, -7))).end,
+        1,
+      )
       const supabase = makeSupabase({
         bubble_events: [
           { event_type: 'pantry_add', ref_key: 'item-1', created_at: lastWeekTimestamp },
@@ -477,6 +511,75 @@ describe('GET /api/bubbles', () => {
       const data2 = await res2.json()
 
       expect(data2.streak_weeks).toBe(0)
+      expect(upsertMock).not.toHaveBeenCalledWith(
+        expect.objectContaining({ event_type: 'weekly_streak' }),
+        expect.anything(),
+      )
+    })
+  })
+  /**
+   * Week-boundary pins (regression for the 2026-12-07 CI failure). The weekly
+   * streak logic is correct at the boundary; these lock that in with the
+   * clock frozen on the boundary itself instead of whatever day CI runs.
+   */
+  describe('week boundary (Sunday late / Monday early, UTC)', () => {
+    const MONDAY_EARLY = '2026-12-07T02:40:00.000Z'
+    const SUNDAY_LATE = '2026-12-06T23:30:00.000Z'
+
+    function lastWeekFor(day: string) {
+      const key = isoWeekKey(addDaysToDateString(day, -7))
+      const { start, end } = weekRange(key)
+      return { start, end, activeAt: `${addDaysToDateString(start, 2)}T12:00:00Z` }
+    }
+
+    it('a Sunday visit (last day of the week) does not lock that week out: Monday judges it for the first time and pays it', async () => {
+      freezeNow(MONDAY_EARLY)
+      const day = MONDAY_EARLY.slice(0, 10)
+      const { end, activeAt } = lastWeekFor(day)
+      expect(end).toBe('2026-12-06')
+      const supabase = makeSupabase({
+        bubble_events: [
+          { event_type: 'pantry_add', ref_key: 'item-1', created_at: activeAt },
+          { event_type: 'daily_visit', ref_key: end, created_at: `${end}T20:00:00Z` },
+        ],
+      })
+      mockRequireAuth.mockResolvedValue([supabase, mockUser])
+
+      const { GET } = await import('@/app/api/bubbles/route')
+      const res = await GET(new Request(`http://localhost/api/bubbles?date=${day}`))
+      const data = await res.json()
+
+      expect(data.streak_weeks).toBe(1)
+      expect(upsertMock).toHaveBeenCalledWith(
+        expect.objectContaining({ event_type: 'weekly_streak', ref_key: isoWeekKey(end) }),
+        expect.anything(),
+      )
+    })
+
+    it.each([
+      ['Monday early', MONDAY_EARLY],
+      ['Sunday late', SUNDAY_LATE],
+    ])('%s: a wasted week judged on an earlier visit stays unpaid', async (_label, now) => {
+      freezeNow(now)
+      const day = now.slice(0, 10)
+      const { end, activeAt } = lastWeekFor(day)
+      const supabase = makeSupabase({
+        bubble_events: [
+          { event_type: 'pantry_add', ref_key: 'item-1', created_at: activeAt },
+          {
+            event_type: 'daily_visit',
+            ref_key: addDaysToDateString(end, 1),
+            created_at: `${addDaysToDateString(end, 1)}T01:00:00Z`,
+          },
+        ],
+      })
+      mockRequireAuth.mockResolvedValue([supabase, mockUser])
+
+      const { GET } = await import('@/app/api/bubbles/route')
+      const res = await GET(new Request(`http://localhost/api/bubbles?date=${day}`))
+      const data = await res.json()
+
+      expect(data.streak_weeks).toBe(0)
       expect(upsertMock).not.toHaveBeenCalledWith(
         expect.objectContaining({ event_type: 'weekly_streak' }),
         expect.anything(),
