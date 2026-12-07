@@ -32,7 +32,12 @@ export async function ensureProfile(
       .select('*')
       .eq('user_id', user.id)
       .single()
-    return (existing as Record<string, unknown> | null) ?? null
+    if (!existing) {
+      // The collision was on the UNIQUE username, not user_id: no row for this user.
+      console.error('[ensureProfile] duplicate key but no row for user', error.code)
+      return null
+    }
+    return existing as Record<string, unknown>
   }
   if (error || !data) {
     // No PII: only the error code, never the user id or email.

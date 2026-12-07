@@ -42,6 +42,18 @@ describe('ensureProfile', () => {
     spy.mockRestore()
   })
 
+  it('logs when a duplicate key has no row for the user (username collision)', async () => {
+    const insert = jest.fn(() => ({
+      select: () => ({ single: async () => ({ data: null, error: { code: '23505' } }) }),
+    }))
+    const select = jest.fn(() => ({ eq: () => ({ single: async () => ({ data: null }) }) }))
+    const client = { from: jest.fn(() => ({ insert, select })) }
+    const spy = jest.spyOn(console, 'error').mockImplementation(() => {})
+    expect(await ensureProfile(client as never, { id: 'abcdef12-0000' })).toBeNull()
+    expect(spy).toHaveBeenCalledWith('[ensureProfile] duplicate key but no row for user', '23505')
+    spy.mockRestore()
+  })
+
   it('treats a duplicate-key insert (race) as success and returns the existing row', async () => {
     const insert = jest.fn(() => ({
       select: () => ({ single: async () => ({ data: null, error: { code: '23505' } }) }),

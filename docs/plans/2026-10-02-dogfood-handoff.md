@@ -107,7 +107,7 @@ order:
 
 Also recorded here:
 
-- **[PR #917](https://github.com/ayushb3/BubblyChef/pull/917), *settings work for guests* (fixes [issue #914](https://github.com/ayushb3/BubblyChef/issues/914)), is a DRAFT** waiting on
+- **[PR #917](https://github.com/ayushb3/BubblyChef/pull/917), *settings work for guests* (fixes [issue #914](https://github.com/ayushb3/BubblyChef/issues/914)), is open and ready for review (no longer a draft)** waiting on
   migration `00022_guest_profiles.sql`, which does `ALTER email DROP NOT NULL`
   plus `CREATE OR REPLACE handle_user_email_attached`. Ayush approved applying it
   ("apply it"), but the Supabase CLI pooler times out from this PC. Apply it
