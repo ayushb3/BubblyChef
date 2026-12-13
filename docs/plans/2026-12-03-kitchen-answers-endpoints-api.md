@@ -81,12 +81,12 @@ Three time-aware picks for the home card. No chat intent router, no LLM in the r
 - **Eligible saved recipe:** non-draft; its `meal_type` tag fits the window (untagged fits
   every window; breakfast-tagged never shows at night); names none of the profile's allergies
   or dislikes (title or ingredients, #500); uses at least one usable pantry item.
-- **Score (weeks 1–2):** `0.6 × pantry fit + 0.4 × expiry urgency`
-  (`BUBBLY_SUGGESTION_WEIGHT_PANTRY` / `_EXPIRY`). Pantry fit is the cook matcher's coverage.
+- **Score:** `0.4 × pantry fit + 0.4 × taste + 0.2 × expiry urgency`
+  (`BUBBLY_SUGGESTION_WEIGHT_PANTRY` / `_TASTE` / `_EXPIRY`). Taste is described under
+  "`/v1/taste`" below. Pantry fit is the cook matcher's coverage.
   Expiry urgency comes from the shared `score_and_rank`, so the profile's expiry priority (#502)
-  applies (Off removes it). Ties go to the most recently saved recipe. The taste term joins in
-  week 3.
-- **Fixed per window (Decision 4):** cached in-process by user + window + window date +
+  applies (Off removes it). Ties go to the most recently saved recipe.
+- **Fixed per window (Decision 4), except after a taste edit:** cached in-process by user + window + window date +
   variant. Adding a recipe mid-window doesn't change the card until the next window or a new
   `variant`. A redeploy clears the cache.
 - **"Show me others":** `variant=n` starts the ranked list 3n places in and wraps round. With 3
@@ -118,6 +118,32 @@ Storage: `recipe_feedback` (migration `00021_recipe_feedback.sql`), RLS "own row
 `recipes` and `meals`. Rows cascade away with their recipe, meal or user. Data access is in
 `ai-service/bubbly_chef/repository/feedback_repo.py`, not `supabase_repo.py`.
 
+## `/v1/taste`
+
+The taste profile behind the taste term, shown and editable (PRD, "Taste profile").
+
+- `GET /v1/taste` → `{state: "ok" | "learning", likes: [trait], removed: [trait]}`, where a trait
+  is `{kind: "cuisine" | "style" | "ingredient", key, label, recipe_count, boosted}`.
+- `PUT /v1/taste/overrides` with `{kind, key, action: "boost" | "remove" | "clear"}` → the updated
+  profile. It also drops the user's cached picks, so the next home load reflects the edit.
+
+How a recipe's taste score is made (`domain/taste.py`, constants at the top of the file):
+
+- **Signal:** saved, imported, favourited, times cooked, newest thumb, newest "would make again".
+  A meal's answer counts for each of its dishes.
+- **Parts:** the recipe's own signal (0.3), its traits (0.35), and embedding similarity to what the
+  user liked (0.35). A part with no data drops out and the rest rescale.
+- **Repeats:** a dish cooked in the last 5 days has its taste score reduced.
+- **Remove** makes a trait neutral; it is not a dislike. **Boost** scores it full.
+- A trait is shown once 2 saved recipes carry it.
+
+Embeddings are made in the background after a home load, so a new recipe joins similarity at the
+next meal window. Storage: `recipe_embeddings` and `taste_overrides` (migration
+`00023_taste_profile.sql`). Without that migration, ranking still works on signals and traits, but
+taste edits fail.
+
+Not used yet: `pantry_events`.
+
 ## Code map
 
 | Piece | File |
@@ -129,6 +155,5 @@ Storage: `recipe_feedback` (migration `00021_recipe_feedback.sql`), RLS "own row
 | Routes | `ai-service/bubbly_chef/api/routes/suggestions.py`, `feedback.py` |
 | Tests | `ai-service/tests/test_kitchen_answers_suggestions.py`, `test_kitchen_answers_feedback.py` |
 
-Not built here: a Next.js proxy route or client in `nextjs/src/lib/api/`, the card itself, and
-the week-3 taste term. The old `GET /v1/dashboard/daily` is untouched and can be retired once
+The old `GET /v1/dashboard/daily` is untouched and can be retired once
 the card ships.

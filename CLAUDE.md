@@ -217,6 +217,8 @@ POST  /v1/grocery/meal-to-buy
 # feedback, no chat router. Contract: docs/plans/2026-12-03-kitchen-answers-endpoints-api.md
 GET   /v1/suggestions                    # 3 time-aware picks (?tz=, ?variant= for "show me others")
 POST  /v1/feedback                       # thumbs + would_make_again for a recipe or meal
+GET   /v1/taste                          # "Bubbles thinks you like": inferred traits + removed ones
+PUT   /v1/taste/overrides                # boost / remove / clear one trait
 
 # Apply proposal (human-reviewed → DB)
 POST  /v1/workflows/apply

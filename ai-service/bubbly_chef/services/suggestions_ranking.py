@@ -1,8 +1,8 @@
 """Deterministic ranking of saved recipes for the home answer card (Kitchen Answers PRD).
 
 GET /v1/suggestions picks from the user's saved and imported recipes here, with
-no AI call: pantry fit plus expiry (weeks 1 and 2; the taste term joins in
-week 3). The one generated pick, when there is room for it, is the service's job
+no AI call: pantry fit, taste and expiry. Taste arrives already scored from
+`domain/taste.py`. The one generated pick, when there is room for it, is the service's job
 (`services/suggestions_service.py`), not this module's.
 
 Order of operations, per the PRD's "Ranking" section:
@@ -21,6 +21,7 @@ Pure and synchronous: no I/O, no AI.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any
@@ -29,6 +30,7 @@ from bubbly_chef.domain.allergens import allergens_named
 from bubbly_chef.domain.diet_terms import mentions
 from bubbly_chef.domain.expiry_priority import ExpiryPriority, urgency_weights
 from bubbly_chef.domain.meal_window import MealWindow, fits_window
+from bubbly_chef.domain.taste import TasteScore
 from bubbly_chef.models.pantry import PantryItem
 from bubbly_chef.services.cook_matcher import match_ingredients
 from bubbly_chef.services.dashboard_ranking import _parse_dt, _sortable_seconds
@@ -57,6 +59,7 @@ class RankedCandidate:
     uses: list[str] = field(default_factory=list)
     expiring: list[str] = field(default_factory=list)
     missing_count: int = 0
+    taste_match: str | None = None  # a liked trait it carries, e.g. "Italian"
 
 
 def ingredient_names(recipe: dict[str, Any]) -> list[str]:
@@ -150,6 +153,8 @@ def rank_saved_recipes(
     expiry_priority: ExpiryPriority,
     weight_pantry: float,
     weight_expiry: float,
+    weight_taste: float = 0.0,
+    taste: Mapping[str, TasteScore] | None = None,
     today: date | None = None,
 ) -> list[RankedCandidate]:
     """Every saved recipe that can be a pick right now, best first.
@@ -211,7 +216,12 @@ def rank_saved_recipes(
         uses = list(dict.fromkeys(name for _u, name in uses_with_urgency))
         expiring = list(dict.fromkeys(name for u, name in uses_with_urgency if u > 0))
 
-        score = weight_pantry * pantry_fit + weight_expiry * best_urgency
+        liking = (taste or {}).get(str(recipe_id), TasteScore(score=0.0))
+        score = (
+            weight_pantry * pantry_fit
+            + weight_taste * liking.score
+            + weight_expiry * best_urgency
+        )
         candidate = RankedCandidate(
             recipe_id=str(recipe_id),
             title=title,
@@ -221,6 +231,7 @@ def rank_saved_recipes(
             uses=uses,
             expiring=expiring,
             missing_count=len(proposal.missing) + short,
+            taste_match=liking.match,
         )
         saved_at = _parse_dt(recipe.get("created_at") or recipe.get("updated_at"))
         ranked.append((candidate, _sortable_seconds(saved_at)))
@@ -239,6 +250,8 @@ def why_for(candidate: RankedCandidate) -> str:
     """A few words on why a saved recipe was picked."""
     if candidate.expiring:
         return f"uses your {_join_names(candidate.expiring[:2])}"
+    if candidate.taste_match:
+        return f"you like {candidate.taste_match}"
     if candidate.missing_count == 0:
         return "you have everything for it"
     if candidate.uses:
