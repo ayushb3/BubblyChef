@@ -69,6 +69,19 @@ export const BUBBLES_POSES: Record<BubblesPose, readonly SpritePart[]> = {
   ],
 }
 
+/**
+ * The moods' marks, in sprite units: they fill the empty corners beside the hat
+ * (rows 0-4, columns 0-3 and 12-15), so nothing is painted over Bubbles and the
+ * sprite keeps its box (`kitchen-bubbles-spot.test.ts` guards that box).
+ */
+export const SWEAT_DROP: readonly SpritePart[] = [
+  ['#5fa8dc', '13,1,1,1 12,2,3,1 12,3,3,1 13,4,1,1'],
+  ['#d6ecfa', '12,2,1,1'],
+]
+export const JOY_HEARTS: readonly SpritePart[] = [
+  ['#ff7d9c', '0,1,1,1 2,1,1,1 0,2,3,1 1,3,1,1 13,0,1,1 15,0,1,1 13,1,3,1 14,2,1,1'],
+]
+
 /** The last body row; rows below it are the feet. */
 const LAST_BODY_ROW = 15
 
