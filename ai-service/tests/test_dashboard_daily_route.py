@@ -17,6 +17,8 @@ from httpx import ASGITransport, AsyncClient
 
 from bubbly_chef.ai.manager import NoProviderAvailableError
 from bubbly_chef.api.auth import get_current_user_id
+from bubbly_chef.api.rate_limit import limiter
+from bubbly_chef.config import settings
 from bubbly_chef.main import create_app
 from bubbly_chef.models.dashboard import DashboardCopyResult
 from bubbly_chef.models.pantry import FoodCategory, PantryItem, StorageLocation
@@ -199,6 +201,31 @@ async def test_same_day_same_pantry_hits_cache_not_a_second_ai_call(client, repo
     assert resp2.status_code == 200
     assert resp1.json()["tip"] == resp2.json()["tip"]
     assert ai_manager.complete.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_over_the_ai_limit_serves_the_fallback_uncached(
+    client, repo_and_ai, monkeypatch
+) -> None:
+    """A pantry that changes between calls misses the cache, so the limit must hold."""
+    monkeypatch.setattr(settings, "ai_rate_limit_per_minute", 1)
+    ai_manager = _fake_ai_manager_success()
+    repo = _fake_repo([_pantry_item("chicken", expiry_days=1)], [])
+    repo_and_ai(repo, ai_manager)
+
+    async def source() -> str:
+        resp = await client.get("/v1/dashboard/daily")
+        assert resp.status_code == 200
+        return str(resp.json()["source"])
+
+    assert await source() == "ai"
+    assert await source() == "ai"  # cached, so not counted
+    repo.get_all_pantry_items = AsyncMock(return_value=[_pantry_item("rice", expiry_days=3)])
+    assert await source() == "fallback"
+    assert ai_manager.complete.await_count == 1
+
+    limiter.reset()
+    assert await source() == "ai"  # the fallback was not kept
 
 
 # ---------------------------------------------------------------------------

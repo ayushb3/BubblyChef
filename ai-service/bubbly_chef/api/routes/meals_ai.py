@@ -29,6 +29,7 @@ from pydantic import BaseModel, Field
 
 from bubbly_chef.api.auth import get_current_user_id
 from bubbly_chef.api.deps import get_ai_manager
+from bubbly_chef.api.rate_limit import ai_rate_limit
 from bubbly_chef.models.cook import (
     MealCookConfirmRequest,
     MealCookProposal,
@@ -96,6 +97,7 @@ def _http_error(e: MealGenerationUnavailableError) -> HTTPException:
 
 @router.post(
     "/side-alternatives",
+    dependencies=[Depends(ai_rate_limit())],
     response_model=SideAlternativesResponse,
     summary="Propose alternative sides for one slot in a meal",
     responses={
@@ -131,6 +133,7 @@ async def side_alternatives(
 
 @router.post(
     "/expand-dish",
+    dependencies=[Depends(ai_rate_limit())],
     response_model=ExpandDishResponse,
     summary="Expand one dish outline into a full recipe for a meal",
     responses={
