@@ -2,7 +2,6 @@ import { NextResponse } from 'next/server'
 import { requireAuth, errorResponse } from '@/lib/response-helpers'
 import { resolveLedgerDate } from '@/lib/ledger-date'
 import { addDaysToDateString } from '@/lib/date'
-import { wastedItemsSince } from '@/lib/waste'
 import {
   dishTitles,
   readLedgerWeek,
@@ -47,10 +46,9 @@ export async function GET(request: Request) {
     const { data } = await supabase.from(table).select('id, title').eq('user_id', user.id).in('id', ids)
     return (data ?? []) as { id: string; title: string }[]
   }
-  const [recipes, meals, waste] = await Promise.all([
+  const [recipes, meals] = await Promise.all([
     titlesOf('recipes', 'recipe'),
     titlesOf('meals', 'meal'),
-    wastedItemsSince(supabase, user.id, since, ledger.offsetMinutes),
   ])
 
   const recap: WeeklyRecap = {
@@ -58,7 +56,6 @@ export async function GET(request: Request) {
     cooks: cooked.length,
     dishes: dishTitles(cooked, new Map([...recipes, ...meals].map((r) => [r.id, r.title]))),
     rescued,
-    wasted: waste.filter((w) => w.date >= week.start && w.date <= week.end).length,
   }
   return NextResponse.json({ recap })
 }

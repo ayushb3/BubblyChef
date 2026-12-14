@@ -1,6 +1,6 @@
 /**
- * The weekly recap (Kitchen Answers PRD, week 6): what you cooked, rescued and
- * wasted in the last completed Monday-Sunday week. Pure: the route reads the rows.
+ * The weekly recap (Kitchen Answers PRD, week 6): what you cooked and rescued in
+ * the last completed Monday-Sunday week. Pure: the route reads the rows.
  *
  * Cooks and rescues come from the bubbles ledger, whose `ref_key` ends in the one
  * accepted local date (`lib/cook-awards.ts`), so a Sunday-night cook counts in its
@@ -9,6 +9,8 @@
  *   rescue        `<pantry_item_id>:<date>`
  * The ledger pays at most `RESCUE_CAP_PER_COOK` rescues a cook, so the rescue count
  * can be low after a big one, never high.
+ *
+ * Waste is left out on purpose (Ayush, 2026-12-14): the card is only good news.
  *
  * There is no "money saved": no price is stored anywhere, and a guess would be a
  * made-up number.
@@ -26,7 +28,6 @@ export interface WeeklyRecap {
   /** The dishes, most cooked first, at most `MAX_DISHES`. */
   dishes: string[]
   rescued: number
-  wasted: number
 }
 
 export const MAX_DISHES = 3

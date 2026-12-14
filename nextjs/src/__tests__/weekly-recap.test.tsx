@@ -49,7 +49,7 @@ describe('readLedgerWeek', () => {
 
 describe('the card', () => {
   const RECAP: WeeklyRecap = {
-    week: '2026-W50', start: START, end: END, cooks: 4, dishes: ['Ramen', 'Dal'], rescued: 1, wasted: 2,
+    week: '2026-W50', start: START, end: END, cooks: 4, dishes: ['Ramen', 'Dal'], rescued: 1,
   }
   const originalFetch = global.fetch
   let answer: () => unknown
@@ -73,7 +73,6 @@ describe('the card', () => {
     const card = await screen.findByTestId('weekly-recap')
     expect(card).toHaveTextContent('4times cooked')
     expect(card).toHaveTextContent('1food rescued')
-    expect(card).toHaveTextContent('2went to waste')
     expect(card).toHaveTextContent('You made Ramen, Dal')
     fireEvent.click(screen.getByRole('button', { name: 'Nice' }))
     expect(screen.queryByTestId('weekly-recap')).toBeNull()
@@ -90,14 +89,13 @@ describe('the card', () => {
   })
 
   it.each([
-    ['wasted', 'waste'],
     ['rescued', 'foods rescued'],
     ['cooks', 'times cooked'],
   ])('leaves out %s at zero', async (key, words) => {
     answer = () => ({ recap: { ...RECAP, [key]: 0 } })
     draw()
     expect(await screen.findByTestId('weekly-recap')).not.toHaveTextContent(words)
-    expect(screen.getAllByRole('listitem')).toHaveLength(2)
+    expect(screen.getAllByRole('listitem')).toHaveLength(1)
   })
 
   it('renders nothing with no recap', async () => {

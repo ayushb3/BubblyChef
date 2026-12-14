@@ -1,8 +1,8 @@
 'use client'
 
 /**
- * Last week in your kitchen (Kitchen Answers PRD, week 6): dishes cooked, food
- * rescued, food wasted. On home from Monday to Wednesday until it is put away
+ * Last week in your kitchen (Kitchen Answers PRD, week 6): dishes cooked and
+ * food rescued, never waste. On home from Monday to Wednesday until it is put away
  * (remembered per week on this device). Renders nothing while loading, on a
  * failure, or for a week with nothing to show, so it never holds up the home.
  */
@@ -70,7 +70,6 @@ export default function WeeklyRecapCard() {
           {recap.rescued > 0 && (
             <Stat value={recap.rescued} label={recap.rescued === 1 ? 'food rescued' : 'foods rescued'} />
           )}
-          {recap.wasted > 0 && <Stat value={recap.wasted} label="went to waste" />}
         </ul>
         {recap.dishes.length > 0 && (
           <p className="text-sm leading-5 text-[color:var(--color-text)]">

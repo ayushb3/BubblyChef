@@ -5,12 +5,10 @@ jest.mock('@/lib/response-helpers', () => ({
   errorResponse: (message: string, status = 500) => new Response(JSON.stringify({ error: message }), { status }),
 }))
 jest.mock('@/lib/ledger-date', () => ({ resolveLedgerDate: jest.fn() }))
-jest.mock('@/lib/waste', () => ({ wastedItemsSince: jest.fn() }))
 
 import { GET } from '@/app/api/recap/route'
 import { requireAuth } from '@/lib/response-helpers'
 import { resolveLedgerDate } from '@/lib/ledger-date'
-import { wastedItemsSince } from '@/lib/waste'
 
 type Result = { data: unknown; error: { message: string } | null }
 const filters: [string, string, unknown][] = []
@@ -41,13 +39,9 @@ const ok = (data: unknown): Result => ({ data, error: null })
 
 beforeEach(() => {
   filters.length = 0
-  ;(wastedItemsSince as jest.Mock).mockResolvedValue([
-    { reason: 'tossed', date: '2026-12-13', itemName: 'milk' },
-    { reason: 'tossed', date: '2026-12-14', itemName: 'this week, not last' },
-  ])
 })
 
-it('sums last week from the ledger, with dish titles and that week’s waste', async () => {
+it('sums last week from the ledger, with dish titles and nothing about waste', async () => {
   onDay('2026-12-14')
   signIn({
     bubble_events: ok([
@@ -63,12 +57,12 @@ it('sums last week from the ledger, with dish titles and that week’s waste', a
     body: {
       recap: {
         week: '2026-W50', start: '2026-12-07', end: '2026-12-13',
-        cooks: 2, dishes: ['Ramen', 'Roast'], rescued: 1, wasted: 1,
+        cooks: 2, dishes: ['Ramen', 'Roast'], rescued: 1,
       },
     },
   })
   // Read from a day early (no zone can miss a Monday row), then counted by local date.
-  expect((wastedItemsSince as jest.Mock).mock.calls[0].slice(1)).toEqual(['me', '2026-12-06', -480])
+  expect(filters).toContainEqual(['bubble_events', 'gte:created_at', '2026-12-06'])
   for (const table of ['bubble_events', 'recipes', 'meals']) {
     expect(filters).toContainEqual([table, 'eq:user_id', 'me'])
   }
