@@ -55,6 +55,13 @@ it('passes a typed failure reason through', async () => {
   expect((await res.json()).reason).toBe('not_a_recipe')
 })
 
+it('over the AI limit is a 429 with its own reason, not "could not reach that page"', async () => {
+  mockAiProxyFetch.mockResolvedValue(json(429, { detail: 'That was a lot at once.' }))
+  const res = await POST(req({ url: 'https://example.com/r' }))
+  expect(res.status).toBe(429)
+  expect((await res.json()).reason).toBe('rate_limited')
+})
+
 it('a request-validation 422 (not a link) is invalid_url', async () => {
   mockAiProxyFetch.mockResolvedValue(json(422, { detail: [{ loc: ['body', 'url'], msg: 'bad' }] }))
   const res = await POST(req({ url: 'nope' }))

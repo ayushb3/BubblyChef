@@ -10,6 +10,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 
 from bubbly_chef.api.auth import get_current_user_id
+from bubbly_chef.api.rate_limit import ai_rate_limit
 from bubbly_chef.config import settings
 from bubbly_chef.models.pantry import PantryProposal
 from bubbly_chef.services.scan_budget import RequestBudget
@@ -22,6 +23,7 @@ router = APIRouter(prefix="/v1/scan", tags=["scan"])
 
 @router.post(
     "/receipt",
+    dependencies=[Depends(ai_rate_limit())],
     summary="OCR and parse a receipt image",
     responses={
         200: {"description": "Parsed receipt items with confidence scores"},

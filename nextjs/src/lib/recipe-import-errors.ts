@@ -12,6 +12,8 @@ export const IMPORT_ERROR_MESSAGES: Record<string, string> = {
   video_unavailable: "We couldn't open that video. It may be private, age-restricted or removed.",
   video_timeout: 'That took too long. Please try again in a moment.',
   video_failed: "We couldn't watch that video right now. Please try again in a moment.",
+  // Too many AI requests from this account (HTTP 429, the AI service's rate_limit.py).
+  rate_limited: "That's a lot of requests. Give Bubbly a little while, then try again.",
   // The browser gave up waiting (any link, not only a video).
   timeout: 'That took too long. Please try again in a moment.',
   // The import worked but saving it to the recipe book did not.

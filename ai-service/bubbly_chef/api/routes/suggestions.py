@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from bubbly_chef.api.auth import get_current_user_id
 from bubbly_chef.api.deps import get_ai_manager
+from bubbly_chef.api.rate_limit import ai_rate_limit
 from bubbly_chef.models.suggestions import SuggestionsResponse
 from bubbly_chef.repository.supabase_repo import get_repository
 from bubbly_chef.services.suggestions_service import get_suggestions
@@ -20,6 +21,7 @@ router = APIRouter(prefix="/v1", tags=["suggestions"])
 
 @router.get(
     "/suggestions",
+    dependencies=[Depends(ai_rate_limit("suggestions"))],
     response_model=SuggestionsResponse,
     summary="Time-aware picks for the home answer card",
     responses={

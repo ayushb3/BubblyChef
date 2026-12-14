@@ -52,6 +52,12 @@ class Settings(BaseSettings):
     # 90s (nextjs RecipeImportModal), so this stays comfortably under it.
     gemini_video_timeout_seconds: float = Field(default=60.0, gt=0)
 
+    # Per-user limits on the routes that spend AI money (api/rate_limit.py): calls
+    # in any 60 seconds and any 24 hours. Set far above a real evening of cooking
+    # and chatting; they are there to stop a runaway loop. 0 turns that limit off.
+    ai_rate_limit_per_minute: int = Field(default=20, ge=0)
+    ai_rate_limit_per_day: int = Field(default=300, ge=0)
+
     # Whole-request budget for POST /v1/scan/receipt — issue #481. A scan is
     # two AI calls in one HTTP request: the vision/OCR leg above, then a
     # structured text parse of the OCR output. #476 bounded only the first

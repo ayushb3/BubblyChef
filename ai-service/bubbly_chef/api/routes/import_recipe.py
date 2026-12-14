@@ -15,6 +15,7 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException
 
 from bubbly_chef.api.auth import get_current_user_id
+from bubbly_chef.api.rate_limit import ai_rate_limit
 from bubbly_chef.domain.source_platform import classify_source_platform
 from bubbly_chef.models.recipe_import import ImportRequest, ImportResponse
 from bubbly_chef.services import recipe_url_ingestor
@@ -27,6 +28,7 @@ router = APIRouter(prefix="/v1", tags=["import"])
 
 @router.post(
     "/import",
+    dependencies=[Depends(ai_rate_limit())],
     response_model=ImportResponse,
     summary="Extract a recipe from a link (share target, Shortcut, paste)",
     responses={
