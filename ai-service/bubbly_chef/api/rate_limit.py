@@ -13,6 +13,9 @@ this needs a shared store (Redis or a table) instead.
 
 What is not limited: cooking (`/cook`, `/cook/confirm`, `/steps/ensure`), so a
 limit can never stop someone mid-recipe, and reads that make no AI call.
+
+Home's daily tip (`/v1/dashboard/daily`) never answers 429: over the limit it serves
+its built-in tip instead, through `ai_call_allowed`.
 """
 
 import logging
@@ -79,6 +82,22 @@ def _message(wait: float) -> str:
     return "You've reached today's limit for AI requests. Try again later."
 
 
+def _check(bucket: str, user_id: str) -> float:
+    wait = limiter.check(
+        f"{bucket}:{user_id}",
+        per_minute=settings.ai_rate_limit_per_minute,
+        per_day=settings.ai_rate_limit_per_day,
+    )
+    if wait > 0:
+        logger.warning("AI rate limit: user=%s bucket=%s wait=%.0fs", user_id, bucket, wait)
+    return wait
+
+
+def ai_call_allowed(bucket: str, user_id: str) -> bool:
+    """Count one AI call; False when over. For routes that can answer without AI."""
+    return _check(bucket, user_id) <= 0
+
+
 def ai_rate_limit(bucket: str = "ai") -> Callable[..., Awaitable[None]]:
     """A route dependency that answers 429 with `Retry-After` once the user is over.
 
@@ -89,13 +108,8 @@ def ai_rate_limit(bucket: str = "ai") -> Callable[..., Awaitable[None]]:
     """
 
     async def enforce(user_id: str = Depends(get_current_user_id)) -> None:
-        wait = limiter.check(
-            f"{bucket}:{user_id}",
-            per_minute=settings.ai_rate_limit_per_minute,
-            per_day=settings.ai_rate_limit_per_day,
-        )
+        wait = _check(bucket, user_id)
         if wait > 0:
-            logger.warning("AI rate limit: user=%s bucket=%s wait=%.0fs", user_id, bucket, wait)
             raise HTTPException(
                 status_code=429,
                 detail=_message(wait),
