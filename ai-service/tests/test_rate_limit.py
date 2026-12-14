@@ -49,6 +49,7 @@ def test_day_limit_outlasts_the_minute() -> None:
 def test_zero_turns_a_limit_off() -> None:
     limiter = RateLimiter(Clock())
     assert all(limiter.check("a", 0, 0) == 0 for _ in range(100))
+    assert not limiter._calls  # switched off, it keeps no records
 
 
 @pytest.fixture

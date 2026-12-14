@@ -49,8 +49,10 @@ class RateLimiter:
         """Count one call. Returns 0 when allowed, else the seconds until the next one is.
 
         A refused call is not counted, so retrying never pushes the wait further out.
-        A limit of 0 is off.
+        A limit of 0 is off, and with both off nothing is recorded.
         """
+        if not per_minute and not per_day:
+            return 0.0
         now = self._clock()
         if len(self._calls) > _PRUNE_AT:
             self._calls = {k: c for k, c in self._calls.items() if c and now - c[-1] < DAY}
