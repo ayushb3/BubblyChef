@@ -56,7 +56,7 @@ function jsonResponse(body: unknown, ok = true): Response {
   return { ok, status: ok ? 200 : 502, json: async () => body } as Response
 }
 
-let responder: (variant: number) => Response | Promise<Response>
+let responder: (variant: number, use: string | null) => Response | Promise<Response>
 const calls: string[] = []
 const originalFetch = global.fetch
 
@@ -64,13 +64,19 @@ beforeEach(() => {
   push.mockReset()
   trackMock.mockReset()
   calls.length = 0
-  responder = (variant) => jsonResponse(suggestions({ variant }))
+  // Like the service: `use` gives only the picks that use the item, and echoes it.
+  responder = (variant, use) => {
+    const all = suggestions({ variant })
+    if (!use) return jsonResponse(all)
+    const picks = all.picks.filter((p) => [...p.uses, ...p.ingredients].includes(use))
+    return jsonResponse({ ...all, use, picks })
+  }
   global.fetch = jest.fn(async (input: RequestInfo | URL) => {
     const url = String(input)
     calls.push(url)
     if (!url.includes('/api/ai/suggestions')) throw new Error(`Unexpected fetch: ${url}`)
-    const variant = Number(new URL(url, 'http://x').searchParams.get('variant') ?? 0)
-    return responder(variant)
+    const params = new URL(url, 'http://x').searchParams
+    return responder(Number(params.get('variant') ?? 0), params.get('use'))
   }) as unknown as typeof fetch
 })
 afterEach(() => {
@@ -225,11 +231,52 @@ describe('the rescue strip', () => {
     expect(picks).toHaveLength(3)
   })
 
+  it('"Use this" shows a saved recipe that was not one of the 3 picks (#930)', async () => {
+    const kaleSoup = {
+      ...suggestions().picks[0], recipe_id: 'r-kale', title: 'Kale soup', why: 'uses your kale', uses: ['kale'],
+    }
+    responder = (variant, use) =>
+      jsonResponse(use === 'kale' ? suggestions({ variant, use, picks: [kaleSoup] }) : suggestions({ variant }))
+    renderCard({ rescue: [KALE] })
+    await screen.findAllByTestId('answer-card-pick')
+    fireEvent.click(screen.getByRole('button', { name: /use the kale/i }))
+    // None of the picks in hand use it: loading, never "none of your recipes".
+    expect(screen.getByTestId('answer-card-skeleton')).toBeInTheDocument()
+    expect(screen.queryByTestId('answer-card-no-picks')).toBeNull()
+    expect(await screen.findByText('Kale soup')).toBeInTheDocument()
+    expect(screen.getAllByTestId('answer-card-pick')).toHaveLength(1)
+  })
+
+  it('a service without the filter still narrows the picks in hand', async () => {
+    responder = (variant) => jsonResponse(suggestions({ variant }))
+    renderCard({ rescue: [CHIVES] })
+    await screen.findAllByTestId('answer-card-pick')
+    fireEvent.click(screen.getByRole('button', { name: /use the chives/i }))
+    await waitFor(() => expect(calls.some((u) => u.includes('use=chives'))).toBe(true))
+    expect(screen.getAllByTestId('answer-card-pick')).toHaveLength(1)
+  })
+
+  it('leaving the item brings back the set that was up before it', async () => {
+    renderCard({ rescue: [SPINACH] })
+    await screen.findAllByTestId('answer-card-pick')
+    fireEvent.click(screen.getByRole('button', { name: 'Show me others' }))
+    await waitFor(() => expect(calls.at(-1)).toContain('variant=1'))
+    await screen.findByRole('button', { name: 'Show me others' })
+    fireEvent.click(screen.getByRole('button', { name: /use the spinach/i }))
+    await waitFor(() => expect(calls.at(-1)).toMatch(/variant=0.*use=spinach|use=spinach.*variant=0/))
+    const before = calls.length
+    fireEvent.click(screen.getByRole('button', { name: 'Show all' }))
+    expect(screen.getAllByTestId('answer-card-pick')).toHaveLength(3)
+    expect(calls).toHaveLength(before) // variant 1 is still in hand
+  })
+
   it('an item no pick uses says so and points at Ask Bubbles with the item', async () => {
     renderCard({ rescue: [KALE] })
     await screen.findAllByTestId('answer-card-pick')
     fireEvent.click(screen.getByRole('button', { name: /use the kale/i }))
-    expect(screen.getByTestId('answer-card-no-picks')).toHaveTextContent('None of these picks use your kale')
+    expect(await screen.findByTestId('answer-card-no-picks')).toHaveTextContent(
+      'None of your saved recipes fit your kale right now',
+    )
     fireEvent.click(screen.getByRole('button', { name: 'More ideas' }))
     const href = push.mock.calls[0][0] as string
     expect(new URL(href, 'http://x').searchParams.get('ask')).toBe(

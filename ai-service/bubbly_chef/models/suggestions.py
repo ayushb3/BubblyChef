@@ -63,6 +63,10 @@ class SuggestionsResponse(BaseModel):
         "belongs to the day before)"
     )
     variant: int = Field(description="0 for the window's picks; n for the nth 'show me others'")
+    use: str | None = Field(
+        default=None,
+        description="The pantry item the picks were narrowed to (the request's `use`), or null",
+    )
     picks: list[SuggestionPick] = Field(default_factory=list)
     generated_at: datetime
 
