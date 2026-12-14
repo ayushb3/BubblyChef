@@ -63,13 +63,15 @@ interface World {
   meal?: Meal
   /** `'empty'`: nothing in the pantry. `'failed'`: the pantry read errors (unknown, not empty). */
   pantry?: 'empty' | 'failed'
+  /** The bubble ledger's latest rows. */
+  recent?: Array<Record<string, unknown>>
 }
 
-function mockWorld({ expiring = [], offer = null, meal, pantry }: World = {}) {
+function mockWorld({ expiring = [], offer = null, meal, pantry, recent = [] }: World = {}) {
   global.fetch = jest.fn(async (input: RequestInfo | URL) => {
     const url = String(input)
     if (url.includes('/api/decorations')) return jsonResponse({ decorations: [], total: 0 })
-    if (url.includes('/api/bubbles')) return jsonResponse({ balance: 0, recent: [], streak_weeks: 0 })
+    if (url.includes('/api/bubbles')) return jsonResponse({ balance: 0, recent, streak_weeks: 0 })
     if (url.includes('/api/kitchen/offer')) return jsonResponse(offer)
     if (url.includes('/api/chat/starter-context')) return jsonResponse(STARTER)
     if (url.includes('/api/recipes/r-lemon')) return jsonResponse(LEMON_PASTA)
@@ -572,5 +574,36 @@ describe('one card, always', () => {
     await card()
     expect(screen.queryByTestId('put-away-waiting')).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /open recipe/i })).not.toBeInTheDocument()
+  })
+})
+
+describe("Bubbles' mood reaches the kitchen", () => {
+  const ROMAINE = {
+    id: 'p-r', name: 'romaine', days_until_expiry: 0, is_expiring_soon: true, expiry_date: '2026-10-01',
+  }
+  const mood = () => screen.getByTestId('pixel-bubbles').getAttribute('data-mood')
+
+  it('nervous when food expires today, with no relief line', async () => {
+    mockWorld({ expiring: [ROMAINE] })
+    renderHome()
+    // It walks from the stove to the fridge first, and only looks nervous once there.
+    await waitFor(() => expect(mood()).toBe('nervous'), { timeout: 4000 })
+    expect(screen.queryByTestId('rescue-joy')).not.toBeInTheDocument()
+  })
+
+  it('happy after a rescue, with the relief line, and only on the first visit', async () => {
+    const rescued = {
+      id: 'b1', event_type: 'rescue', amount: 5, created_at: new Date(at(15, 25)).toISOString(),
+    }
+    mockWorld({ recent: [rescued] })
+    const first = renderHome()
+    expect(await screen.findByTestId('rescue-joy')).toHaveTextContent('Phew! You rescued some food in time.')
+    await waitFor(() => expect(mood()).toBe('happy'))
+    first.unmount()
+
+    renderHome()
+    await card()
+    expect(screen.queryByTestId('rescue-joy')).not.toBeInTheDocument()
+    expect(mood()).toBe('calm')
   })
 })

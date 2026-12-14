@@ -14,6 +14,10 @@ the chat intent router:
 * Picks are fixed per meal window: cached by user + window + the window's date
   + variant. `variant` > 0 is "show me others". The empty-pantry answer is not
   cached, so adding food shows picks straight away.
+* `use` (the rescue strip's "Use this", #930) narrows the whole ranked list to
+  recipes that cook with one pantry item, and builds the idea around it. Each
+  item is cached on its own. An item that has left usable stock gives no picks
+  and no AI call.
 
 Guests are ordinary (anonymous) Supabase users here: no profile row just means
 no stored allergies or dislikes and the default expiry priority.
@@ -38,7 +42,7 @@ from bubbly_chef.models.suggestions import (
     SuggestionPick,
     SuggestionsResponse,
 )
-from bubbly_chef.prompts.suggestions import IDEA_PROMPT, MEAL_WORDS
+from bubbly_chef.prompts.suggestions import IDEA_PROMPT, MEAL_WORDS, MUST_USE_RULE
 from bubbly_chef.repository.supabase_repo import SupabaseRepository
 from bubbly_chef.services.allergen_guard import card_allergens
 from bubbly_chef.services.food_exclusions import (
@@ -50,6 +54,7 @@ from bubbly_chef.services.food_exclusions import (
 from bubbly_chef.services.suggestions_ranking import (
     RankedCandidate,
     expiry_urgency_by_item,
+    focus_on_item,
     rank_saved_recipes,
     rotate_for_variant,
     why_for,
@@ -62,12 +67,12 @@ _MAX_WHY_CHARS = 60
 _GENERATED_WHY_FALLBACK = "a new idea from your pantry"
 
 # ---------------------------------------------------------------------------
-# Per-window cache: (user_id, window, window_date, variant) -> response.
+# Per-window cache: (user_id, window, window_date, variant, use) -> response.
 # One process, LRU-bounded, no TTL: once the window or date moves on the old
 # key is never looked up again. Same shape as `dashboard_service`'s cache.
 # ---------------------------------------------------------------------------
 _CACHE_MAX_SIZE = 2048
-_CacheKey = tuple[str, str, str, int]
+_CacheKey = tuple[str, str, str, int, str]
 _cache: OrderedDict[_CacheKey, SuggestionsResponse] = OrderedDict()
 
 
@@ -155,6 +160,7 @@ async def _generate_idea(
     priority: ExpiryPriority,
     today: date,
     avoid_titles: list[str],
+    must_use: str | None = None,
 ) -> SuggestionPick | None:
     """One generated idea for the open slot, or None. Never raises.
 
@@ -165,9 +171,16 @@ async def _generate_idea(
     pantry = _pantry_lines(pantry_items, exclusions, priority, today)
     if not pantry:
         return None
+    if must_use is not None and (
+        card_allergens(exclusions.allergies, must_use, [])
+        or any(mentions(d, must_use, plant_markers=False) for d in exclusions.dislikes)
+    ):
+        # The one food the idea must use is one the user can't or won't eat.
+        return None
     prompt = IDEA_PROMPT.format(
         meal=MEAL_WORDS[window],
         pantry=pantry,
+        must_use=MUST_USE_RULE.format(item=must_use) if must_use else "",
         avoid=", ".join(avoid_titles) if avoid_titles else "nothing",
         allergies=allergy_never_block(exclusions.allergies),
         dislikes=dislikes_block(exclusions.dislikes),
@@ -198,6 +211,13 @@ async def _generate_idea(
         return None
     if title.lower() in {t.lower() for t in avoid_titles}:
         return None
+    if must_use is not None and not any(
+        mentions(must_use, text, plant_markers=False)
+        or mentions(text, must_use, plant_markers=False)
+        for text in [title, *ingredients]
+    ):
+        logger.info("Suggestions: generated idea left out the item it had to use; dropped")
+        return None
 
     why = " ".join(result.why.split())[:_MAX_WHY_CHARS] or _GENERATED_WHY_FALLBACK
     return SuggestionPick(
@@ -220,8 +240,11 @@ async def get_suggestions(
     tz: tzinfo | None = None,
     tz_offset_minutes: int = 0,
     variant: int = 0,
+    use: str | None = None,
 ) -> SuggestionsResponse:
     """The home card's picks for this user's current meal window.
+
+    `use` is a pantry item's name; a blank one means no filter.
 
     Repository failures reading the pantry or recipes propagate (there is no
     card without them); a profile read failure degrades to no stored
@@ -231,7 +254,9 @@ async def get_suggestions(
     local_now = local_time(now, tz=tz, tz_offset_minutes=tz_offset_minutes)
     window, window_date = current_window(local_now)
 
-    cache_key: _CacheKey = (user_id, window, window_date.isoformat(), variant)
+    focus = " ".join((use or "").split()).lower() or None
+
+    cache_key: _CacheKey = (user_id, window, window_date.isoformat(), variant, focus or "")
     cached = _cache_get(cache_key)
     if cached is not None:
         return cached
@@ -245,6 +270,19 @@ async def get_suggestions(
             window=window,
             window_date=window_date,
             variant=variant,
+            use=focus,
+            picks=[],
+            generated_at=now,
+        )
+    focus_items = [i for i in pantry_items if " ".join(i.name.split()).lower() == focus]
+    if focus is not None and not focus_items:
+        # Used up or edited since the strip was drawn. Not cached: it may come back.
+        return SuggestionsResponse(
+            state="few_saved",
+            window=window,
+            window_date=window_date,
+            variant=variant,
+            use=focus,
             picks=[],
             generated_at=now,
         )
@@ -268,6 +306,8 @@ async def get_suggestions(
         weight_expiry=settings.suggestion_weight_expiry,
         today=local_now.date(),
     )
+    if focus is not None:
+        ranked = focus_on_item(ranked, recipes, focus_items)
     saved = rotate_for_variant(ranked, variant, PICKS_PER_CARD)[:PICKS_PER_CARD]
     picks = [_saved_pick(candidate) for candidate in saved]
 
@@ -280,6 +320,7 @@ async def get_suggestions(
             priority=priority,
             today=local_now.date(),
             avoid_titles=[c.title for c in ranked],
+            must_use=focus,
         )
         if idea is not None:
             picks.append(idea)
@@ -290,6 +331,7 @@ async def get_suggestions(
         window=window,
         window_date=window_date,
         variant=variant,
+        use=focus,
         picks=picks,
         generated_at=now,
     )

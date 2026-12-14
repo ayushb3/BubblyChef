@@ -27,7 +27,7 @@ router = APIRouter(prefix="/v1", tags=["suggestions"])
     responses={
         200: {"description": "Up to 3 picks, or state empty_pantry with none"},
         401: {"description": "Missing or invalid JWT"},
-        422: {"description": "Unknown tz, or tz_offset_minutes / variant out of range"},
+        422: {"description": "Unknown tz, or tz_offset_minutes / variant / use out of range"},
     },
 )
 async def suggestions(
@@ -57,6 +57,14 @@ async def suggestions(
         le=50,
         description="0 for the window's picks; 1, 2, ... for 'show me others'",
     ),
+    use: str | None = Query(
+        default=None,
+        max_length=120,
+        description=(
+            "A pantry item's name (the rescue strip's 'Use this'): only picks that "
+            "cook with it. An item no longer in usable stock gives no picks."
+        ),
+    ),
 ) -> SuggestionsResponse:
     zone = None
     if tz:
@@ -72,4 +80,5 @@ async def suggestions(
         tz=zone,
         tz_offset_minutes=tz_offset_minutes,
         variant=variant,
+        use=use,
     )

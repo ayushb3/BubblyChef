@@ -6,7 +6,9 @@
  *
  *  - the picks (`useSuggestions`, `GET /v1/suggestions`) and the "show me
  *    others" variant;
- *  - the rescue item chosen with "Use this", which narrows the picks to it;
+ *  - the rescue item chosen with "Use this", which asks the server for picks that
+ *    cook with it (#930), from every saved recipe rather than the 3 on the card.
+ *    The picks already up are narrowed on the spot while that loads;
  *  - the analytics: `pick_shown` once per set of picks the card shows, and
  *    `pick_tapped` when one is opened.
  *
@@ -36,27 +38,49 @@ export interface KitchenAnswersProps {
 }
 
 export default function KitchenAnswers({ rescue, onScan, onAddByHand }: KitchenAnswersProps) {
-  const [variant, setVariant] = useState(0)
+  // "Show me others" for the full card and for the chosen item are counted apart,
+  // so leaving the item brings back the set that was up before it.
+  const [cardVariant, setCardVariant] = useState(0)
+  const [focusVariant, setFocusVariant] = useState(0)
   const [focusItem, setFocusItem] = useState<string | null>(null)
-  const { data, isPending, isError, isFetching, isPlaceholderData, refetch } = useSuggestions(variant)
 
   // A rescue item that left the strip (used up, edited) stops narrowing the picks.
   const focus = focusItem && rescue.some((r) => r.name === focusItem) ? focusItem : null
 
+  const { data, isPending, isError, isFetching, isPlaceholderData, refetch } = useSuggestions(
+    focus ? focusVariant : cardVariant,
+    focus,
+  )
+  const chooseItem = (name: string | null) => {
+    setFocusItem(name)
+    setFocusVariant(0)
+  }
+
   const allPicks = useMemo(() => data?.picks ?? [], [data])
-  const picks = useMemo(() => (focus ? picksUsing(allPicks, focus) : allPicks), [allPicks, focus])
+  // The server already narrowed these to the item. Otherwise (the full card kept up
+  // while the item's picks load, or a service without the filter) narrow them here.
+  const narrowed = focus !== null && data?.use === focus.trim().toLowerCase()
+  const picks = useMemo(
+    () => (focus && !narrowed ? picksUsing(allPicks, focus) : allPicks),
+    [allPicks, focus, narrowed],
+  )
+  const loadingNext = isFetching && isPlaceholderData
 
   // Picks to show: ready. None yet and still asking: loading. A failed fetch
   // (first load or "show me others") has no data, so it is the error state,
   // whose Try again re-asks for the same variant.
-  const status: AnswerCardStatus = data ? 'ready' : isPending && !isError ? 'loading' : 'error'
+  // With none of the picks in hand using the chosen item, its own are still on the
+  // way: loading, not "none of your recipes".
+  const waitingForItem = focus !== null && loadingNext && picks.length === 0
+  const status: AnswerCardStatus =
+    data && !waitingForItem ? 'ready' : waitingForItem || (isPending && !isError) ? 'loading' : 'error'
 
   // pick_shown: once per set the server sent (window, day and variant), not
   // per re-render, and not for the previous set kept up while the next loads.
   const shownKey = useRef<string | null>(null)
   useEffect(() => {
     if (!data || isPlaceholderData || data.picks.length === 0) return
-    const key = `${data.window_date}:${data.window}:${data.variant}:${data.generated_at}`
+    const key = `${data.window_date}:${data.window}:${data.variant}:${data.use ?? ''}:${data.generated_at}`
     if (shownKey.current === key) return
     shownKey.current = key
     track('pick_shown', {
@@ -96,11 +120,11 @@ export default function KitchenAnswers({ rescue, onScan, onAddByHand }: KitchenA
         state={data?.state ?? null}
         picks={picks}
         focusItem={focus}
-        loadingOthers={isFetching && isPlaceholderData}
+        loadingOthers={loadingNext}
         onPickOpen={openPick}
-        onShowOthers={() => setVariant((v) => (v >= 50 ? 1 : v + 1))}
+        onShowOthers={() => (focus ? setFocusVariant : setCardVariant)((v) => (v >= 50 ? 1 : v + 1))}
         onMoreIdeas={moreIdeas}
-        onClearFocus={() => setFocusItem(null)}
+        onClearFocus={() => chooseItem(null)}
         onScan={onScan}
         onAddByHand={onAddByHand}
         onRetry={() => void refetch()}
@@ -109,7 +133,7 @@ export default function KitchenAnswers({ rescue, onScan, onAddByHand }: KitchenA
         <RescueStrip
           items={rescue}
           focusItem={focus}
-          onUse={(item) => setFocusItem(item?.name ?? null)}
+          onUse={(item) => chooseItem(item?.name ?? null)}
         />
       )}
     </>
