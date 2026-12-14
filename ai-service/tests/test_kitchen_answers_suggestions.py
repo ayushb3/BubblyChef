@@ -25,7 +25,7 @@ from bubbly_chef.models.pantry import FoodCategory, PantryItem, StorageLocation
 from bubbly_chef.models.suggestions import GeneratedIdea
 from bubbly_chef.services import suggestions_service
 from bubbly_chef.services.food_exclusions import FoodExclusions
-from bubbly_chef.services.suggestions_ranking import rank_saved_recipes, why_for
+from bubbly_chef.services.suggestions_ranking import focus_on_item, rank_saved_recipes, why_for
 
 USER = "user-suggestions"
 GUEST = "guest-anon-user"
@@ -609,3 +609,12 @@ async def test_use_is_cached_per_item(client, wire) -> None:
     assert [p["title"] for p in beans["picks"]] == ["Beans"]
     assert again == rice
     assert repo.get_user_recipes.await_count == 2
+
+
+def test_focus_keeps_you_have_everything_when_nothing_is_expiring() -> None:
+    """Naming the food must not hide the stronger reason (PR #944 review)."""
+    kale, rice = _item("kale"), _item("rice")
+    recipes = [_recipe("bowl", "Kale rice", ["kale", "rice"]), _recipe("stew", "Kale stew", ["rice", "kale", "beef"])]
+    ranked = _rank(recipes, [kale, rice])
+    whys = {c.title: why_for(c) for c in focus_on_item(ranked, recipes, [kale])}
+    assert whys == {"Kale rice": "you have everything for it", "Kale stew": "uses your kale and rice"}

@@ -240,7 +240,8 @@ def focus_on_item(
     matched against those rows alone, with the cook path's own matcher, so this
     agrees with what Cook will take off the shelf, and a recipe that the full
     match filled from another row (baby spinach before spinach) still counts.
-    The food leads `uses` and `expiring`, so the card's "why" names it.
+    The food leads `uses`, and `expiring` when the recipe uses up anything, so the
+    card's "why" names it. With nothing expiring, "you have everything for it" stands.
     """
     if not focus_items:
         return []
@@ -260,7 +261,11 @@ def focus_on_item(
             replace(
                 candidate,
                 uses=[name, *(u for u in candidate.uses if u != name)],
-                expiring=[name, *(e for e in candidate.expiring if e != name)],
+                expiring=(
+                    [name, *(e for e in candidate.expiring if e != name)]
+                    if candidate.expiring
+                    else []
+                ),
             )
         )
     return focused
