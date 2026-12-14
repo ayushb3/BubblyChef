@@ -25,7 +25,7 @@ from bubbly_chef.models.pantry import FoodCategory, PantryItem, StorageLocation
 from bubbly_chef.models.suggestions import GeneratedIdea
 from bubbly_chef.services import suggestions_service
 from bubbly_chef.services.food_exclusions import FoodExclusions
-from bubbly_chef.services.suggestions_ranking import rank_saved_recipes, why_for
+from bubbly_chef.services.suggestions_ranking import focus_on_item, rank_saved_recipes, why_for
 
 USER = "user-suggestions"
 GUEST = "guest-anon-user"
@@ -524,3 +524,97 @@ async def test_requires_auth() -> None:
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         resp = await ac.get("/v1/suggestions")
     assert resp.status_code == 401
+
+
+# ---------------------------------------------------------------------------
+# `use`: the rescue strip's "Use this" (issue #930)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_use_finds_a_saved_recipe_outside_the_top_three(client, wire) -> None:
+    """The issue's own case: the recipe that uses the item never made the card."""
+    ai = _ai(error=NoProviderAvailableError("none"))
+    kale = _recipe("kale", "Kale and bean soup", ["kale", "beans", "stock", "fennel", "leeks"])
+    pantry = [_item("rice"), _item("kale", expiry_days=6)]
+    wire(_repo(pantry, [*_five_recipes(), kale]), ai)
+
+    full = (await client.get("/v1/suggestions")).json()
+    assert "Kale and bean soup" not in [p["title"] for p in full["picks"]]
+    assert full["use"] is None
+
+    body = (await client.get("/v1/suggestions", params={"use": "Kale"})).json()
+    assert body["use"] == "kale"
+    assert [p["title"] for p in body["picks"]] == ["Kale and bean soup"]
+    assert body["picks"][0]["why"] == "uses your kale"
+
+
+@pytest.mark.asyncio
+async def test_use_builds_the_idea_around_the_item(client, wire) -> None:
+    ai = _ai()
+    wire(_repo([_item("rice"), _item("spinach", expiry_days=1)], _five_recipes()), ai)
+    body = (await client.get("/v1/suggestions", params={"use": "spinach"})).json()
+    assert [p["title"] for p in body["picks"]] == ["Spinach omelette"]
+    assert "built around the user's spinach" in ai.complete.await_args.kwargs["prompt"]
+
+
+@pytest.mark.asyncio
+async def test_use_drops_an_idea_that_ignores_the_item(client, wire) -> None:
+    idea = GeneratedIdea(title="Egg toast", why="quick", ingredients=["eggs", "bread"])
+    wire(_repo([_item("spinach", expiry_days=1)], []), _ai(idea))
+    body = (await client.get("/v1/suggestions", params={"use": "spinach"})).json()
+    assert body["picks"] == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("field", ["allergies", "disliked_ingredients"])
+async def test_use_of_an_excluded_food_asks_no_ai(client, wire, field) -> None:
+    ai = _ai()
+    profile = {"allergies": [], "disliked_ingredients": [], field: ["peanut"]}
+    wire(_repo([_item("peanuts", expiry_days=1), _item("rice")], [], profile), ai)
+    body = (await client.get("/v1/suggestions", params={"use": "peanuts"})).json()
+    assert body["picks"] == []
+    ai.complete.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_use_of_an_item_no_longer_in_stock_gives_no_picks(client, wire) -> None:
+    ai = _ai()
+    wire(_repo([_item("rice")], _five_recipes()), ai)
+    body = (await client.get("/v1/suggestions", params={"use": "kale"})).json()
+    assert body["state"] == "few_saved"
+    assert body["picks"] == []
+    ai.complete.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_use_counts_a_recipe_the_full_match_filled_from_another_row(client, wire) -> None:
+    """"spinach" matches the plain row first; baby spinach would cook in it too."""
+    pantry = [_item("spinach"), _item("baby spinach", expiry_days=1)]
+    ai = _ai(error=NoProviderAvailableError("none"))
+    wire(_repo(pantry, [_recipe("s", "Saag", ["spinach"])]), ai)
+    body = (await client.get("/v1/suggestions", params={"use": "baby spinach"})).json()
+    assert [p["title"] for p in body["picks"]] == ["Saag"]
+    assert body["picks"][0]["uses"][0] == "baby spinach"
+
+
+@pytest.mark.asyncio
+async def test_use_is_cached_per_item(client, wire) -> None:
+    repo = _repo([_item("rice"), _item("beans")], [*_five_recipes(), _recipe("b", "Beans", ["beans"])])
+    wire(repo, _ai(error=NoProviderAvailableError("none")))
+    rice = (await client.get("/v1/suggestions", params={"use": "rice"})).json()
+    beans = (await client.get("/v1/suggestions", params={"use": "beans"})).json()
+    again = (await client.get("/v1/suggestions", params={"use": " RICE "})).json()
+    assert len(rice["picks"]) == 3
+    assert [p["title"] for p in beans["picks"]] == ["Beans"]
+    assert again == rice
+    assert repo.get_user_recipes.await_count == 2
+
+
+def test_focus_keeps_you_have_everything_when_nothing_is_expiring() -> None:
+    """Naming the food must not hide the stronger reason (PR #944 review)."""
+    kale, rice = _item("kale"), _item("rice")
+    recipes = [_recipe("bowl", "Kale rice", ["kale", "rice"]), _recipe("stew", "Kale stew", ["rice", "kale", "beef"])]
+    ranked = _rank(recipes, [kale, rice])
+    whys = {c.title: why_for(c) for c in focus_on_item(ranked, recipes, [kale])}
+    assert whys == {"Kale rice": "you have everything for it", "Kale stew": "uses your kale and rice"}

@@ -15,23 +15,12 @@
  */
 
 import { createClient as createServiceClient } from '@supabase/supabase-js'
+import { BUBBLE_AMOUNTS } from '@/lib/bubble-amounts'
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!
 const SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!
 
-export const BUBBLE_AMOUNTS = {
-  scan_confirm: 5,
-  pantry_add: 2,
-  recipe_save: 3,
-  cook_confirm: 10,
-  daily_visit: 1,
-  /** Using up an item while it's expiring soon (0-3 days left, see `isExpiringSoon`) — issue #524. */
-  rescue: 8,
-  /** A completed Mon-Sun week with at least one bubble_event and no waste — issue #524. */
-  weekly_streak: 20,
-  /** Finishing a whole meal — issue #654. PROVISIONAL: tuned once the flow is playable (spec #647, "Further Notes"). */
-  meal_bonus: 10,
-} as const
+export { BUBBLE_AMOUNTS }
 
 /**
  * Most `rescue` awards a single cook confirm can earn (issue #524) — a
