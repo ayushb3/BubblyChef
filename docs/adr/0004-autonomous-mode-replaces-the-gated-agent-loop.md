@@ -155,8 +155,9 @@ ruleset's earlier required checks are in the git history of
 
 - Done in issue #645 ("agent-loop.js still follows the gated policy"):
   `.claude/workflows/agent-loop.js` no longer tiers PRs by CODEOWNERS, no longer assumes the
-  fail-to-pass CI job, and escalates only v1-scope and spend decisions; shadow mode is an
-  opt-in (`shadow: true`) and the loop requests auto-merge on the §6 conditions. The
+  fail-to-pass CI job, and escalates only v1-scope and spend decisions; shadow mode was
+  an opt-in (`shadow: true`); since 2026-12-14 it is the default, and the loop requests
+  auto-merge only with `autoMerge: true`. The
   "CODEOWNERS-gated" comments in `ai-service/bubbly_chef/prompts/` and tests were reworded.
 - The post-merge smoke test and auto-revert described under "What stays" were never
   actually built — issue #646, "Post-merge smoke test + auto-revert".

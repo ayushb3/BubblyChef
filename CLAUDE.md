@@ -441,7 +441,8 @@ Full rules in `WORKFLOW.md` §4.
 **Nothing merges until Ayush says so for that PR** (since 2026-12-14). Merging puts it
 live. Once he has, Claude merges it when the required checks are green, the latest `claude[bot]` review says `looks mergeable`
 for the head (or for an earlier commit where everything since only merged `main`
-in), and, for anything user-visible, a `verify` run passed. Real merge commits, one PR
+in), and, for anything user-visible, a `verify` run passed. A `needs a human` review also
+passes if he was told its reasons before saying yes; `needs changes` never does. Real merge commits, one PR
 at a time: update the branch, wait for CI, merge. A PR that changes CI, the gates
 or agent config (`.github/`, `.claude/` settings/hooks/agents/workflows,
 `scripts/agent-gates/`, `scripts/merge/`) is named in the sprint doc so you can see

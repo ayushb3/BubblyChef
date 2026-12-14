@@ -31,7 +31,7 @@ Then pick the route and tell Ayush in one line, with the reason:
 |---|---|---|
 | **Just do it** | A few lines, obvious fix | This session, then step 3 onwards |
 | **One builder** | Clear issue, one area of the app | The rest of this skill |
-| **Full loop** | Several areas, unclear parts, or he wants to walk away | The `agent-loop` workflow with `{issue: <n>, shadow: true}` |
+| **Full loop** | Several areas, unclear parts, or he wants to walk away | The `agent-loop` workflow with `{issue: <n>}`, which leaves the merge to him |
 | **With Ayush** | Mostly about looks or taste | Show him options first (`/prototype`), then build the one he picks |
 
 For the full loop, wait for his yes before starting it. For the others, carry on.
@@ -98,7 +98,8 @@ anything he has to decide.
 
 **Don't merge, and don't turn on auto-merge, unless he says so for this PR.** Merging puts
 it live. When he does say so: every required check is green, the latest review says
-`looks mergeable`, `/verify` passed on the final commit if users can see the change, and any
+`looks mergeable` (or `needs a human`, if you told him the reviewer's reasons before his yes;
+never `needs changes`), `/verify` passed on the final commit if users can see the change, and any
 migration is already applied. Use a real merge commit, one PR at a time.
 
 ## Database changes

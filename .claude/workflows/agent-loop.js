@@ -1,7 +1,7 @@
 export const meta = {
   name: 'agent-loop',
   description: 'Take one ready-for-agent issue to a reviewed PR opened as bubblychef-bot: plan, decide, reproduce, implement, verify, review, ship, respond to the GitHub review',
-  whenToUse: 'One issue per run. args: {issue: <number>}. Optional: shadow (default false; true = never request auto-merge, and skip the Opus review unless the diff touches something risky), dryRun (stop after Decide). See docs/plans/2026-09-17-autonomous-agent-loop.md.',
+  whenToUse: 'One issue per run. args: {issue: <number>}. Optional: autoMerge (default false: the PR waits for Ayush, and the Opus review is skipped unless the diff touches something risky; pass true ONLY when he asks for auto-merge on this run), dryRun (stop after Decide). See docs/plans/2026-09-17-autonomous-agent-loop.md.',
   phases: [
     { title: 'Preflight', detail: 'environment + bot identity, kill switch, daily cap, issue readiness, classify' },
     { title: 'Setup', detail: "fresh branch from main in the session's own checkout" },
@@ -25,13 +25,13 @@ export const meta = {
 // rather than a silent half-done branch.
 //
 // Hard rules encoded below, not left to any agent's discretion. The merge policy is
-// WORKFLOW.md section 6: nothing merges until Ayush says so, so the normal run passes
-// shadow: true. Leaving it off is him asking for auto-merge on that run, which needs green
-// required checks, a claude[bot] "looks mergeable" for the head, and a passing verify for
-// anything user-visible.
+// WORKFLOW.md section 6: nothing merges until Ayush says so, so by default the run opens
+// its PR and stops ("shadow mode"). Only autoMerge: true, which is him asking for it on that
+// run, lets it merge, and that needs green required checks, a claude[bot] "looks mergeable"
+// for the head, and a passing verify for anything user-visible.
 //   - The loop never merges directly. It requests GitHub auto-merge, once, in Finish,
 //     and only when those three conditions hold; GitHub then still waits for every
-//     required check. With args.shadow = true it never requests auto-merge at all.
+//     required check. Without args.autoMerge = true it never requests auto-merge at all.
 //   - PRs, pushes and commits are made as bubblychef-bot, never as ayushb3, so loop
 //     PRs are attributable and the "Claude review verdict" check (which keys on the
 //     agent-loop label the bot's PRs carry) applies to them.
@@ -42,8 +42,11 @@ export const meta = {
 
 const A = args || {}
 const ISSUE = Number(A.issue)
-// Opt-in: a run that should open its PR but leave the merge to a human.
-const SHADOW = A.shadow === true
+// Shadow mode: open the PR and leave the merge to Ayush. It is the default, so a forgotten
+// or misspelled argument leaves a PR waiting instead of putting code live. Auto-merge takes
+// exactly autoMerge: true; the older shadow: true still wins over it, and shadow: false
+// alone turns nothing on.
+const SHADOW = A.autoMerge !== true || A.shadow === true
 const DRY_RUN = A.dryRun === true
 
 if (!Number.isInteger(ISSUE) || ISSUE <= 0) throw new Error('args.issue must be an issue number')

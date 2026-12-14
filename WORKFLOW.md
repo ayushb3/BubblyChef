@@ -218,14 +218,16 @@ that point. The history is in
 
 **Pick the route before building** (`/implement-issue` step 1 has the table): a few lines in
 the session, one builder for a clear issue in one area, or the agent loop for larger work.
-Run the loop with `shadow: true`, which leaves the merge to Ayush, unless he asks for
+The loop leaves the merge to Ayush by default; pass `autoMerge: true` only when he asks for
 auto-merge on that run.
 
 **Once Ayush has said yes, Claude merges when all three hold:**
 
 - every required check is green (§7), on a branch that is up to date with `main`;
 - the latest `claude[bot]` review says `looks mergeable` for the head, or for an
-  earlier commit where everything since only merged `main` in;
+  earlier commit where everything since only merged `main` in. `needs a human` also
+  passes, if Ayush was told the reviewer's reasons before he said yes: he is the human it
+  asked for. `needs changes` never passes;
 - for anything a user could see or trigger, a `verify` run passed on the final commit.
 
 Merge with a **real merge commit**, **one PR at a time**: update the branch, wait
@@ -412,7 +414,7 @@ the agents it calls:
 | Decide | **Opus, high effort** | Settles each ambiguity as a reversible product call, logged in the PR body with the alternative it rejected; escalates to Ayush (`needs-decision`) only for a change to v1 scope or anything that costs money (§6) |
 | Reproduce | dev role | Bugs only: a test that fails on the unfixed code, plus before-screenshots |
 | Implement + Verify | dev role | Quality gates, then the `verify` skill; **2 attempts total** |
-| Review | **Opus**, fresh context. Skipped when `shadow: true` and the diff touches nothing in `RISKY_PATHS`; **the script decides** from the changed files, and an unreadable list means it runs | Up to **3** fix rounds; if any fix happened, **verification re-runs on the final commit** before Ship, and a failed re-verification takes the blocked path |
+| Review | **Opus**, fresh context. Skipped when the run can't merge by itself (the default) and the diff touches nothing in `RISKY_PATHS`; **the script decides** from the changed files, and an unreadable list means it runs | Up to **3** fix rounds; if any fix happened, **verification re-runs on the final commit** before Ship, and a failed re-verification takes the blocked path |
 | Ship | Sonnet | PR as `bubblychef-bot`; a change to CI, gates or agent config is flagged at the top, for the sprint doc (§6), not as a gate |
 | Respond | Sonnet reads, dev role fixes | Waits for the **GitHub review** of the PR, and answers it: each finding fixed or disputed with a reason, a resolutions comment on the PR, and a push that triggers a fresh GitHub review. **Up to 2 rounds**; still unresolved → PR drafted and labelled `agent-blocked`. `needs a human` is left for Ayush |
 
@@ -429,9 +431,9 @@ when the §6 conditions hold: the GitHub review of the final commit says
 says (a verdict it cannot read counts as no review); and a `verify` run passed for any
 user-visible change. For a small change that had the in-loop review, the loop doesn't wait for it:
 the required `Claude review verdict` check holds the merge until it says `looks
-mergeable`. GitHub then still waits for every required check. Run with
-`shadow: true` to open the PR but leave the merge to Ayush: that is the normal way to run
-it (§6).
+mergeable`. GitHub then still waits for every required check. All of
+this applies only to a run started with `autoMerge: true`. Without it, the loop opens the PR
+and leaves the merge to Ayush (§6).
 
 The loop keeps two size tiers, `small` and `standard`, chosen in code from the diff and
 only ever raised; there is no protected tier. A small bug nobody can see writes its

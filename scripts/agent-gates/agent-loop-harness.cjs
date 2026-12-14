@@ -50,7 +50,10 @@ function harness(respond) {
     calls,
     prompts,
     opts,
-    run: args => makeRun(args, agent, parallel, () => {}, () => {}),
+    // Most tests are about the stages an auto-merge run goes through, so `run` asks for one.
+    // `runExact` passes the arguments as they are: use it to test the default.
+    run: args => makeRun({ autoMerge: true, ...args }, agent, parallel, () => {}, () => {}),
+    runExact: args => makeRun(args, agent, parallel, () => {}, () => {}),
   }
 }
 
@@ -402,17 +405,21 @@ async function main() {
 
   // ── Auto-merge is requested only when EVERY condition holds ──
   {
+    const AUTO = { autoMerge: true }
     const cases = [
-      ['default (not shadow), mergeable', {}, ['looks mergeable'], {}, true],
-      ['shadow: true (opt-in), mergeable', { shadow: true }, ['looks mergeable'], {}, false],
-      ['mergeable, change touches CI / agent config (no protected tier)', {}, ['looks mergeable'], { ruleChangePaths: ['.claude/workflows/agent-loop.js'] }, true],
-      ['unresolved review', {}, ['needs changes'], {}, false],
-      ['review never ran', {}, ['none'], {}, false],
-      ['needs a human', {}, ['needs a human'], {}, false],
+      ['autoMerge: true, mergeable', AUTO, ['looks mergeable'], {}, true],
+      ['default (no argument), mergeable', {}, ['looks mergeable'], {}, false],
+      ['shadow: false alone, mergeable', { shadow: false }, ['looks mergeable'], {}, false],
+      ['shadow: true beats autoMerge: true', { ...AUTO, shadow: true }, ['looks mergeable'], {}, false],
+      ['autoMerge as a string, mergeable', { autoMerge: 'true' }, ['looks mergeable'], {}, false],
+      ['mergeable, change touches CI / agent config (no protected tier)', AUTO, ['looks mergeable'], { ruleChangePaths: ['.claude/workflows/agent-loop.js'] }, true],
+      ['unresolved review', AUTO, ['needs changes'], {}, false],
+      ['review never ran', AUTO, ['none'], {}, false],
+      ['needs a human', AUTO, ['needs a human'], {}, false],
     ]
     for (const [name, args, verdicts, extra, expect] of cases) {
       const h = harness(ghSeq(verdicts, FIXED, extra))
-      const r = await h.run({ issue: 405, ...args })
+      const r = await h.runExact({ issue: 405, ...args })
       const asked = /gh pr merge \d+ --repo \S+ --auto/.test(h.prompts.finish || '')
       check(`auto-merge ${expect ? 'requested' : 'NOT requested'}: ${name}`, r.autoMergeRequested === expect && asked === expect,
         `autoMergeRequested ${r.autoMergeRequested}, prompt asks ${asked}`)
@@ -685,17 +692,18 @@ async function main() {
     check('tier: an unreported diff size after Implement counts as standard', r.tier === 'standard', `tier ${r.tier}`)
   }
 
-  // ── Shadow mode is an opt-in; the default follows the merge policy ──
+  // ── Shadow mode is the default; auto-merge has to be asked for ──
   {
     const h = harness(label => HAPPY(label))
-    await h.run({ issue: 405, shadow: true })
+    const r = await h.runExact({ issue: 405 })
     const ship = h.prompts.ship || ''
-    check('shadow: true tells Ship not to enable auto-merge', /Shadow mode: do NOT enable auto-merge/.test(ship), 'ship prompt')
+    check('by default the run is in shadow mode and never asks to merge', r.shadow === true && r.autoMergeRequested === false && !/--auto/.test(h.prompts.finish || ''), `shadow ${r.shadow} autoMerge ${r.autoMergeRequested}`)
+    check('by default Ship is told not to enable auto-merge', /Shadow mode: do NOT enable auto-merge/.test(ship), 'ship prompt')
   }
   {
     const h = harness(label => HAPPY(label))
-    const r = await h.run({ issue: 405 })
-    check('by default the run is not shadow: Ship leaves auto-merge to Finish, which requests it', r.shadow === false && !/Shadow mode/.test(h.prompts.ship || '') && r.autoMergeRequested === true, `shadow ${r.shadow} autoMerge ${r.autoMergeRequested}`)
+    const r = await h.runExact({ issue: 405, autoMerge: true })
+    check('autoMerge: true: Ship leaves auto-merge to Finish, which requests it', r.shadow === false && !/Shadow mode/.test(h.prompts.ship || '') && r.autoMergeRequested === true, `shadow ${r.shadow} autoMerge ${r.autoMergeRequested}`)
   }
 
   // ── The in-loop Opus review: always, unless a human merges AND nothing risky changed ──
