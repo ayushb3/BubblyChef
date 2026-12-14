@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from bubbly_chef.api.auth import get_current_user_id
+from bubbly_chef.api.rate_limit import ai_rate_limit
 from bubbly_chef.models.cook import CookConfirmRequest, CookProposal, MealCookIngredient
 from bubbly_chef.repository.supabase_repo import get_repository
 from bubbly_chef.services.allergen_guard import AllergenViolation, allergen_refusal_message
@@ -59,6 +60,7 @@ class RefineRequest(BaseModel):
 
 @router.post(
     "/generate",
+    dependencies=[Depends(ai_rate_limit())],
     summary="Generate a recipe from constraints",
     responses={
         200: {"description": "Generated recipe with ingredient availability"},
@@ -141,6 +143,7 @@ async def generate_recipe(
 
 @router.post(
     "/refine",
+    dependencies=[Depends(ai_rate_limit())],
     summary="Refine an existing recipe with AI",
     responses={
         200: {"description": "Refined recipe"},

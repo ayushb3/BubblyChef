@@ -65,6 +65,12 @@ export async function POST(request: Request): Promise<NextResponse> {
       console.log('[import] AI service import error: status=%d reason=%s', res.status, reason)
       return NextResponse.json({ error: message ?? 'Import failed', reason }, { status: res.status })
     }
+    if (res.status === 429) {
+      return NextResponse.json(
+        { error: typeof detail === 'string' ? detail : 'Too many requests', reason: 'rate_limited' },
+        { status: 429 },
+      )
+    }
     if (res.status === 422 && Array.isArray(detail)) {
       // Request validation (not an http(s) link) — /v1/import rejected it before fetching.
       return NextResponse.json({ error: 'Invalid URL', reason: 'invalid_url' }, { status: 422 })

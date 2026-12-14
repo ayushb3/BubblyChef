@@ -18,6 +18,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 
 from bubbly_chef.api.auth import get_current_user_id
+from bubbly_chef.api.rate_limit import ai_rate_limit
 from bubbly_chef.models.requests import ChatRequest, DismissUnansweredTurnRequest
 from bubbly_chef.repository.supabase_repo import get_repository
 from bubbly_chef.services.proposal_review import (
@@ -33,6 +34,7 @@ router = APIRouter(prefix="/v1/chat", tags=["chat"])
 
 @router.post(
     "/stream",
+    dependencies=[Depends(ai_rate_limit())],
     summary="Streaming chat endpoint (SSE)",
     responses={
         200: {
@@ -215,6 +217,7 @@ async def chat_stream(
 
 @router.post(
     "",
+    dependencies=[Depends(ai_rate_limit())],
     summary="Non-streaming chat (collects full response)",
     responses={
         200: {"description": "Full chat response as JSON"},

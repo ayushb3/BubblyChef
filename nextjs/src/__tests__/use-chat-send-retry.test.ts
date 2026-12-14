@@ -69,6 +69,19 @@ describe('useChat — failed send (#847)', () => {
     expect(result.current.isStreaming).toBe(false)
   })
 
+  it('over the AI limit shows the line meant for the person, and is still retryable', async () => {
+    mockStream.mockImplementationOnce(async (_req, _onToken, _onDone, onError) => {
+      onError(Object.assign(new Error('That was a lot at once.'), { name: 'ChatRateLimitedError' }))
+    })
+    const { result } = renderHook(() => useChat(), { wrapper })
+    await act(async () => {
+      result.current.sendMessage('plan dinner')
+    })
+    const reply = result.current.messages[1]
+    expect(reply.content).toBe('That was a lot at once.')
+    expect(reply.sendFailure).toMatchObject({ text: 'plan dinner' })
+  })
+
   it('Retry resends the identical text once and keeps a single user bubble', async () => {
     failNextStream()
     const { result } = renderHook(() => useChat(), { wrapper })

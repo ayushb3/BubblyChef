@@ -10,6 +10,7 @@ every test so each test constructs a fresh manager on the current loop.
 import pytest
 
 from bubbly_chef.api import deps
+from bubbly_chef.api.rate_limit import limiter
 from bubbly_chef.services.cook_matcher import _alias_cache
 
 
@@ -38,3 +39,9 @@ def reset_alias_cache() -> None:
     _alias_cache.clear()
     yield  # type: ignore[misc]
     _alias_cache.clear()
+
+
+@pytest.fixture(autouse=True)
+def reset_rate_limiter() -> None:
+    """Start every test with no AI calls counted: the limiter is module-global."""
+    limiter.reset()

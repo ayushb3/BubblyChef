@@ -94,6 +94,19 @@ function streamTimeoutError(): Error {
   return err
 }
 
+/** `Error.name` of the error `onError` gets when this account is over its AI limit. */
+export const CHAT_RATE_LIMITED_ERROR = 'ChatRateLimitedError'
+
+/** The AI service's 429 carries a line written for the person in `detail`. */
+async function rateLimitedError(response: Response): Promise<Error> {
+  const body = (await response.json().catch(() => null)) as { detail?: unknown } | null
+  const err = new Error(
+    typeof body?.detail === 'string' ? body.detail : 'That was a lot at once. Try again in a minute.',
+  )
+  err.name = CHAT_RATE_LIMITED_ERROR
+  return err
+}
+
 export async function streamChatMessage(
   request: ChatRequest,
   onToken: (token: string) => void,
@@ -149,7 +162,11 @@ export async function streamChatMessage(
 
   if (!response.ok || !response.body) {
     stopWatchdog()
-    onError(new Error(`Chat request failed: ${response.status}`))
+    onError(
+      response.status === 429
+        ? await rateLimitedError(response)
+        : new Error(`Chat request failed: ${response.status}`),
+    )
     return
   }
 

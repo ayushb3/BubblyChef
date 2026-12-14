@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, Query
 
 from bubbly_chef.api.auth import get_current_user_id
 from bubbly_chef.api.deps import get_ai_manager
+from bubbly_chef.api.rate_limit import ai_call_allowed
 from bubbly_chef.models.dashboard import DashboardDailyResponse
 from bubbly_chef.repository.supabase_repo import get_repository
 from bubbly_chef.services.dashboard_service import get_dashboard_daily
@@ -55,10 +56,15 @@ async def get_daily(
 ) -> DashboardDailyResponse:
     """Return today's tip and suggestion for the authenticated user.
 
-    Never errors on AI unavailability — degrades to `source: "fallback"`.
+    Never errors on AI unavailability, or on reaching the AI limit: both degrade to
+    `source: "fallback"`.
     """
     repo = await get_repository()
     ai_manager = get_ai_manager()
     return await get_dashboard_daily(
-        user_id, ai_manager=ai_manager, repo=repo, tz_offset_minutes=tz_offset_minutes
+        user_id,
+        ai_manager=ai_manager,
+        repo=repo,
+        tz_offset_minutes=tz_offset_minutes,
+        ai_allowed=lambda: ai_call_allowed("dashboard", user_id),
     )
