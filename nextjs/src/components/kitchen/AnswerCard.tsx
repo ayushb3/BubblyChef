@@ -231,7 +231,7 @@ export default function AnswerCard({
             ) : (
               <p className="text-sm leading-5 text-[color:var(--color-muted)]" data-testid="answer-card-no-picks">
                 {focusItem
-                  ? `None of these picks use your ${focusItem}. Ask Bubbles for an idea with it.`
+                  ? `None of your saved recipes fit your ${focusItem} right now. Ask Bubbles for an idea with it.`
                   : 'No picks fit right now. Ask Bubbles for an idea.'}
               </p>
             )}

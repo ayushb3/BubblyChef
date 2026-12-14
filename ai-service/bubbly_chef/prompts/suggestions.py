@@ -13,7 +13,7 @@ Pantry, most urgent first (items marked "expiring" should be used soon, but only
 where they suit the dish):
 {pantry}
 
-Rules:
+Rules:{must_use}
 - Use mostly the pantry items above; at most two common extras (salt, oil and \
 water don't count).
 - It must be a {meal} dish.
@@ -23,6 +23,10 @@ water don't count).
 - ingredients: the main ingredient names only, no quantities.
 - total_time_minutes: a realistic estimate.{allergies}{dislikes}
 """
+
+# Added to the rules when the user tapped "Use this" on one food (#930).
+MUST_USE_RULE = """
+- The dish MUST be built around the user's {item}: name it in the ingredients and in the why."""
 
 MEAL_WORDS: dict[str, str] = {
     "breakfast": "breakfast",

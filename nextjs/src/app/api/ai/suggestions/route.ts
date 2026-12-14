@@ -5,13 +5,13 @@ import { aiProxyFetch } from '@/lib/api/ai-proxy'
  * Proxy for GET /v1/suggestions (Kitchen Answers PRD, "The answer card").
  * Contract: docs/plans/2026-12-03-kitchen-answers-endpoints-api.md.
  *
- * Passes `tz`, `tz_offset_minutes` and `variant` straight through; the client
+ * Passes `tz`, `tz_offset_minutes`, `variant` and `use` straight through; the client
  * (lib/api/suggestions.ts) works them out. Same shape as the dashboard proxy.
  */
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)
   const params = new URLSearchParams()
-  for (const key of ['tz', 'tz_offset_minutes', 'variant']) {
+  for (const key of ['tz', 'tz_offset_minutes', 'variant', 'use']) {
     const value = searchParams.get(key)
     if (value !== null) params.set(key, value)
   }
