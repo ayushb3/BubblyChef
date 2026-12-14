@@ -14,7 +14,7 @@ jest.mock('framer-motion', () => ({
 import PixelBubbles from '@/components/kitchen/PixelBubbles'
 import { JOY_MS, useRescueJoy } from '@/hooks/useRescueJoy'
 import type { BubbleEvent } from '@/lib/api/bubbles'
-import { BUBBLES_POSES, JOY_HEARTS, SWEAT_DROP, type SpritePart } from '@/lib/kitchen/bubbles-art'
+import { BUBBLES_POSES, BUBBLES_W, HEART_OVERHANG, JOY_HEARTS, SWEAT_DROP, type SpritePart } from '@/lib/kitchen/bubbles-art'
 import { FRESH_RESCUE_MS, pickBubblesMood, rescueLine, takeFreshRescues } from '@/lib/kitchen/bubbles-mood'
 
 const NOW = Date.parse('2026-12-14T18:00:00Z')
@@ -123,7 +123,7 @@ describe('the moods on the sprite', () => {
     expect(jest.getTimerCount()).toBe(0)
   })
 
-  it('the marks stay in the sprite’s box and never cover a pixel of Bubbles', () => {
+  it('the marks stay beside the hat and never cover a pixel of Bubbles', () => {
     const cells = (parts: readonly SpritePart[]) =>
       parts.flatMap(([, rects]) =>
         rects.split(' ').flatMap((r) => {
@@ -132,12 +132,31 @@ describe('the moods on the sprite', () => {
         }),
       )
     const body = new Set([...cells(BUBBLES_POSES.front), ...cells(BUBBLES_POSES.threeQuarter), ...cells(BUBBLES_POSES.back)])
-    for (const cell of cells([...SWEAT_DROP, ...JOY_HEARTS])) {
+    for (const [mark, overhang] of [[SWEAT_DROP, 0], [JOY_HEARTS, HEART_OVERHANG]] as const) {
+      for (const cell of cells(mark)) {
+        const [x, y] = cell.split(',').map(Number)
+        expect(x).toBeGreaterThanOrEqual(-overhang)
+        expect(x).toBeLessThan(BUBBLES_W + overhang)
+        expect(y).toBeGreaterThanOrEqual(0)
+        expect(body.has(cell)).toBe(false)
+      }
+    }
+  })
+
+  it('every pink pixel of a heart is outlined, so it shows on the pink kitchen', () => {
+    const at = (rects: string) =>
+      new Set(
+        rects.split(' ').flatMap((r) => {
+          const [x, y, w] = r.split(',').map(Number)
+          return Array.from({ length: w }, (_, i) => `${x + i},${y}`)
+        }),
+      )
+    const [outline, pink] = JOY_HEARTS.map(([, rects]) => at(rects))
+    for (const cell of pink) {
       const [x, y] = cell.split(',').map(Number)
-      expect(x).toBeGreaterThanOrEqual(0)
-      expect(x).toBeLessThan(16)
-      expect(y).toBeGreaterThanOrEqual(0)
-      expect(body.has(cell)).toBe(false)
+      for (const next of [`${x - 1},${y}`, `${x + 1},${y}`, `${x},${y - 1}`, `${x},${y + 1}`]) {
+        expect([cell, next, outline.has(next) || pink.has(next)]).toEqual([cell, next, true])
+      }
     }
   })
 })
