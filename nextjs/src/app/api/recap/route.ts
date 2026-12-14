@@ -14,8 +14,9 @@ import {
 
 /**
  * GET /api/recap?tz=<IANA zone>: last week's recap, `{ recap: null }` when there is
- * none to show (past Wednesday, a quiet week, or no known time zone). Read-only,
- * every table through the caller's own RLS client. See `lib/recap.ts`.
+ * none to show (past Wednesday, a quiet week, or no known time zone). Tables are only
+ * read, through the caller's own RLS client. `resolveLedgerDate` can save the account's
+ * time zone, exactly as `GET /api/bubbles` does on the same page. See `lib/recap.ts`.
  */
 export async function GET(request: Request) {
   const auth = await requireAuth()
