@@ -28,7 +28,7 @@ const noSubscription = () => () => {}
 function Stat({ value, label }: { value: number; label: string }) {
   return (
     <li className="flex min-w-0 flex-1 flex-col items-center rounded-2xl border-2 border-[var(--color-border)] bg-[var(--color-surface)] px-2 py-2 text-center">
-      <span className="font-pixel text-2xl leading-7 font-bold text-[color:var(--color-text)] tabular-nums">{value}</span>
+      <span className="text-2xl leading-7 font-extrabold text-[color:var(--color-text)] tabular-nums">{value}</span>
       <span className="text-[12px] leading-4 text-[color:var(--color-muted)]">{label}</span>
     </li>
   )
