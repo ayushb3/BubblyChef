@@ -802,15 +802,20 @@ if (!verify) return await blocked(wt, 'Verify', `Still failing verification afte
 // reads that PR, and Respond still answers the GitHub review. The file list comes from a
 // separate agent reading git, not only from the implementer, and a read that fails or
 // comes back empty means the review runs.
-let reviewWhy = 'this run may auto-merge'
-if (SHADOW) {
+// The files the branch changes, read from git by an agent that didn't write them. Empty
+// means the list could not be read, which callers must treat as the careful case.
+const readChangedFiles = async (label) => {
   const changed = await agent(
     `Read-only. In ${wt.path} run exactly:  git diff --name-only origin/main...HEAD
 Report ok=true only if it exited 0, and every path it printed, exactly as printed. Do not
 leave any out, and do not judge them.`,
-    { agentType: RUNNER, label: 'changed-files', phase: 'Review', schema: CHANGED, model: 'haiku', effort: 'low' },
+    { agentType: RUNNER, label, phase: 'Review', schema: CHANGED, model: 'haiku', effort: 'low' },
   )
-  const files = (changed && changed.ok && changed.files) || []
+  return (changed && changed.ok && changed.files) || []
+}
+let reviewWhy = 'this run may auto-merge'
+if (SHADOW) {
+  const files = await readChangedFiles('changed-files')
   const risky = riskyPaths([...files, ...(impl.filesChanged || [])])
   reviewWhy = !files.length ? 'the list of changed files could not be read'
     : risky.length ? `it touches ${[...new Set(risky.map(([, why]) => why))].join(', ')}`
@@ -1092,9 +1097,17 @@ Then, as the bot:
 //      re-verification after any fix, never reach Ship otherwise; checked again here).
 const verifyOk = !plan.userVisible || verify.verified === true
 // A migration has to be applied before its PR merges, and only Ayush can OK that, so a PR
-// carrying one never merges by itself.
-const hasMigration = (impl.filesChanged || []).some(p => p.startsWith('supabase/migrations/'))
-const mayAutoMerge = !SHADOW && !hasMigration && verifyOk && (respondOutcome === 'looks mergeable' || skipRespond)
+// carrying one never merges by itself. Read here, after the last fix round, so one added by
+// a review fix counts too. An unreadable list is treated as if it held a migration.
+let mayAutoMerge = !SHADOW && verifyOk && (respondOutcome === 'looks mergeable' || skipRespond)
+if (mayAutoMerge) {
+  const files = await readChangedFiles('final-files')
+  if (!files.length || [...files, ...(impl.filesChanged || [])].some(p => p.startsWith('supabase/migrations/'))) {
+    mayAutoMerge = false
+    log(files.length ? 'No auto-merge: the PR has a migration, which Ayush must OK and which must be applied first'
+      : 'No auto-merge: the final list of changed files could not be read')
+  }
+}
 const finishPrompt = `${WORKTREE_RULES(wt)}
 ${AS_BOT_IDENTITY}
 

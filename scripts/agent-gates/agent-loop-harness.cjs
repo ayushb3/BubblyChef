@@ -68,7 +68,7 @@ const HAPPY = (label, extra = {}) => {
   if (label === 'plan') return { plan: 'p', filesToChange: ['a.ts'], userVisible: true, questions: [] }
   if (label.startsWith('implement')) return { gatesPassed: true, gateOutput: 'ok', summary: 'did it', filesChanged: ['a.ts'] }
   if (label.startsWith('verify')) return { verified: true, applicable: true, commitVerified: 'abc', evidence: 'e', screenshots: [], problems: '', couldNotVerify: '' }
-  if (label === 'changed-files') return extra.changed === undefined ? { ok: true, files: ['a.ts'] } : extra.changed
+  if (label === 'changed-files' || label === 'final-files') return extra.changed === undefined ? { ok: true, files: ['a.ts'] } : extra.changed
   if (label.startsWith('review')) return { verdict: 'mergeable', findings: [] }
   if (label === 'ship') return { prUrl: 'u', prNumber: 1, headSha: 'sha-ship', ruleChangePaths: extra.ruleChangePaths || [], wouldAutoMerge: true, lessonsProposed: [] }
   if (label.startsWith('gh-review')) return { reviewRan: true, verdict: 'looks mergeable', findings: [], note: '' }
@@ -742,6 +742,11 @@ async function main() {
     const h = harness(label => label.startsWith('implement') ? { gatesPassed: true, gateOutput: 'ok', summary: 's', filesChanged: ['supabase/migrations/00024_x.sql'], linesChanged: 5 } : HAPPY(label))
     const r = await h.run({ issue: 405 })
     check('a PR with a migration never requests auto-merge', r.status === 'pr-opened' && r.autoMergeRequested === false && !/gh pr merge \d+ --repo \S+ --auto/.test(h.prompts.finish || ''), `autoMerge ${r.autoMergeRequested}`)
+    for (const [name, final] of [['added by a later fix, not reported by the implementer', { ok: true, files: ['a.ts', 'supabase/migrations/00024_x.sql'] }], ['list unreadable', { ok: false, files: [] }], ['reader died', null]]) {
+      const h2 = harness(label => label === 'final-files' ? final : HAPPY(label))
+      const r2 = await h2.run({ issue: 405 })
+      check(`no auto-merge, final files: ${name}`, r2.autoMergeRequested === false && h2.calls.indexOf('final-files') > h2.calls.indexOf('gh-review-1'), `autoMerge ${r2.autoMergeRequested}; ${h2.calls.join()}`)
+    }
     check('builders are told never to apply a migration', /Never apply a migration/.test(h.prompts['implement-1'] || '') && /Never apply a migration/.test(h.prompts['verify-1'] || ''), 'implement/verify prompt')
   }
 
