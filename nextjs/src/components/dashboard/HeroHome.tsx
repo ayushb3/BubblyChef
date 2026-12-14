@@ -38,6 +38,7 @@ import { incomingByPlace } from '@/lib/kitchen/pending-putaway'
 import HomeCardSlot from '@/components/kitchen/HomeCardSlot'
 import { DEFAULT_EXPIRY_PRIORITY, type ExpiryPriority } from '@/lib/expiry-priority'
 import DinnerInput from '@/components/kitchen/DinnerInput'
+import WeeklyRecapCard from '@/components/kitchen/WeeklyRecapCard'
 import KitchenAnswers from '@/components/kitchen/KitchenAnswers'
 import { rescueItems } from '@/lib/kitchen/answer-card'
 import { SUGGESTIONS_KEY } from '@/lib/api/suggestions'
@@ -502,6 +503,9 @@ export default function HeroHome({
 
       {/* A place to type straight away (#854); the door on the wall still works. */}
       <DinnerInput />
+
+      {/* Last week's recap, Monday to Wednesday until it is put away. */}
+      <WeeklyRecapCard />
 
       {/* One-time "new theme unlocked" card (#523) — shown at most once per theme
           per browser. "Try it" switches the wall to the new theme (same
