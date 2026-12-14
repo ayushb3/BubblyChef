@@ -19,6 +19,7 @@ Three time-aware picks for the home card. No chat intent router, no LLM in the r
 | `tz` | none | IANA zone, e.g. `Intl.DateTimeFormat().resolvedOptions().timeZone`. Preferred. Unknown zone → 422. |
 | `tz_offset_minutes` | `0` | Used only when `tz` is absent. Minutes to **add** to UTC (UTC-5 → `-300`), i.e. `-new Date().getTimezoneOffset()`. |
 | `variant` | `0` | `0` = the window's picks. `1`, `2`, … = "show me others" (0–50). |
+| `use` | none | A pantry item's name, from the rescue strip's "Use this" (issue #930). Narrows every eligible recipe, not just the top 3, to the ones that cook with it; a generated idea must be built around it. An item no longer in usable stock gives `few_saved` with no picks. |
 
 ### Response
 
@@ -28,6 +29,7 @@ Three time-aware picks for the home card. No chat intent router, no LLM in the r
   "window": "dinner",
   "window_date": "2026-12-03",
   "variant": 0,
+  "use": null,
   "generated_at": "2026-12-03T23:40:00Z",
   "picks": [
     {
@@ -87,7 +89,7 @@ Three time-aware picks for the home card. No chat intent router, no LLM in the r
   applies (Off removes it). Ties go to the most recently saved recipe. The taste term joins in
   week 3.
 - **Fixed per window (Decision 4):** cached in-process by user + window + window date +
-  variant. Adding a recipe mid-window doesn't change the card until the next window or a new
+  variant + `use`. Adding a recipe mid-window doesn't change the card until the next window or a new
   `variant`. A redeploy clears the cache.
 - **"Show me others":** `variant=n` starts the ranked list 3n places in and wraps round. With 3
   or fewer eligible recipes, a new variant shows the same recipes in a different order and may
