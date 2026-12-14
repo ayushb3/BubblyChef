@@ -28,6 +28,9 @@ import PantryAddSheet, { type PantryAddTab } from '@/components/pantry/PantryAdd
 import PixelBubbles from '@/components/kitchen/PixelBubbles'
 import { sceneLabel } from '@/lib/kitchen/bubbles-spot'
 import { useBubblesSpot } from '@/hooks/useBubblesSpot'
+import { useRescueJoy } from '@/hooks/useRescueJoy'
+import { pickBubblesMood, rescueLine } from '@/lib/kitchen/bubbles-mood'
+import { BubblesGuideCard } from '@/components/kitchen/BubblesGuide'
 import PutAwaySheet from '@/components/kitchen/PutAwaySheet'
 import PutAwayFlight, { type PutAwayHop } from '@/components/kitchen/PutAwayFlight'
 import { usePendingPutAway } from '@/hooks/usePendingPutAway'
@@ -256,6 +259,10 @@ export default function HeroHome({
   const { data: decorationsData, isLoading: decorationsLoading } = useDecorations()
   const { data: bubblesData } = useBubbles()
   const balance = bubblesData?.balance ?? null
+  // Bubbles reacts to the pantry: nervous by food about to go off, relieved right
+  // after a rescue (Kitchen Answers PRD, "Personality").
+  const joy = useRescueJoy(bubblesData?.recent)
+  const bubblesMood = pickBubblesMood({ rescued: joy.celebrating, spot: bubblesSpot, rescue })
   // Rescue streak (#524): null until /api/bubbles answers, same convention
   // as balance — the row under the wall hides the "🔥 N" indicator at null or 0.
   const streakWeeks = bubblesData?.streak_weeks ?? null
@@ -391,7 +398,7 @@ export default function HeroHome({
           balance={balance}
           onOpenPlace={openPlace}
           planDinnerHref={planDinnerHref()}
-          bubblesLayer={<PixelBubbles spot={bubblesSpot} cooking={cooking} />}
+          bubblesLayer={<PixelBubbles spot={bubblesSpot} cooking={cooking} mood={bubblesMood} />}
           sceneLabel={sceneLabel(bubblesSpot, cooking)}
           incoming={incoming}
           bounce={landed}
@@ -446,6 +453,17 @@ export default function HeroHome({
         </div>
       )}
 
+      {/* What Bubbles is so happy about, in words: the sprite is decorative. */}
+      {joy.count > 0 && (
+        <p
+          role="status"
+          data-testid="rescue-joy"
+          className="px-4 pt-2 text-sm leading-5 font-bold text-[var(--color-text)]"
+        >
+          {rescueLine(joy.count)} 💕
+        </p>
+      )}
+
       <PutAwaySheet
         open={putAwayOpen}
         record={pending}
@@ -490,6 +508,8 @@ export default function HeroHome({
           `selectTheme` the picker sheet uses) and dismisses; the plain ✕ just
           dismisses without switching. */}
       <div className="flex flex-col items-center px-4 pt-3 empty:hidden">
+        {/* The first time there are bubbles to explain. */}
+        <BubblesGuideCard balance={balance} />
         <KitchenThemeUnlockCard
           theme={newlyUnlocked}
           onTryIt={() => {
