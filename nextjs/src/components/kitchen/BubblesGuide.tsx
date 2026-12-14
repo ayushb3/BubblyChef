@@ -44,7 +44,7 @@ export function BubblesGuideSheet({ open, onClose }: { open: boolean; onClose: (
             {EARN.map(([label, amount]) => (
               <li key={label} className="flex items-baseline justify-between gap-3">
                 <span>{label}</span>
-                <span className="font-pixel shrink-0 font-bold tabular-nums">+{amount}</span>
+                <span className="shrink-0 font-extrabold tabular-nums">+{amount}</span>
               </li>
             ))}
           </ul>
