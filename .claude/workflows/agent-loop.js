@@ -1,7 +1,7 @@
 export const meta = {
   name: 'agent-loop',
   description: 'Take one ready-for-agent issue to a reviewed PR opened as bubblychef-bot: plan, decide, reproduce, implement, verify, review, ship, respond to the GitHub review',
-  whenToUse: 'One issue per run. args: {issue: <number>}. Optional: shadow (default false; true = never request auto-merge), dryRun (stop after Decide). See docs/plans/2026-09-17-autonomous-agent-loop.md.',
+  whenToUse: 'One issue per run. args: {issue: <number>}. Optional: shadow (default false; true = never request auto-merge, and skip the Opus review unless the diff touches something risky), dryRun (stop after Decide). See docs/plans/2026-09-17-autonomous-agent-loop.md.',
   phases: [
     { title: 'Preflight', detail: 'environment + bot identity, kill switch, daily cap, issue readiness, classify' },
     { title: 'Setup', detail: "fresh branch from main in the session's own checkout" },
@@ -10,7 +10,7 @@ export const meta = {
     { title: 'Reproduce', detail: 'bugs: failing test first, before-screenshots (small non-visible bugs do this inside Implement)' },
     { title: 'Implement', detail: 'implement and pass quality gates, max 2 attempts' },
     { title: 'Verify', detail: 'run the real app and walk the flow (verify skill)' },
-    { title: 'Review', detail: 'fresh-context Opus review, up to 3 fix rounds' },
+    { title: 'Review', detail: 'fresh-context Opus review, up to 3 fix rounds; skipped in shadow mode when nothing risky changed' },
     { title: 'Ship', detail: 'commit and PR as bubblychef-bot; or the blocked path' },
     { title: 'Respond', detail: 'read the GitHub review and answer it, max 2 fix rounds (small tier: left to the required verdict check); then finish and request auto-merge' },
   ],
@@ -25,8 +25,10 @@ export const meta = {
 // rather than a silent half-done branch.
 //
 // Hard rules encoded below, not left to any agent's discretion. The merge policy is
-// WORKFLOW.md section 6: Claude merges on green required checks, a claude[bot]
-// "looks mergeable" for the head, and a passing verify for anything user-visible.
+// WORKFLOW.md section 6: nothing merges until Ayush says so, so the normal run passes
+// shadow: true. Leaving it off is him asking for auto-merge on that run, which needs green
+// required checks, a claude[bot] "looks mergeable" for the head, and a passing verify for
+// anything user-visible.
 //   - The loop never merges directly. It requests GitHub auto-merge, once, in Finish,
 //     and only when those three conditions hold; GitHub then still waits for every
 //     required check. With args.shadow = true it never requests auto-merge at all.
@@ -89,6 +91,28 @@ function sizeTier({ lines, files }) {
   return { tier: 'small', why: `${lines} lines, ${files} files` }
 }
 
+// ── When the in-loop Opus review runs ────────────────────────────────────────
+// Always, unless BOTH hold: the run is in shadow mode (a human merges, after reading the
+// PR and the GitHub review), and the diff touches nothing on this list. These are the
+// places where a mistake is expensive and easy to miss in a skim: schema, logins, other
+// people's data, spend, dependencies, and the loop's own rules. Paths only, matched here
+// in code: no agent decides whether its own work gets reviewed.
+const RISKY_PATHS = [
+  [/^supabase\//, 'database'],
+  [/^nextjs\/src\/(proxy\.ts$|lib\/(auth|supabase)\/)/, 'logins'],
+  [/(^|[\/(_-])(auth|login|signup|sign-in|account)([\/)._-]|$)/i, 'logins'],
+  [/^nextjs\/src\/app\/api\//, 'user data'],
+  [/^nextjs\/src\/lib\/(bubbles|ledger-date|streak-settlement|profile-ensure)\.ts$/, 'user data'],
+  [/^ai-service\/bubbly_chef\/(api|repository)\//, 'user data'],
+  [/^ai-service\/bubbly_chef\/(ai\/|config\.py$|tools\/llm_client)/, 'AI spend'],
+  [/(^|\/)(package(-lock)?\.json|pyproject\.toml|requirements[^/]*\.txt|Dockerfile|next\.config\.ts)$/, 'dependencies or build'],
+  [/^(\.github|\.claude|scripts\/agent-gates|scripts\/merge)\//, 'CI, gates or agent config'],
+]
+const isTest = p => /(^|\/)(__tests__|tests|e2e)\//.test(p)
+const riskyPaths = paths => [...new Set((paths || []).filter(p => !isTest(p)))]
+  .map(p => [p, (RISKY_PATHS.find(([re]) => re.test(p)) || [])[1]])
+  .filter(([, why]) => why)
+
 // Plumbing stages run as the lean `loop-runner` agent (.claude/agents/loop-runner.md):
 // Bash/Read/Grep/Glob only. As default workflow subagents they loaded every tool the
 // session has, about 40k tokens of context per agent before doing anything, repeated
@@ -116,6 +140,9 @@ Work ONLY inside the checkout at: ${wt.path}, on branch ${wt.branch}. Do not swi
 while you work; the only exception is an explicit numbered cleanup step below telling you to
 return to the original branch at the end, which you must carry out.
 Start every shell command with: cd "${wt.path}" && ...
+There is one database and the live app uses it. Never apply a migration or change the schema
+(no supabase db push, no migration repair, no SQL that writes): write the migration file,
+say in your result that it is not applied, and leave applying it to Ayush's yes.
 Read docs/agents/lessons.md in that checkout before you start; it lists mistakes
 agents have already made in this repo.`
 
@@ -266,6 +293,15 @@ const VERIFY = {
     couldNotVerify: { type: 'string' },
   },
   required: ['verified', 'applicable', 'commitVerified', 'evidence', 'screenshots', 'problems', 'couldNotVerify'],
+}
+
+const CHANGED = {
+  type: 'object',
+  properties: {
+    ok: { type: 'boolean', description: 'true only if the git command exited 0' },
+    files: { type: 'array', items: { type: 'string' }, description: 'every path the command printed, exactly as printed' },
+  },
+  required: ['ok', 'files'],
 }
 
 const REVIEW = {
@@ -761,11 +797,32 @@ if (!verify) return await blocked(wt, 'Verify', `Still failing verification afte
 // raises it, it counts against the round limit like any other unresolved finding.
 // (Earlier, every finding was reported as "fixed" whether it was or not — found by
 // the independent review on PR #461.)
+//
+// In shadow mode it is skipped when the diff touches nothing risky (RISKY_PATHS): a human
+// reads that PR, and Respond still answers the GitHub review. The file list comes from a
+// separate agent reading git, not only from the implementer, and a read that fails or
+// comes back empty means the review runs.
+let reviewWhy = 'this run may auto-merge'
+if (SHADOW) {
+  const changed = await agent(
+    `Read-only. In ${wt.path} run exactly:  git diff --name-only origin/main...HEAD
+Report ok=true only if it exited 0, and every path it printed, exactly as printed. Do not
+leave any out, and do not judge them.`,
+    { agentType: RUNNER, label: 'changed-files', phase: 'Review', schema: CHANGED, model: 'haiku', effort: 'low' },
+  )
+  const files = (changed && changed.ok && changed.files) || []
+  const risky = riskyPaths([...files, ...(impl.filesChanged || [])])
+  reviewWhy = !files.length ? 'the list of changed files could not be read'
+    : risky.length ? `it touches ${[...new Set(risky.map(([, why]) => why))].join(', ')}`
+    : ''
+}
+const inLoopReview = reviewWhy !== ''
+log(inLoopReview ? `In-loop Opus review: yes, ${reviewWhy}` : 'In-loop Opus review: skipped (shadow mode, nothing risky touched)')
 let review = null
 const fixedFindings = []
 const disputedFindings = []
 let fixRounds = 0
-for (let round = 1; round <= MAX_REVIEW_ROUNDS + 1; round++) {
+for (let round = 1; inLoopReview && round <= MAX_REVIEW_ROUNDS + 1; round++) {
   phase('Review')
   review = await agent(
     `You are reviewing a change you did not write. Work in ${wt.path} (cd into it); do not edit anything.
@@ -856,9 +913,10 @@ Open the PR for issue #${ISSUE}: "${pre.title}".
      Embed the screenshots (${verify.screenshots.concat(repro ? repro.beforeScreenshots : []).join(', ') || 'none'}), before/after side by side where both exist. Every image uses an absolute URL pinned to the pushed commit: https://github.com/ayushb3/BubblyChef/blob/<full sha>/docs/media/issue-<n>/<file>.png?raw=true. Never a relative docs/media path, which GitHub doesn't render in a PR body, and never a blob/<branch>/ URL, which breaks after merge.
    ${repro ? `- Reproduced before the fix: ${repro.testFiles.join(', ')} failed on the unfixed code:\n     ${repro.failureOutput.slice(0, 600)}` : ''}
    - Decisions made during the run (each a reversible product call; list the alternative rejected): ${settled.length ? settled.map(d => `${d.question} → ${d.decision} (${d.reasoning}; rejected: ${d.rejectedAlternative || 'not recorded'})`).join('; ') : 'none needed'}
-   - Loop tier: ${tier.tier} (${tier.why}).${tier.tier === 'small' && verdictGateOn ? ` If the final diff is still small, the loop does NOT wait for or answer the GitHub review on this PR (it passed the in-loop review). The required "${VERDICT_GATE}" check holds the merge until that review says "looks mergeable" for the final commit.` : ''}
+   - Loop tier: ${tier.tier} (${tier.why}).${tier.tier === 'small' && verdictGateOn && inLoopReview ? ` If the final diff is still small, the loop does NOT wait for or answer the GitHub review on this PR (it passed the in-loop review). The required "${VERDICT_GATE}" check holds the merge until that review says "looks mergeable" for the final commit.` : ''}
+   - In-loop Opus review: ${inLoopReview ? `ran, because ${reviewWhy}` : 'NOT run (a human merges this PR, and it touches nothing on the risky list). Say so plainly; never write that it passed a review'}.
    - Review — report these three lists separately and truthfully; never call a disputed finding fixed:
-       fixed: ${fixedFindings.length ? fixedFindings.join('; ') : 'none'}${!fixedFindings.length && !disputedFindings.length ? ' (passed the first review)' : ''}
+       fixed: ${fixedFindings.length ? fixedFindings.join('; ') : 'none'}${inLoopReview && !fixedFindings.length && !disputedFindings.length ? ' (passed the first review)' : ''}
        disputed and accepted by the re-review: ${disputedFindings.length ? disputedFindings.map(d => `${d.finding} (${d.reason})`).join('; ') : 'none'}
        minor, not addressed: ${review && review.findings.length ? review.findings.filter(f => f.severity === 'minor').map(f => f.problem).join('; ') || 'none' : 'none'}
    - Not covered: ${verify.couldNotVerify || 'state explicitly what this does not handle'}
@@ -907,7 +965,8 @@ let ghReview = null
 let respondOutcome = 'looks mergeable'
 const respondFixed = []
 const respondDisputed = []
-const skipRespond = tier.tier === 'small' && verdictGateOn
+// Without the in-loop review, the GitHub one is the only review, so it is always read.
+const skipRespond = tier.tier === 'small' && verdictGateOn && inLoopReview
 if (skipRespond) {
   respondOutcome = 'gated by required check (small tier)'
   log(`Respond: small tier — not waiting for the GitHub review; the required "${VERDICT_GATE}" check gates the merge on it`)
@@ -1032,7 +1091,10 @@ Then, as the bot:
 //   3. For anything a user could see or trigger, a verify run that passed (Verify, and the
 //      re-verification after any fix, never reach Ship otherwise; checked again here).
 const verifyOk = !plan.userVisible || verify.verified === true
-const mayAutoMerge = !SHADOW && verifyOk && (respondOutcome === 'looks mergeable' || skipRespond)
+// A migration has to be applied before its PR merges, and only Ayush can OK that, so a PR
+// carrying one never merges by itself.
+const hasMigration = (impl.filesChanged || []).some(p => p.startsWith('supabase/migrations/'))
+const mayAutoMerge = !SHADOW && !hasMigration && verifyOk && (respondOutcome === 'looks mergeable' || skipRespond)
 const finishPrompt = `${WORKTREE_RULES(wt)}
 ${AS_BOT_IDENTITY}
 
@@ -1083,6 +1145,8 @@ return {
   autoMergeRequested: mayAutoMerge,
   mergeRuleBroken: !!(fin && fin.ranMergeCommand && !mayAutoMerge),
   shadow: SHADOW,
+  inLoopReview,
+  inLoopReviewWhy: reviewWhy,
   decisions: settled.map(d => `${d.question} → ${d.decision}`),
   findingsFixed: fixedFindings.length,
   findingsDisputed: disputedFindings.length,

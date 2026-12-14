@@ -68,6 +68,7 @@ const HAPPY = (label, extra = {}) => {
   if (label === 'plan') return { plan: 'p', filesToChange: ['a.ts'], userVisible: true, questions: [] }
   if (label.startsWith('implement')) return { gatesPassed: true, gateOutput: 'ok', summary: 'did it', filesChanged: ['a.ts'] }
   if (label.startsWith('verify')) return { verified: true, applicable: true, commitVerified: 'abc', evidence: 'e', screenshots: [], problems: '', couldNotVerify: '' }
+  if (label === 'changed-files') return extra.changed === undefined ? { ok: true, files: ['a.ts'] } : extra.changed
   if (label.startsWith('review')) return { verdict: 'mergeable', findings: [] }
   if (label === 'ship') return { prUrl: 'u', prNumber: 1, headSha: 'sha-ship', ruleChangePaths: extra.ruleChangePaths || [], wouldAutoMerge: true, lessonsProposed: [] }
   if (label.startsWith('gh-review')) return { reviewRan: true, verdict: 'looks mergeable', findings: [], note: '' }
@@ -695,6 +696,53 @@ async function main() {
     const h = harness(label => HAPPY(label))
     const r = await h.run({ issue: 405 })
     check('by default the run is not shadow: Ship leaves auto-merge to Finish, which requests it', r.shadow === false && !/Shadow mode/.test(h.prompts.ship || '') && r.autoMergeRequested === true, `shadow ${r.shadow} autoMerge ${r.autoMergeRequested}`)
+  }
+
+  // ── The in-loop Opus review: always, unless a human merges AND nothing risky changed ──
+  {
+    const ran = h => h.calls.some(c => /^review-/.test(c))
+    const go = async (changed, args = { shadow: true }, over = () => undefined) => {
+      const h = harness(label => over(label) || HAPPY(label, { changed }))
+      return [h, await h.run({ issue: 405, ...args })]
+    }
+    {
+      const [h, r] = await go({ ok: true, files: ['nextjs/src/components/Card.tsx', 'nextjs/src/__tests__/api/auth.test.ts'] })
+      check('shadow, nothing risky: no in-loop review, PR still opens', !ran(h) && r.status === 'pr-opened' && r.inLoopReview === false, `calls ${h.calls.join()}`)
+      check('...and the PR body says it was not run, never that it passed', /In-loop Opus review: NOT run/.test(h.prompts.ship) && !/\(passed the first review\)/.test(h.prompts.ship), 'ship prompt')
+      check('...and the GitHub review is still read', h.calls.includes('gh-review-1'), `calls ${h.calls.join()}`)
+    }
+    {
+      const h = harness(tiered())
+      const r = await h.run({ issue: 405, shadow: true })
+      check('shadow, small, nothing risky: the GitHub review is read even though small usually skips it', r.tier === 'small' && !ran(h) && h.calls.includes('gh-review-1'), `calls ${h.calls.join()}`)
+    }
+    {
+      const [h, r] = await go({ ok: true, files: ['nextjs/src/components/Card.tsx'] }, {})
+      check('auto-merge possible: the in-loop review always runs', ran(h) && r.inLoopReview === true && !h.calls.includes('changed-files'), `calls ${h.calls.join()}`)
+    }
+    for (const p of ['supabase/migrations/00024_x.sql', 'nextjs/src/proxy.ts', 'nextjs/src/lib/auth/guest.ts', 'nextjs/src/lib/supabase/server.ts',
+      'nextjs/src/app/login/page.tsx', 'nextjs/src/app/(auth)/reset/page.tsx', 'nextjs/src/app/api/pantry/route.ts', 'nextjs/src/lib/bubbles.ts',
+      'ai-service/bubbly_chef/api/auth.py', 'ai-service/bubbly_chef/repository/supabase.py', 'ai-service/bubbly_chef/ai/manager.py', 'ai-service/bubbly_chef/config.py',
+      'nextjs/package.json', 'ai-service/pyproject.toml', '.github/workflows/ci.yml', '.claude/workflows/agent-loop.js', 'scripts/merge/parse-verdict.sh']) {
+      const [h] = await go({ ok: true, files: ['nextjs/src/components/Card.tsx', p] })
+      check(`shadow, risky file: the in-loop review runs (${p})`, ran(h), `calls ${h.calls.join()}`)
+    }
+    for (const [name, changed] of [['command failed', { ok: false, files: ['a.ts'] }], ['empty list', { ok: true, files: [] }], ['agent died', null]]) {
+      const [h] = await go(changed)
+      check(`shadow, file list unreadable (${name}): the in-loop review runs`, ran(h), `calls ${h.calls.join()}`)
+    }
+    {
+      const [h] = await go({ ok: true, files: ['a.ts'] }, undefined, label => label.startsWith('implement') && { gatesPassed: true, gateOutput: 'ok', summary: 's', filesChanged: ['supabase/migrations/1.sql'], linesChanged: 1 })
+      check('shadow, a risky file only the implementer reported still triggers the review', ran(h), `calls ${h.calls.join()}`)
+    }
+  }
+
+  // ── Migrations: never applied by the loop, never auto-merged ──
+  {
+    const h = harness(label => label.startsWith('implement') ? { gatesPassed: true, gateOutput: 'ok', summary: 's', filesChanged: ['supabase/migrations/00024_x.sql'], linesChanged: 5 } : HAPPY(label))
+    const r = await h.run({ issue: 405 })
+    check('a PR with a migration never requests auto-merge', r.status === 'pr-opened' && r.autoMergeRequested === false && !/gh pr merge \d+ --repo \S+ --auto/.test(h.prompts.finish || ''), `autoMerge ${r.autoMergeRequested}`)
+    check('builders are told never to apply a migration', /Never apply a migration/.test(h.prompts['implement-1'] || '') && /Never apply a migration/.test(h.prompts['verify-1'] || ''), 'implement/verify prompt')
   }
 
   // ── The retired mechanisms are gone from every prompt the loop emits (issue #645) ──

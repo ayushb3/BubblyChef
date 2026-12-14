@@ -3,6 +3,11 @@
 **Date:** 2026-09-29 · **Decided by:** Ayush · **Lands in:** PR #644 (issue #640), alongside
 the signature PRD (`docs/plans/2026-09-29-signature-prd.md`, PR #643).
 
+> **Amended 2026-12-14 by Ayush: nothing merges until he says so for that PR.** Migrations,
+> additive ones included, need his yes too. The rest of this decision stands: no protected
+> paths, no heavy gates, and Claude still does everything up to the merge. The current rule
+> is in `WORKFLOW.md` §6.
+
 From 2026-09-29, Claude merges every PR itself. Nothing waits for a human approval, no path
 is protected, and the heavy CI gates are gone. Ayush's job moves upstream: he sets high-level
 goals and iterates on the UI in Claude Design, with Claude guiding him. Everything after that
@@ -122,13 +127,13 @@ ruleset's earlier required checks are in the git history of
   auto-revert are not built yet (issue #646).
 - **Still human, regardless of path:** force-pushing a shared branch, deleting data, sending
   external messages, rotating credentials, and changing v1 scope or anything that costs
-  money. Destructive migrations stay human. The full definition is in implement-issue §3.1
-  step 1: drops, renames, type changes, data rewrites, new NOT NULL columns without a default,
+  money. Destructive migrations stay human. The full definition is in implement-issue,
+  "Database changes": drops, renames, type changes, data rewrites, new NOT NULL columns without a default,
   `CREATE OR REPLACE` of an existing function, view or policy, and enabling RLS on an existing
   table.
   Every migration must be applied before its PR merges, because merging first puts code live
   against a schema that lacks it. *Amended 2026-09-29, at Ayush's request:* Claude applies
-  additive migrations itself through the Supabase CLI, last, just before merge (implement-issue §3.1).
+  additive migrations itself through the Supabase CLI, last, just before merge (implement-issue, "Database changes").
 - **Visibility instead of approval:** any PR that changes CI, the gates or agent config is
   named in the sprint doc, and every reversible product call Claude makes is logged there
   with the alternative it rejected.

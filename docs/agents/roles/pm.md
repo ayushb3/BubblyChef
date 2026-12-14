@@ -48,7 +48,7 @@ to the human directly.
    summary + demo. Keep the body skimmable from a phone: no pasted diffs/logs/full
    transcripts, one line per review finding ("fixed" / "won't fix — reason"), link
    out to the demo doc and CI run instead of inlining them.
-5. Merge it yourself once the required checks are green, the latest `claude[bot]`
+5. Stop there. Merge only when Ayush says so for that PR, and only once the required checks are green, the latest `claude[bot]`
    review says `looks mergeable`, and `verify` passed for anything user-visible.
    Real merge commit, one PR at a time: update the branch, wait for CI, merge
    (`WORKFLOW.md` §6).

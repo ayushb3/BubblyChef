@@ -151,7 +151,7 @@ Each role file states, at minimum:
 A dev agent that starts an issue it can't finish costs a full implementation and a
 review round, and then the PR sits. PR #617 was built on issue #490 while its
 blocker #489 was still open. PRs #614 and #616 each hit a product decision halfway
-through. So the orchestrator (or `/implement-issue` §1.1) answers two questions
+through. So the orchestrator (or `/implement-issue` step 1) answers two questions
 before delegating. Either "yes" means don't spawn:
 
 1. **Blocked?** A "blocked by" / "depends on" pointing at an open issue.
@@ -211,12 +211,17 @@ Concretely:
 ## 6. Autonomy gate
 
 The gate used to sit at merge, then at risk (protected paths waited for a human).
-Now **Claude merges every PR itself**, and nothing needs the human's approval. There
-are no real users yet, and a bad deploy rolls back in minutes. Why we changed, what
-the gated process was good at, and when to bring it back:
+From 2026-09-29 Claude merged every PR itself. **Since 2026-12-14 nothing merges until
+Ayush says so for that PR**, because merging puts it live. Claude does everything up to
+that point. The history is in
 [ADR 0004](docs/adr/0004-autonomous-mode-replaces-the-gated-agent-loop.md).
 
-**Claude merges a PR when all three hold:**
+**Pick the route before building** (`/implement-issue` step 1 has the table): a few lines in
+the session, one builder for a clear issue in one area, or the agent loop for larger work.
+Run the loop with `shadow: true`, which leaves the merge to Ayush, unless he asks for
+auto-merge on that run.
+
+**Once Ayush has said yes, Claude merges when all three hold:**
 
 - every required check is green (§7), on a branch that is up to date with `main`;
 - the latest `claude[bot]` review says `looks mergeable` for the head, or for an
@@ -251,8 +256,8 @@ would add little to either.
 branch, deleting data (which includes destructive migrations), sending external
 messages, rotating credentials. Every migration must be *applied before its PR
 merges*, because merging first puts code live against a schema that lacks it.
-Since 2026-09-29, at Ayush's request, Claude applies additive migrations itself
-through the Supabase CLI (`/implement-issue` §3.1).
+Claude applies additive migrations itself through the Supabase CLI, after Ayush says
+yes to that migration (`/implement-issue`, "Database changes").
 
 Because nobody reads the diff, **the PR body carries the review** (§4).
 
@@ -305,7 +310,7 @@ removal is a finding like any other.
    the originating spec.
 2. **PR review by the Claude GitHub Action** — fires on PR open in a fresh context
    that never saw the implementation session. This is the independent read, and its
-   verdict is what Claude merges on.
+   verdict has to pass before anything merges.
 3. **`thermo-nuclear-review`** — user-invocation-only, still available, no longer a
    mechanical gate. Worth running on anything large, cross-cutting, or security-shaped.
 
@@ -358,9 +363,11 @@ Four rules. They apply to PRs an orchestrator session drives directly (ship mode
 which `agent-loop.js` enforces: up to 3 pre-PR fix rounds (so up to 4 Opus reviews)
 and 2 Respond rounds. "Review round" below means one Claude GitHub review.
 
-- **Opus reviews before the PR opens.** When the dev role reports done, the
-  orchestrator runs a fresh-context Opus review of the branch's diff, aimed at edge
-  cases rather than style, before `gh pr create` (`/implement-issue` §4.1). The
+- **Opus reviews risky changes before the PR opens.** Risky means the paths in
+  `RISKY_PATHS` in `agent-loop.js` (database, logins, user data, AI spend, dependencies,
+  agent config), or any PR that will merge by itself. Anything else relies on the GitHub
+  review and Ayush. When the dev role reports done, the orchestrator runs a fresh-context Opus review of the branch's diff, aimed at edge
+  cases rather than style, before `gh pr create` (`/implement-issue` step 3). The
   orchestrator runs it, not the dev role: `/code-review` fans out to two sub-agents,
   and dev roles have no `Agent` tool under the one-level cap above. It also means a
   Sonnet implementer isn't the only one reviewing its own work, and it would miss the
@@ -405,7 +412,7 @@ the agents it calls:
 | Decide | **Opus, high effort** | Settles each ambiguity as a reversible product call, logged in the PR body with the alternative it rejected; escalates to Ayush (`needs-decision`) only for a change to v1 scope or anything that costs money (§6) |
 | Reproduce | dev role | Bugs only: a test that fails on the unfixed code, plus before-screenshots |
 | Implement + Verify | dev role | Quality gates, then the `verify` skill; **2 attempts total** |
-| Review | **Opus**, fresh context | Up to **3** fix rounds; if any fix happened, **verification re-runs on the final commit** before Ship, and a failed re-verification takes the blocked path |
+| Review | **Opus**, fresh context. Skipped when `shadow: true` and the diff touches nothing in `RISKY_PATHS`; **the script decides** from the changed files, and an unreadable list means it runs | Up to **3** fix rounds; if any fix happened, **verification re-runs on the final commit** before Ship, and a failed re-verification takes the blocked path |
 | Ship | Sonnet | PR as `bubblychef-bot`; a change to CI, gates or agent config is flagged at the top, for the sprint doc (§6), not as a gate |
 | Respond | Sonnet reads, dev role fixes | Waits for the **GitHub review** of the PR, and answers it: each finding fixed or disputed with a reason, a resolutions comment on the PR, and a push that triggers a fresh GitHub review. **Up to 2 rounds**; still unresolved → PR drafted and labelled `agent-blocked`. `needs a human` is left for Ayush |
 
@@ -420,11 +427,11 @@ when the §6 conditions hold: the GitHub review of the final commit says
 `looks mergeable`, read through `scripts/merge/parse-verdict.sh`, the same parser the
 `verdict` check runs, so the loop and the gate cannot disagree about what a review
 says (a verdict it cannot read counts as no review); and a `verify` run passed for any
-user-visible change. For a small change the loop doesn't wait for that review:
+user-visible change. For a small change that had the in-loop review, the loop doesn't wait for it:
 the required `Claude review verdict` check holds the merge until it says `looks
 mergeable`. GitHub then still waits for every required check. Run with
-`shadow: true` to open the PR but leave the merge to a human. The orchestrating
-session can also merge a loop PR under §6 like any other.
+`shadow: true` to open the PR but leave the merge to Ayush: that is the normal way to run
+it (§6).
 
 The loop keeps two size tiers, `small` and `standard`, chosen in code from the diff and
 only ever raised; there is no protected tier. A small bug nobody can see writes its
@@ -574,7 +581,7 @@ against upstream is still detectable if one is restored.
 
 | Archived | Why |
 |---|---|
-| `implement` | The agent loop replaces it; `implement-issue` is the pickup path |
+| `implement` | The agent loop replaces it; `implement-issue` is the one-builder path |
 | `interrogate` | The plan drops multi-model review — independence comes from evidence (a running-app clickthrough) and a fresh-context reviewer |
 | `grill-me` | One-line alias for `grilling` |
 | `figure-it-out`, `show-me-your-work` | The loop is the standing playbook and the PR is the decision trail; archived together since the first invokes the second |
