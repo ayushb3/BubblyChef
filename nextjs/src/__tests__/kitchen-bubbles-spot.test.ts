@@ -7,7 +7,7 @@
 import { PLACE_BOXES, PLACE_CONTENT, TAG_UNITS } from '@/components/kitchen/KitchenWall'
 import { WALL_W } from '@/lib/kitchen/slots'
 import { emptyPlaceSummaries, summarizePlaces } from '@/lib/kitchen/places'
-import { BUBBLES_H, BUBBLES_W } from '@/lib/kitchen/bubbles-art'
+import { BUBBLES_H, BUBBLES_W, HEART_OVERHANG } from '@/lib/kitchen/bubbles-art'
 import {
   BUBBLES_SPOTS,
   BUBBLES_Y,
@@ -160,6 +160,15 @@ describe('no frame covers a label or a tap target (#752)', () => {
       for (const [name, box] of tags) {
         expect([f.label, f.x, name, overlaps(sprite, box)]).toEqual([f.label, f.x, name, false])
       }
+    }
+  })
+
+  it('the happy hearts, wider than the sprite, stay on the wall and clear of every tag', () => {
+    for (const spot of BUBBLES_SPOTS) {
+      const hearts: Box = [SPOT_X[spot] - HEART_OVERHANG, BUBBLES_Y, BUBBLES_W + 2 * HEART_OVERHANG, 5]
+      expect(hearts[0]).toBeGreaterThanOrEqual(0)
+      expect(hearts[0] + hearts[2]).toBeLessThanOrEqual(WALL_W)
+      for (const [name, box] of tags) expect([spot, name, overlaps(hearts, box)]).toEqual([spot, name, false])
     }
   })
 

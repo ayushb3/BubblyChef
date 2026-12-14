@@ -32,6 +32,11 @@ export interface Suggestions {
   window_date: string
   variant: number
   generated_at: string
+  /**
+   * The pantry item the server narrowed the picks to (#930), lowercased; null for
+   * the full card, and from a service that predates the filter.
+   */
+  use?: string | null
   picks: SuggestionPick[]
 }
 
@@ -45,8 +50,9 @@ function browserTimeZone(): string | null {
 }
 
 /** Throws on a non-OK response; the card shows its calm error state. */
-export async function fetchSuggestions(variant = 0): Promise<Suggestions> {
+export async function fetchSuggestions(variant = 0, use: string | null = null): Promise<Suggestions> {
   const params = new URLSearchParams({ variant: String(variant) })
+  if (use) params.set('use', use)
   const tz = browserTimeZone()
   if (tz) params.set('tz', tz)
   else params.set('tz_offset_minutes', String(tzOffsetMinutes()))
@@ -77,6 +83,7 @@ export function normalizeSuggestions(raw: unknown): Suggestions {
     window_date: body.window_date ?? '',
     variant: body.variant ?? 0,
     generated_at: body.generated_at ?? '',
+    use: typeof body.use === 'string' ? body.use : null,
     picks: picks
       .filter((p): p is SuggestionPick => !!p && typeof p.title === 'string')
       .map((p) => ({
@@ -94,12 +101,13 @@ export const SUGGESTIONS_KEY = ['suggestions'] as const
 /**
  * The picks for `variant`. Picks are fixed per meal window on the server, so a
  * long stale time is fine; the previous variant's picks stay up while "show me
- * others" loads, so the card never blanks.
+ * others" loads, so the card never blanks. `use` narrows them to one pantry
+ * item ("Use this", #930), each item with its own cached set.
  */
-export function useSuggestions(variant: number) {
+export function useSuggestions(variant: number, use: string | null = null) {
   return useQuery({
-    queryKey: [...SUGGESTIONS_KEY, variant],
-    queryFn: () => fetchSuggestions(variant),
+    queryKey: [...SUGGESTIONS_KEY, variant, use],
+    queryFn: () => fetchSuggestions(variant, use),
     staleTime: 10 * 60 * 1000,
     placeholderData: keepPreviousData,
     retry: 1,
