@@ -66,8 +66,10 @@ export default function WeeklyRecapCard() {
           </div>
         </div>
         <ul className="flex gap-2">
-          <Stat value={recap.cooks} label={recap.cooks === 1 ? 'time cooked' : 'times cooked'} />
-          <Stat value={recap.rescued} label={recap.rescued === 1 ? 'food rescued' : 'foods rescued'} />
+          {recap.cooks > 0 && <Stat value={recap.cooks} label={recap.cooks === 1 ? 'time cooked' : 'times cooked'} />}
+          {recap.rescued > 0 && (
+            <Stat value={recap.rescued} label={recap.rescued === 1 ? 'food rescued' : 'foods rescued'} />
+          )}
           {recap.wasted > 0 && <Stat value={recap.wasted} label="went to waste" />}
         </ul>
         {recap.dishes.length > 0 && (

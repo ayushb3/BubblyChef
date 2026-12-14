@@ -89,10 +89,15 @@ describe('the card', () => {
     expect(await screen.findByTestId('weekly-recap')).toBeInTheDocument()
   })
 
-  it('says nothing about waste when none is known', async () => {
-    answer = () => ({ recap: { ...RECAP, wasted: 0 } })
+  it.each([
+    ['wasted', 'waste'],
+    ['rescued', 'foods rescued'],
+    ['cooks', 'times cooked'],
+  ])('leaves out %s at zero', async (key, words) => {
+    answer = () => ({ recap: { ...RECAP, [key]: 0 } })
     draw()
-    expect(await screen.findByTestId('weekly-recap')).not.toHaveTextContent('waste')
+    expect(await screen.findByTestId('weekly-recap')).not.toHaveTextContent(words)
+    expect(screen.getAllByRole('listitem')).toHaveLength(2)
   })
 
   it('renders nothing with no recap', async () => {

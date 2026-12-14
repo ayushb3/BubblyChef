@@ -29,12 +29,13 @@ export async function GET(request: Request) {
 
   // The keys carry the local date; `created_at` only bounds the read, a day wide so
   // no time zone can put a row outside it.
+  const since = addDaysToDateString(week.start, -1)
   const { data: rows, error } = await supabase
     .from('bubble_events')
     .select('event_type, ref_key')
     .eq('user_id', user.id)
     .in('event_type', ['cook_confirm', 'rescue'])
-    .gte('created_at', addDaysToDateString(week.start, -1))
+    .gte('created_at', since)
   if (error) return errorResponse(error.message)
 
   const { cooked, rescued } = readLedgerWeek((rows ?? []) as LedgerRow[], week.start, week.end)
@@ -49,7 +50,7 @@ export async function GET(request: Request) {
   const [recipes, meals, waste] = await Promise.all([
     titlesOf('recipes', 'recipe'),
     titlesOf('meals', 'meal'),
-    wastedItemsSince(supabase, user.id, week.start, ledger.offsetMinutes),
+    wastedItemsSince(supabase, user.id, since, ledger.offsetMinutes),
   ])
 
   const recap: WeeklyRecap = {

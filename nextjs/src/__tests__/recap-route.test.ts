@@ -67,6 +67,8 @@ it('sums last week from the ledger, with dish titles and that week’s waste', a
       },
     },
   })
+  // Read from a day early (no zone can miss a Monday row), then counted by local date.
+  expect((wastedItemsSince as jest.Mock).mock.calls[0].slice(1)).toEqual(['me', '2026-12-06', -480])
   for (const table of ['bubble_events', 'recipes', 'meals']) {
     expect(filters).toContainEqual([table, 'eq:user_id', 'me'])
   }
