@@ -9,7 +9,8 @@ import { useMotionConfig, useSteppedFrame } from '@/lib/motion'
  * Before the first token (issue #746, Signature "ChatBubble" board): Bubbles'
  * bubble holds three stepped pixel dots, one raised at a time over 3 frames of
  * 160 ms (a small piece of the world, so it steps rather than glides). Under
- * reduced motion the dots hold the board's still pose. The bubble is a polite
+ * reduced motion the dots hold the board's still pose and fade gently in and out
+ * instead, so the bubble still reads as working, not frozen. The bubble is a polite
  * status region named "Bubbly is typing".
  */
 export default function TypingIndicator() {
@@ -35,7 +36,11 @@ export default function TypingIndicator() {
       />
       <div className={bubbleClass('assistant')}>
         <span role="status" className="flex h-5 items-center">
-          <svg
+          <motion.svg
+            data-testid="typing-dots"
+            data-fading={reduced ? 'true' : 'false'}
+            animate={reduced ? { opacity: [1, 0.35, 1] } : { opacity: 1 }}
+            transition={reduced ? { duration: 1.6, ease: 'easeInOut', repeat: Infinity } : { duration: 0 }}
             width="33"
             height="12"
             viewBox="0 0 11 4"
@@ -53,7 +58,7 @@ export default function TypingIndicator() {
                 height="2"
               />
             ))}
-          </svg>
+          </motion.svg>
           <span className="sr-only">Bubbly is typing</span>
         </span>
       </div>
