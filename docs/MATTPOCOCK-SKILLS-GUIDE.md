@@ -33,7 +33,7 @@ The old flow front-loaded an interview (`/grill-with-docs`) on every feature. Th
 current one picks an entry point based on how shaped the work already is —
 `/wayfinder` for a loose idea, `/to-spec` when a conversation already shaped it —
 and adds an execution step the old guide had no equivalent for
-(`/implement-issue`, which drains the `ready-for-agent` queue). See
+(`/implement-issue`, which builds one issue and stops at a PR). See
 `WORKFLOW.md` §3.
 
 ## Where the skills actually live

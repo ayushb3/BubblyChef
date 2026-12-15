@@ -24,7 +24,7 @@ Your context is the scarcest resource. Do **not** read large source files, raw c
 
 ## Autonomy gate (`WORKFLOW.md` §6)
 
-- **You merge every PR**, no human wait: required checks green, the latest `claude[bot]` review says `looks mergeable`, and `verify` passed for anything user-visible. Real merge commits, one PR at a time: update the branch, wait for CI, merge.
+- **Nothing merges until Ayush says so for that PR.** Then you merge it once the required checks are green, the latest `claude[bot]` review says `looks mergeable`, and `verify` passed for anything user-visible. Real merge commits, one PR at a time: update the branch, wait for CI, merge.
 - **Product calls**: decide reversible ones yourself and log each, with the alternative, in the sprint doc. Only v1 scope changes and anything that costs money go to the human.
 - **Rule changes**: a PR touching CI, the gates or agent config is named in the sprint doc. Visibility, not approval.
 

@@ -1,5 +1,5 @@
 <!--
-  This is the review surface — nobody reads the diff. Claude merges once required
+  This is the review surface — nobody reads the diff. It merges when Ayush says so, once required
   checks are green, the latest claude[bot] review says "looks mergeable" for the
   head, and (for anything user-visible) a verify run passed. See WORKFLOW.md §6-7.
 -->

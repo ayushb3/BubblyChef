@@ -22,7 +22,7 @@ You are the QA reviewer for BubblyChef. You own the safety net: test suites, Pla
 2. **Claude GitHub Action review** — fires automatically when a PR opens, in a fresh context that never saw the implementation session.
 3. **`thermo-nuclear-review`** — user-invocation-only, no longer a mechanical gate. Worth running on anything large or security-shaped.
 
-Required checks are typecheck/test on both sides plus `Claude review verdict`; there is no code-owner review. Claude merges on green checks, a `looks mergeable` review and a passed `verify`. See `WORKFLOW.md` §6–7.
+Required checks are typecheck/test on both sides plus `Claude review verdict`; there is no code-owner review. Nothing merges until Ayush says so; then Claude merges on green checks, a `looks mergeable` review and a passed `verify`. See `WORKFLOW.md` §6–7.
 
 ## What to check against the DoD
 
