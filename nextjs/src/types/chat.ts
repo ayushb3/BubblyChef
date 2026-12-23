@@ -117,6 +117,8 @@ export interface ChatRecipeData {
   meal_type?: string | null
   dietary_tags?: string[]
   ingredient_availability?: IngredientAvailability[]
+  /** The saved allergies couldn't be read for this recipe (issue #968). Never saved. */
+  allergies_unchecked?: boolean
 }
 
 /**
@@ -204,6 +206,8 @@ export interface MealOptionsProposal {
    * shares. `recipe_id` is null for an in-chat (or draft-copy) main.
    */
   fixed_main?: { recipe_id: string | null; title: string } | null
+  /** The saved allergies couldn't be read for these options (issue #968). */
+  allergies_unchecked?: boolean
 }
 
 export interface MealProposalDish {
@@ -228,6 +232,8 @@ export interface MealProposal {
   constraints: MealProposalConstraints
   dishes: MealProposalDish[]
   missing_ingredients: string[]
+  /** The saved allergies couldn't be read for these dishes (issue #968). */
+  allergies_unchecked?: boolean
 }
 
 export function isMealOptionsProposal(

@@ -10,6 +10,7 @@ import SpringButton from '@/components/ui/SpringButton'
 import MealTimelineTable, { timelineNotes } from '@/components/meal/MealTimelineTable'
 import MealToBuyLine from '@/components/meal/MealToBuyLine'
 import ServeAtControl, { type ServeAtMode } from '@/components/meal/ServeAtControl'
+import AllergyUncheckedNote from '@/components/recipes/AllergyUncheckedNote'
 import SideAlternativesRow from '@/components/meal/SideAlternativesRow'
 import RecipeCard from '@/components/recipes/RecipeCard'
 import RecipeDeleteConfirm from '@/components/recipes/RecipeDeleteConfirm'
@@ -126,6 +127,9 @@ export default function MealDetailPage() {
   const [row, setRow] = useState<RowUiState | null>(null)
   const [confirmRemovePosition, setConfirmRemovePosition] = useState<number | null>(null)
   const [removeError, setRemoveError] = useState<string | null>(null)
+  // Dishes built while the saved allergies couldn't be read (issue #968). Held
+  // for this visit only: the recipes table has no column for it.
+  const [uncheckedDishIds, setUncheckedDishIds] = useState<string[]>([])
   // Issue #654 §5 — bumped after the finish banner's Skip ends the session, so
   // `activeCookSession` / `otherMealCookSession` (both read localStorage, an
   // external system `useMemo` wouldn't otherwise re-poll) recompute without a
@@ -560,6 +564,10 @@ export default function MealDetailPage() {
             })
           : await updateMeal(id, { add_side: { recipe } })
 
+      if (expanded.recipe.allergies_unchecked) {
+        const added = updated.dishes.find((d) => d.position === position)?.recipe.id
+        if (added) setUncheckedDishIds((ids) => [...ids, added])
+      }
       queryClient.setQueryData(['meal', id], updated)
       if (rowOpIdRef.current === opId) setRow(null)
     } catch (err) {
@@ -951,6 +959,7 @@ export default function MealDetailPage() {
               onPick={handlePick}
               onRetryRow={handleRetryRow}
               onCancelRow={handleCancelRow}
+              allergiesUnchecked={uncheckedDishIds.includes(dish.recipe.id)}
             />
           ))}
         </div>
@@ -1061,7 +1070,9 @@ function DishSection({
   onPick,
   onRetryRow,
   onCancelRow,
+  allergiesUnchecked,
 }: {
+  allergiesUnchecked: boolean
   dish: MealDishFull
   /** This dish's missing foods; undefined while unknown. */
   toBuy?: string[]
@@ -1125,6 +1136,8 @@ function DishSection({
             ) : undefined
           }
         />
+
+        {allergiesUnchecked && <AllergyUncheckedNote />}
 
         {removeIsHere && (
           <div

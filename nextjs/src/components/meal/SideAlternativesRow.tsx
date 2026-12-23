@@ -12,6 +12,7 @@
 
 import { motion } from 'framer-motion'
 import BubblesMascot from '@/components/ui/BubblesMascot'
+import AllergyUncheckedNote from '@/components/recipes/AllergyUncheckedNote'
 
 export interface SideAlternative {
   name: string
@@ -19,6 +20,8 @@ export interface SideAlternative {
   key_ingredients: string[]
   est_total_minutes: number | null
   est_hands_on_minutes: number | null
+  /** The saved allergies couldn't be read for this set (issue #968). */
+  allergies_unchecked?: boolean
 }
 
 export interface SideAlternativesRowProps {
@@ -116,6 +119,7 @@ export default function SideAlternativesRow({
 
       {state === 'ready' && (
         <>
+          {alternatives.some((alt) => alt.allergies_unchecked) && <AllergyUncheckedNote />}
           <div
             className="flex gap-2 overflow-x-auto pb-1"
             role="list"
