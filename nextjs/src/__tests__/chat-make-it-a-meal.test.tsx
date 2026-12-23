@@ -80,6 +80,8 @@ const fetchRecipe = jest.fn()
 jest.mock('@/lib/api/recipes', () => ({
   fetchRecipe: (id: string) => fetchRecipe(id),
   promoteRecipeDraft: jest.fn(),
+  // The real create call, so Save and Cook go through the stubbed fetch below.
+  createRecipe: jest.requireActual('@/lib/api/recipes').createRecipe,
 }))
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports

@@ -9,6 +9,7 @@ from pathlib import Path
 from bubbly_chef.domain.catalog import categorize as catalog_categorize
 from bubbly_chef.domain.catalog import lookup as catalog_lookup
 from bubbly_chef.domain.density import density_g_per_ml, is_exact_piece_weight, piece_weight_g
+from bubbly_chef.domain.milk import milk_category
 from bubbly_chef.domain.piece_weights import container_size
 
 # Synonym mappings: normalized_name -> [synonyms]
@@ -275,7 +276,8 @@ def resolve_category(name: str) -> str | None:
     used by both the manual-add path and the receipt ingest path so the
     two paths can never drift.
     """
-    return detect_category(name) or catalog_categorize(name) or None
+    category = detect_category(name) or catalog_categorize(name)
+    return milk_category(name, category) if category else None
 
 
 def detect_category(name: str) -> str | None:

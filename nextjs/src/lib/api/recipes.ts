@@ -16,6 +16,7 @@ import type {
   EnsureStepsResponse,
 } from '@/types/recipes'
 import type { MealCookIngredient } from '@/types/meals'
+import type { ChatRecipeData } from '@/types/chat'
 import { clientTimeZone } from '@/lib/date'
 
 /**
@@ -132,6 +133,30 @@ export async function cookRecipe(
   }
 
   return res.json()
+}
+
+export type CreateRecipeRequest = Omit<ChatRecipeData, 'ingredient_availability'> & {
+  is_draft: boolean
+}
+
+/**
+ * Create a recipe row (POST /api/recipes). Throws on a non-ok response. A 2xx
+ * with an unreadable body resolves to `null`: the row already exists, and an
+ * error would invite a retry that makes a second copy.
+ */
+export async function createRecipe(recipe: CreateRecipeRequest): Promise<{ id: string } | null> {
+  const res = await fetch('/api/recipes', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(recipe),
+  })
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: 'Recipe save failed' }))
+    throw new Error(err.error ?? `Recipe save failed: ${res.status}`)
+  }
+
+  return (await res.json().catch(() => null)) as { id: string } | null
 }
 
 /**
@@ -266,6 +291,7 @@ export async function importRecipeFromLink(
     signal,
   })
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>
+  if (res.status === 401) throw new RecipeImportFailure('signed_out')
   if (!res.ok) {
     throw new RecipeImportFailure(typeof data.reason === 'string' ? data.reason : 'fetch_failed')
   }
@@ -302,6 +328,26 @@ export async function saveImportedRecipe(
   if (res.status === 409 && typeof data.existing_id === 'string') {
     return { status: 'already_saved', id: data.existing_id }
   }
+  if (res.status === 401) throw new RecipeImportFailure('signed_out')
   if (!res.ok || typeof data.id !== 'string') throw new RecipeImportFailure('save_failed')
   return { status: 'saved', id: data.id }
+}
+
+/** What a saved TikTok says about itself; nulls when its page can't be read. */
+export interface VideoPreview {
+  video_id: string
+  caption: string | null
+  author: string | null
+}
+
+/** Name up to 10 TikTok videos by id (POST /api/recipes/import/preview). No AI call. */
+export async function fetchImportPreviews(videoIds: string[]): Promise<VideoPreview[]> {
+  const res = await fetch('/api/recipes/import/preview', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ video_ids: videoIds }),
+  })
+  if (!res.ok) throw new Error(`Failed to fetch previews: ${res.status}`)
+  const data = (await res.json()) as { previews?: VideoPreview[] }
+  return data.previews ?? []
 }

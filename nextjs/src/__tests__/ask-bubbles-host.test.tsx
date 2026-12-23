@@ -21,6 +21,8 @@ import {
   requestForContext,
   resetAskBubblesForTests,
 } from '@/lib/ask-bubbles'
+import { getFocusable } from '@/hooks/useModalFocusTrap'
+import { TIMER_DOCK_ID } from '@/components/timers/TimerDockLayer'
 
 jest.mock('react-markdown', () => ({
   __esModule: true,
@@ -71,8 +73,23 @@ jest.mock('@/lib/api/chat', () => ({
 }))
 jest.mock('@/lib/api/recipes', () => ({ fetchRecipe: jest.fn(), promoteRecipeDraft: jest.fn() }))
 
+let mockTimers: unknown[] = []
+jest.mock('@/lib/useCookingTimers', () => ({
+  ...jest.requireActual('@/lib/useCookingTimers'),
+  useCookingTimers: () => ({
+    timers: mockTimers,
+    start: jest.fn(),
+    pause: jest.fn(),
+    resume: jest.fn(),
+    dismiss: jest.fn(),
+    extend: jest.fn(),
+  }),
+}))
+
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const AskBubblesHost = require('@/components/ask/AskBubblesHost').default as () => React.JSX.Element
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const TimerDock = require('@/components/timers/TimerDock').default as () => React.JSX.Element
 
 function renderHost(extra?: React.ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -108,6 +125,7 @@ beforeEach(() => {
   resetAskBubblesForTests()
   mockPathname = '/'
   mockMessages = []
+  mockTimers = []
   window.localStorage.clear()
 })
 
@@ -263,6 +281,125 @@ describe('AskBubblesHost', () => {
     screen.getByTestId('behind').focus()
     fireEvent.keyDown(window, { key: 'Tab' })
     expect(sheet.contains(document.activeElement)).toBe(true)
+  })
+
+  describe('with a timer running (the dock is part of the Tab cycle)', () => {
+    const openWithDock = () => {
+      mockTimers = [
+        { id: 't1', label: 'Pasta', durationSeconds: 600, remainingSeconds: 500, status: 'running' },
+      ]
+      renderHost(
+        <>
+          <button data-testid="behind">Behind</button>
+          <TimerDock />
+        </>,
+      )
+      act(() => openAskBubbles())
+      fireEvent.click(screen.getByRole('button', { name: 'Expand timers' }))
+      const sheet = dialog()!
+      const inSheet = getFocusable(sheet)
+      const dock = document.getElementById(TIMER_DOCK_ID)!
+      const inDock = getFocusable(dock)
+      expect(inDock).toContain(screen.getByRole('button', { name: 'Pause Pasta timer' }))
+      expect(inDock).toContain(screen.getByRole('button', { name: 'Add 2 minutes to Pasta timer' }))
+      return { sheet, dock, inSheet, inDock }
+    }
+    const tab = (shiftKey = false) => fireEvent.keyDown(window, { key: 'Tab', shiftKey })
+
+    it('goes sheet, then dock, then sheet again', () => {
+      const { inSheet, inDock } = openWithDock()
+      inSheet[inSheet.length - 1].focus()
+      tab()
+      expect(document.activeElement).toBe(inDock[0])
+      inDock[inDock.length - 1].focus()
+      tab()
+      expect(document.activeElement).toBe(inSheet[0])
+    })
+
+    it('runs the same cycle backwards with Shift+Tab, also from the sheet itself', () => {
+      const { sheet, inSheet, inDock } = openWithDock()
+      inSheet[0].focus()
+      tab(true)
+      expect(document.activeElement).toBe(inDock[inDock.length - 1])
+      inDock[0].focus()
+      tab(true)
+      expect(document.activeElement).toBe(inSheet[inSheet.length - 1])
+      sheet.focus()
+      tab(true)
+      expect(document.activeElement).toBe(inDock[inDock.length - 1])
+    })
+
+    it('leaves Tab between two dock controls to the browser', () => {
+      const { inDock } = openWithDock()
+      inDock[0].focus()
+      expect(tab()).toBe(true)
+      expect(document.activeElement).toBe(inDock[0])
+    })
+
+    it('still brings stray focus back into the sheet', () => {
+      const { sheet } = openWithDock()
+      screen.getByTestId('behind').focus()
+      tab()
+      expect(sheet.contains(document.activeElement)).toBe(true)
+    })
+
+    it('closes on Escape from a dock control', () => {
+      const { inDock } = openWithDock()
+      inDock[0].focus()
+      fireEvent.keyDown(inDock[0], { key: 'Escape' })
+      expect(isAskBubblesOpen()).toBe(false)
+    })
+
+    it('exposes the dock to screen readers as part of the dialog, only while open', () => {
+      const { sheet } = openWithDock()
+      expect(sheet).toHaveAttribute('aria-owns', TIMER_DOCK_ID)
+      act(() => screen.getByRole('button', { name: 'Close Ask Bubbles' }).click())
+      expect(sheet).not.toHaveAttribute('aria-owns')
+    })
+  })
+
+  describe('the timer dock sits just above the sheet while it is open (#936)', () => {
+    beforeEach(() => {
+      mockTimers = [
+        { id: 't1', label: 'Pasta', durationSeconds: 600, remainingSeconds: 500, status: 'running' },
+      ]
+    })
+    const dock = () => screen.getByTestId('timer-dock')
+
+    it('moves to the bottom of the screen, above the sheet and below guided cook', () => {
+      renderHost(<TimerDock />)
+      expect(dock().className).toContain('z-40')
+      expect(dock().style.bottom).toContain('88px')
+
+      act(() => openAskBubbles())
+      expect(dock().className).toContain('z-[61]')
+      expect(dock().className).not.toContain('z-40')
+      // jsdom rewrites env()'s fallback, so match up to the inset's name only.
+      expect(dock().style.bottom).toMatch(/^calc\(8px \+ env\(.*safe-area-inset-bottom/)
+      expect(dock().style.bottom).not.toContain('88px')
+
+      act(() => screen.getByRole('button', { name: 'Close Ask Bubbles' }).click())
+      expect(dock().className).toContain('z-40')
+      expect(dock().className).not.toContain('z-[61]')
+      expect(dock().style.bottom).toContain('88px')
+    })
+
+    it('covers the whole screen and keeps the dock its space inside itself', () => {
+      renderHost(<TimerDock />)
+      act(() => openAskBubbles())
+      const sheet = dialog()!
+      expect(sheet.style.bottom).toBe('0px')
+      expect(sheet.style.paddingBottom).toContain('var(--timer-dock-h, 0px)')
+      // The safe area counts only with a timer: min() of it and the dock's height.
+      expect(sheet.style.paddingBottom).toContain('env(safe-area-inset-bottom')
+      expect(sheet.style.paddingBottom).toContain('min(')
+    })
+
+    it('goes above the dock while a dialog is nested in it', () => {
+      renderHost(<TimerDock />)
+      act(() => openAskBubbles())
+      expect(dialog()!.className).toContain('has-[[role=dialog]]:z-[62]')
+    })
   })
 
   it('closes when the route changes under it', () => {

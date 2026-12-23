@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * AskBubblesOverlay — the "💬 Ask Bubbles" chat sheet, extracted from
+ * CookStepHelp — the guided cook's "💬 Ask Bubbles" step help sheet, extracted from
  * `GuidedCookFlow` (issue #654 PR B, §4 of
  * `docs/plans/2026-09-29-issue-654-b-meal-amendments-contract.md`).
  *
@@ -14,7 +14,7 @@
  *    pin carries `amendable: false`, so the backend skips amendment detection.
  *    Without them the request is `{ message, conversation_id: null,
  *    follow_up_chips: false }`, as before this extraction.
- *  - **Pinned** (the meal cook page's per-dish Ask Bubbles): every turn
+ *  - **Pinned** (the meal cook page's per-dish help): every turn
  *    carries a stable `conversation_id` (minted once per mount) and
  *    `context.cooking_recipe`, read from the *current* `pinned` prop at send
  *    time, so a stacked amendment (or a live servings change) is reflected on
@@ -43,7 +43,7 @@ import type { MealConstraints, MealCookIngredient } from '@/types/meals'
 // ---------------------------------------------------------------------------
 
 /** The dish this overlay instance is pinned to (meal cook only). */
-export interface AskBubblesPin {
+export interface CookStepHelpPin {
   recipe_id: string
   title: string
   /** The dish's current list at recipe scale (pinnedIngredientsForDish). Read at send time. */
@@ -51,25 +51,25 @@ export interface AskBubblesPin {
 }
 
 /** The mapped, ready-to-store shape of an applied amendment. */
-export interface AskBubblesAmendment {
+export interface CookStepHelpAmendment {
   recipe_id: string
   ingredients: MealCookIngredient[]
   change_summary: string | null
 }
 
-export interface AskBubblesOverlayProps {
+export interface CookStepHelpProps {
   stepN: number
   stepText: string
   recipeTitle: string
   onClose: () => void
-  pinned?: AskBubblesPin
-  onApplyAmendment?: (a: AskBubblesAmendment) => void
+  pinned?: CookStepHelpPin
+  onApplyAmendment?: (a: CookStepHelpAmendment) => void
   /**
    * Single-recipe cook (unpinned): the dish being cooked. Sent as
    * `context.cooking_recipe` so the model sees its ingredients. Never renders
    * an amendment card (there is nothing to apply it to). Read at send time.
    */
-  cookContext?: AskBubblesPin
+  cookContext?: CookStepHelpPin
   /**
    * One conversation id for the whole cook session, so the overlay keeps its
    * memory when it is closed and reopened. When absent, the overlay mints one
@@ -141,7 +141,7 @@ function AmendmentCard({
           role="status"
           className="font-sans rounded-2xl px-3.5 py-2.5 text-xs max-w-[80%] mt-1 outline-none"
           style={{ ...cardStyle, color: 'var(--color-text)' }}
-          data-testid="ask-bubbles-amendment-resolved"
+          data-testid="cook-step-help-amendment-resolved"
         >
           Updated {pinnedTitle}. Your pantry update will use this.
         </div>
@@ -158,7 +158,7 @@ function AmendmentCard({
           role="status"
           className="font-sans rounded-2xl px-3.5 py-2.5 text-xs max-w-[80%] mt-1 outline-none"
           style={{ ...cardStyle, color: 'var(--color-muted)' }}
-          data-testid="ask-bubbles-amendment-resolved"
+          data-testid="cook-step-help-amendment-resolved"
         >
           Kept the original ingredients.
         </div>
@@ -172,7 +172,7 @@ function AmendmentCard({
         className="font-sans rounded-2xl px-3.5 py-3 text-sm max-w-[85%] mt-1"
         style={cardStyle}
         role="status"
-        data-testid="ask-bubbles-amendment-card"
+        data-testid="cook-step-help-amendment-card"
       >
         <p className="font-semibold mb-2" style={{ color: 'var(--color-text)' }}>
           {amendment.changeSummary || 'Bubbly suggests changing the ingredients'}
@@ -185,7 +185,7 @@ function AmendmentCard({
               disabled={streaming}
               className="min-h-[44px] rounded-full px-3.5 font-bold text-xs active:scale-95 transition-transform disabled:opacity-50 disabled:cursor-not-allowed"
               style={{ background: 'var(--color-primary)', color: 'var(--color-text)' }}
-              data-testid="ask-bubbles-amendment-use"
+              data-testid="cook-step-help-amendment-use"
             >
               Use this change
             </button>
@@ -195,7 +195,7 @@ function AmendmentCard({
               disabled={streaming}
               className="min-h-[44px] rounded-full px-3.5 font-bold text-xs active:scale-95 transition-transform disabled:opacity-50 disabled:cursor-not-allowed"
               style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', color: 'var(--color-text)' }}
-              data-testid="ask-bubbles-amendment-keep"
+              data-testid="cook-step-help-amendment-keep"
             >
               Keep original
             </button>
@@ -210,7 +210,7 @@ function AmendmentCard({
 // Overlay
 // ---------------------------------------------------------------------------
 
-export default function AskBubblesOverlay({
+export default function CookStepHelp({
   stepN,
   stepText: stepBodyText,
   recipeTitle,
@@ -220,7 +220,7 @@ export default function AskBubblesOverlay({
   cookContext,
   conversationId: sessionConversationId,
   mealConstraints,
-}: AskBubblesOverlayProps) {
+}: CookStepHelpProps) {
   const [input, setInput] = useState('')
   const [messages, setMessages] = useState<OverlayMessage[]>([])
   const [streaming, setStreaming] = useState(false)
@@ -402,7 +402,7 @@ export default function AskBubblesOverlay({
       footer={
         <>
           {/* Issue #849 — one-tap prompts; a tap sends at once. */}
-          <div className="mb-3 flex flex-wrap gap-2" data-testid="ask-bubbles-quick-prompts">
+          <div className="mb-3 flex flex-wrap gap-2" data-testid="cook-step-help-quick-prompts">
             {QUICK_PROMPTS.map((prompt) => (
               <SpringButton
                 key={prompt}
@@ -410,7 +410,7 @@ export default function AskBubblesOverlay({
                 size="sm"
                 disabled={streaming}
                 onClick={() => void handleSend(prompt)}
-                data-testid="ask-bubbles-quick-prompt"
+                data-testid="cook-step-help-quick-prompt"
               >
                 {prompt}
               </SpringButton>
@@ -461,7 +461,7 @@ export default function AskBubblesOverlay({
       {/* Message thread */}
       <div
         ref={threadRef}
-        data-testid="ask-bubbles-thread"
+        data-testid="cook-step-help-thread"
         className="max-h-[40dvh] min-h-0 overflow-y-auto space-y-2"
       >
         {messages.length === 0 && !streaming && (

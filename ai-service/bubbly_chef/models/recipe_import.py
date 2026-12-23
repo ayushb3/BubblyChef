@@ -6,9 +6,10 @@ instead of going through the chat router.
 
 from __future__ import annotations
 
+from typing import Annotated
 from urllib.parse import urlparse
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from bubbly_chef.domain.source_platform import SourcePlatform
 from bubbly_chef.models.recipe import RecipeCard
@@ -39,3 +40,29 @@ class ImportResponse(BaseModel):
     recipe: RecipeCard
     source_url: str
     source_platform: SourcePlatform
+
+
+# ASCII digits only: ``\d`` would also take other scripts' digits.
+TikTokVideoId = Annotated[str, StringConstraints(pattern=r"^[0-9]{5,25}$")]
+
+
+class ImportPreviewRequest(BaseModel):
+    """TikTok video ids to name. Ids only: the service builds the links itself."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    video_ids: list[TikTokVideoId] = Field(..., min_length=1, max_length=10)
+
+
+class ImportPreview(BaseModel):
+    """What one video's page says about itself; nulls when it can't be read."""
+
+    video_id: str
+    caption: str | None = None
+    author: str | None = None
+
+
+class ImportPreviewResponse(BaseModel):
+    """One preview per requested id, in request order, duplicates collapsed."""
+
+    previews: list[ImportPreview]

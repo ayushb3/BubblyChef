@@ -46,7 +46,7 @@ import StepTimerChips, { StructuredStepTimerChip } from '@/components/timers/Ste
 import { useRaiseTimerDock, useTimerDockRaised } from '@/components/timers/TimerDockLayer'
 import { useCookingTimers } from '@/lib/useCookingTimers'
 import { useWakeLock } from '@/hooks/useWakeLock'
-import AskBubblesOverlay from '@/components/cook/AskBubblesOverlay'
+import CookStepHelp from '@/components/cook/CookStepHelp'
 import HandsChip from '@/components/meal/HandsChip'
 import { DISH_BG, SOLID_EDGE } from '@/components/meal/dish-style'
 import type { Recipe } from './RecipePage'
@@ -344,8 +344,8 @@ export default function GuidedCookFlow({
   const [chatPresent, setChatPresent] = useState(false)
 
   // Issue #657: hold the global timer dock above this full-screen flow so a
-  // timer started here is visible. Dropped while Ask Bubbles is open: that
-  // overlay lives inside this root's stacking context, so the only way to
+  // timer started here is visible. Dropped while CookStepHelp is open: that
+  // sheet lives inside this root's stacking context, so the only way to
   // keep it above the dock is to stop raising the dock. All three hooks sit
   // above the empty-steps early return so both returns raise it and the hook
   // order is stable.
@@ -685,17 +685,17 @@ export default function GuidedCookFlow({
         </div>
       )}
 
-      {/* ─── Ask-Bubbles overlay ─── */}
+      {/* ─── CookStepHelp ─── */}
       <AnimatePresence onExitComplete={() => setChatPresent(false)}>
         {chatOpen && step && (
           <motion.div
-            key="ask-bubbles"
+            key="cook-step-help"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.15 }}
           >
-            <AskBubblesOverlay
+            <CookStepHelp
               stepN={step.n}
               stepText={step.text}
               recipeTitle={recipe.title}

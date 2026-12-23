@@ -136,7 +136,7 @@ function toPinnedIngredient(ing: RecipeIngredient): MealCookIngredient | null {
 
 /**
  * The dish's current ingredient list **at recipe scale** (§3), for pinning
- * into the Ask Bubbles overlay's `context.cooking_recipe` — never at meal
+ * into CookStepHelp's `context.cooking_recipe` — never at meal
  * scale, so a string element (which can't be scaled client-side) never sits
  * next to a scaled object in the same list:
  *

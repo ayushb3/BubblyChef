@@ -18,7 +18,7 @@ import RecipeEditModal from '@/components/recipes/RecipeEditModal'
 import RecipeImportModal from '@/components/recipes/RecipeImportModal'
 import RecipeRefinementModal from '@/components/recipes/RecipeRefinementModal'
 import KitchenThemePicker from '@/components/kitchen/KitchenThemePicker'
-import AskBubblesOverlay from '@/components/cook/AskBubblesOverlay'
+import CookStepHelp from '@/components/cook/CookStepHelp'
 import { TourProvider, useTour } from '@/components/onboarding/TourProvider'
 import { TourOverlay } from '@/components/onboarding/TourOverlay'
 import { TOUR_STEPS } from '@/components/onboarding/steps'
@@ -167,10 +167,10 @@ describe('KitchenThemePicker on PixelSheet', () => {
   })
 })
 
-describe('AskBubblesOverlay on PixelSheet', () => {
+describe('CookStepHelp on PixelSheet', () => {
   it('is a sheet above the cook surface, keeps its name, and Escape / Back close it', () => {
     const onClose = jest.fn()
-    render(<AskBubblesOverlay stepN={2} stepText="Stir" recipeTitle="Pasta" onClose={onClose} />)
+    render(<CookStepHelp stepN={2} stepText="Stir" recipeTitle="Pasta" onClose={onClose} />)
     expectSheetChrome()
     const dialog = screen.getByRole('dialog', { name: 'Ask Bubbly about step 2' })
     // The cook surface is z-9990; the sheet must sit above it.

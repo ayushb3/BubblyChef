@@ -33,9 +33,9 @@ import { TIMER_COMPLETED_EVENT, type CookingTimer } from '@/lib/useCookingTimers
 // MealCookError` in the page needs the real constructor.
 import { MealCookError } from '@/lib/api/meals'
 
-// Issue #654 PR B — the Ask Bubbly overlay (rendered for real, mounted by
+// Issue #654 PR B — the CookStepHelp (rendered for real, mounted by
 // the page) calls `streamChatMessage`; mocked exactly as
-// `ask-bubbles-overlay.test.tsx` mocks it for the component in isolation.
+// `cook-step-help.test.tsx` mocks it for the component in isolation.
 jest.mock('@/lib/api/chat', () => ({ streamChatMessage: jest.fn() }))
 const submitFeedback = jest.fn((..._args: unknown[]) => Promise.resolve(false))
 jest.mock('@/lib/api/feedback', () => ({
@@ -1172,10 +1172,10 @@ describe('MealCookPage — Ask Bubbly (issue #654 PR B, §3/§6)', () => {
     act(() => {
       sendOverlayMessage('can I use yoghurt instead of cream?')
     })
-    expect(screen.getByTestId('ask-bubbles-amendment-card')).toBeInTheDocument()
+    expect(screen.getByTestId('cook-step-help-amendment-card')).toBeInTheDocument()
 
     act(() => {
-      screen.getByTestId('ask-bubbles-amendment-use').click()
+      screen.getByTestId('cook-step-help-amendment-use').click()
     })
 
     queueChatResponse(baseChatResponse())
@@ -1210,7 +1210,7 @@ describe('MealCookPage — Ask Bubbly (issue #654 PR B, §3/§6)', () => {
       sendOverlayMessage('can I use yoghurt instead of cream?')
     })
     act(() => {
-      screen.getByTestId('ask-bubbles-amendment-use').click()
+      screen.getByTestId('cook-step-help-amendment-use').click()
     })
 
     // Stored at the recipe's own effective servings (2), not the meal's (4).
@@ -1270,7 +1270,7 @@ describe('MealCookPage — Ask Bubbly (issue #654 PR B, §3/§6)', () => {
       sendOverlayMessage('can I use yoghurt instead of cream?')
     })
     act(() => {
-      screen.getByTestId('ask-bubbles-amendment-use').click()
+      screen.getByTestId('cook-step-help-amendment-use').click()
     })
 
     const persisted = getActiveMealCookSession('meal-1')
@@ -1311,7 +1311,7 @@ describe('MealCookPage — Ask Bubbly (issue #654 PR B, §3/§6)', () => {
       sendOverlayMessage('what about the bread?')
     })
 
-    expect(screen.queryByTestId('ask-bubbles-amendment-card')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('cook-step-help-amendment-card')).not.toBeInTheDocument()
     const persisted = getActiveMealCookSession('meal-1')
     expect(persisted?.ingredient_amendments).toEqual({})
   })
@@ -1363,7 +1363,7 @@ describe('MealCookPage — Ask Bubbly (issue #654 PR B, §3/§6)', () => {
     // particular, never a direct write to the saved recipe).
     const fetchSpy = jest.spyOn(global, 'fetch')
     act(() => {
-      screen.getByTestId('ask-bubbles-amendment-use').click()
+      screen.getByTestId('cook-step-help-amendment-use').click()
     })
     const nonChatFetches = fetchSpy.mock.calls.filter(
       ([input]) => !String(input).includes('/v1/chat'),
