@@ -38,7 +38,6 @@ export default function TypingIndicator() {
         <span role="status" className="flex h-5 items-center">
           <motion.svg
             data-testid="typing-dots"
-            data-fading={reduced ? 'true' : 'false'}
             animate={reduced ? { opacity: [1, 0.35, 1] } : { opacity: 1 }}
             transition={reduced ? { duration: 1.6, ease: 'easeInOut', repeat: Infinity } : { duration: 0 }}
             width="33"
