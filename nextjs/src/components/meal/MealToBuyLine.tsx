@@ -52,7 +52,7 @@ export default function MealToBuyLine({ mealId, signature }: MealToBuyLineProps)
   const added = addedFor?.key === key ? addedFor.count : null
 
   const frame =
-    'flex flex-col gap-2 rounded-2xl border-2 border-[color:var(--color-text)] bg-[var(--color-surface)] px-3 py-2.5 text-sm text-[color:var(--color-text)]'
+    'flex flex-col gap-2 rounded-2xl border-2 border-[color:var(--color-outline)] bg-[var(--color-surface)] px-3 py-2.5 text-sm text-[color:var(--color-text)]'
 
   if (toBuy.isLoading) {
     return (
