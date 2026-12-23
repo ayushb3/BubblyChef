@@ -17,6 +17,7 @@ import TimerSoundToggle from '@/components/profile/TimerSoundToggle'
 import { isGuestUser } from '@/lib/auth/guest'
 import { ensureProfile } from '@/lib/profile-ensure'
 import ThemePicker from '@/components/ui/ThemePicker'
+import ColorModeToggle from '@/components/ui/ColorModeToggle'
 import BubblesMascot from '@/components/ui/BubblesMascot'
 
 export default async function ProfilePage() {
@@ -95,9 +96,14 @@ export default async function ProfilePage() {
           <p className="text-xs font-semibold uppercase tracking-wider text-[var(--color-muted)] mb-3">
             Appearance
           </p>
-          <div className="flex items-center justify-between bg-[var(--color-surface)] rounded-2xl border border-[var(--color-border)] px-4 py-3">
-            <span className="text-sm text-[var(--color-text)]">Theme</span>
-            <ThemePicker />
+          <div className="bg-[var(--color-surface)] rounded-2xl border border-[var(--color-border)] px-4 py-3">
+            <div className="flex items-center justify-between">
+              <span className="text-sm text-[var(--color-text)]">Theme</span>
+              <ThemePicker />
+            </div>
+            <div className="mt-3">
+              <ColorModeToggle />
+            </div>
           </div>
         </section>
 
