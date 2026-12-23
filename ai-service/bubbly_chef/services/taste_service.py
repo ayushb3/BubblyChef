@@ -49,7 +49,7 @@ class LoadedTaste:
 
     profile: TasteProfile
     overrides: dict[TraitId, OverrideAction]
-    embeddings: dict[str, StoredEmbedding]
+    embeddings: dict[str, StoredEmbedding] | None  # None when they could not be read
 
 
 async def _soft(read: Awaitable[T], empty: T, what: str) -> T:
@@ -73,8 +73,8 @@ async def load_taste(
     if any(row.get("meal_id") for row in feedback):
         dishes = await _soft(repo.get_dishes_by_meal(user_id), {}, "meal dishes")
     overrides = await _soft(repo.get_overrides(user_id), {}, "overrides")
-    embeddings = await _soft(
-        repo.get_embeddings(user_id, settings.embedding_model), {}, "embeddings"
+    embeddings: dict[str, StoredEmbedding] | None = await _soft(
+        repo.get_embeddings(user_id, settings.embedding_model), None, "embeddings"
     )
 
     thumbs, again = newest_feedback(feedback, dishes)
@@ -91,7 +91,7 @@ async def load_taste(
         recipes,
         signals,
         overrides=overrides,
-        embeddings={rid: e.vector for rid, e in embeddings.items()},
+        embeddings={rid: e.vector for rid, e in (embeddings or {}).items()},
         today=today,
     )
     return LoadedTaste(profile, overrides, embeddings)
@@ -148,12 +148,16 @@ async def embed_missing(
 def schedule_embedding(
     user_id: str,
     recipes: Sequence[Mapping[str, Any]],
-    stored: Mapping[str, StoredEmbedding],
+    stored: Mapping[str, StoredEmbedding] | None,
     repo: TasteRepository,
     ai_manager: AIManager,
 ) -> None:
-    """Run `embed_missing` in the background, one run per user at a time."""
-    if user_id in _embed_tasks:
+    """Run `embed_missing` in the background, one run per user at a time.
+
+    Does nothing when `stored` is None: without knowing what is already stored,
+    every recipe would be paid for again, and the save would likely fail too.
+    """
+    if stored is None or user_id in _embed_tasks:
         return
     failed_at = _embed_failed_at.get(user_id)
     if failed_at is not None and time.monotonic() - failed_at < _EMBED_RETRY_SECONDS:

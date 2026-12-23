@@ -323,6 +323,29 @@ async def test_missing_tables_still_give_a_profile() -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("read", "embed_calls"),
+    [
+        (AsyncMock(side_effect=RuntimeError("no such table")), 0),
+        (AsyncMock(return_value={}), 1),
+    ],
+    ids=["failed-read", "empty-table"],
+)
+async def test_embedding_runs_only_when_the_stored_vectors_were_read(
+    read: AsyncMock, embed_calls: int
+) -> None:
+    repo = _taste_repo(get_embeddings=read)
+    ai = MagicMock(embed=AsyncMock(return_value=[[0.1]]))
+    recipes = [_recipe("a")]
+    taste_service._embed_failed_at.pop(USER, None)
+    taste = await taste_service.load_taste(USER, recipes, repo, today=TODAY)  # type: ignore[arg-type]
+    taste_service.schedule_embedding(USER, recipes, taste.embeddings, repo, ai)  # type: ignore[arg-type]
+    if task := taste_service._embed_tasks.get(USER):
+        await task
+    assert ai.embed.await_count == embed_calls
+
+
+@pytest.mark.asyncio
 async def test_only_new_or_edited_recipes_are_embedded() -> None:
     same, edited, new = _recipe("same"), _recipe("edited"), _recipe("new")
     stored = {
