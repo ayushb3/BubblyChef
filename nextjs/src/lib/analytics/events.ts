@@ -58,19 +58,19 @@ export interface AnalyticsEvents {
     rating: 'up' | 'down'
     would_make_again?: boolean
   }
-  /** A link shared into the app (Android share target) was imported and saved. */
+  /** A shared link, or a pick from a saved-posts export, was imported and saved. */
   recipe_imported: {
-    /** How the link arrived. Only the share target sends this today. */
-    entry: 'share'
+    /** How the link arrived: the share target, or the saved-posts importer. */
+    entry: 'share' | 'saves'
     /** Null when the import answered without a known platform. */
     source_platform: SourcePlatform | null
     /** The link was already in the book, so nothing new was saved. */
     already_saved: boolean
   }
-  /** A shared link could not be imported or saved. */
+  /** A shared or picked link could not be imported or saved. */
   recipe_import_failed: {
-    entry: 'share'
-    /** The AI service's typed reason (`not_a_recipe`, `video_timeout`, ...), `timeout` (the browser's 90s backstop), `save_failed` or `no_link`. */
+    entry: 'share' | 'saves'
+    /** The AI service's typed reason (`not_a_recipe`, `video_timeout`, ...), `timeout` (the browser's 90s backstop), `save_failed`, `signed_out` or `no_link`. */
     reason: string
   }
 }

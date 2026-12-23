@@ -16,6 +16,8 @@ export const IMPORT_ERROR_MESSAGES: Record<string, string> = {
   rate_limited: "That's a lot of requests. Give Bubbly a little while, then try again.",
   // The browser gave up waiting (any link, not only a video).
   timeout: 'That took too long. Please try again in a moment.',
+  // The session ended (HTTP 401) while importing or saving.
+  signed_out: "You're signed out. Sign in again, then try once more.",
   // The import worked but saving it to the recipe book did not.
   save_failed: "We found the recipe but couldn't save it. Please try again.",
 }
