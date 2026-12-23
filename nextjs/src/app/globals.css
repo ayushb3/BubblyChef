@@ -433,6 +433,12 @@
     filter: drop-shadow(1px 0 0 var(--wall-rim)) drop-shadow(-1px 0 0 var(--wall-rim)) drop-shadow(0 -1px 0 var(--wall-rim));
   }
 
+  /* The default placeholder is half the text colour, 4.2:1 on a dark field.
+     Utilities (`placeholder:text-*`) still win: they are in a later layer. */
+  [data-mode="dark"] :is(input, textarea)::placeholder {
+    color: var(--color-muted);
+  }
+
   body {
     background: var(--color-bg);
     color: var(--color-text);
