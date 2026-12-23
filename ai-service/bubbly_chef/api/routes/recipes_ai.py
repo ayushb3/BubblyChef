@@ -104,9 +104,8 @@ async def generate_recipe(
 
         # Profile allergies (a hard "never") and dislikes (#500): the prompt is the
         # first line of defence, `gen_recipe`'s allergen guard the second.
-        applied = apply_food_exclusions(
-            constraints, await get_stored_food_exclusions(user_id), request.prompt
-        )
+        stored = await get_stored_food_exclusions(user_id)
+        applied = apply_food_exclusions(constraints, stored, request.prompt)
 
         result = await gen_recipe(
             prompt=request.prompt,
@@ -116,6 +115,7 @@ async def generate_recipe(
             allergies=applied.allergies,
             expiry_priority=await get_stored_expiry_priority(user_id),
         )
+        result.recipe.allergies_unchecked = not stored.checked
 
         return {
             "recipe": result.recipe.model_dump(mode="json")
@@ -195,6 +195,7 @@ async def refine_recipe(
             previous_recipe=previous_recipe,
             allergies=list(decision.allergies),
         )
+        result.recipe.allergies_unchecked = decision.allergies_unchecked
 
         # The generator never emits tags. Carry the saved recipe's own onto the
         # refined card (minus any the tweak set aside) so the library's next

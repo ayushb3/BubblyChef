@@ -2224,6 +2224,7 @@ async def run_chat_workflow(
         envelope.suggested_mode = final_state.get("suggested_mode")
         envelope.suggested_action = final_state.get("suggested_action")
         envelope.metadata["brainstorm_ideas"] = final_state.get("brainstorm_ideas", [])
+        envelope.metadata["allergies_unchecked"] = bool(final_state.get("allergies_unchecked"))
         envelope.metadata["saved_recipe_matches"] = final_state.get("saved_recipe_matches", [])
         envelope.metadata["saved_meal_matches"] = final_state.get("saved_meal_matches", [])
         # Confirm band (#416 Q5) — surface the CONFIRM_CHOICE decision + options.
@@ -2402,6 +2403,7 @@ def _build_envelope_from_state(
         Intent.RECIPE_BRAINSTORM.value,
     ):
         envelope.metadata["brainstorm_ideas"] = final_state.get("brainstorm_ideas", [])
+        envelope.metadata["allergies_unchecked"] = bool(final_state.get("allergies_unchecked"))
     if intent == Intent.SAVED_RECIPE_LOOKUP.value:
         envelope.metadata["saved_recipe_matches"] = final_state.get("saved_recipe_matches", [])
         envelope.metadata["saved_meal_matches"] = final_state.get("saved_meal_matches", [])
