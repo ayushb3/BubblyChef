@@ -89,6 +89,18 @@ const TEXT_PAIRS: Array<[string, string]> = [
   ['warn-text', 'warn-bg'],
   ['tip-title', 'tip-bg'],
   ['tip-text', 'tip-bg'],
+  // issue #920
+  ['action-add-text', 'action-add-bg'],
+  ['action-add-done', 'surface'],
+  ['action-remove-text', 'action-remove-bg'],
+  ['info-text', 'info-bg'],
+  ['action-update-text', 'action-update-bg'],
+  ['alert-text', 'alert-bg'],
+  ['alert-text', 'surface'],
+  ['on-primary', 'alert-fill'],
+  ['text', 'paper'],
+  ['muted', 'paper'],
+  ['coral', 'paper'],
   ...names('cat-').map((c): [string, string] => ['text', c]),
 ]
 
@@ -100,6 +112,9 @@ const UI_PAIRS: Array<[string, string]> = [
   ['text', 'surface'],
   ['primary', 'surface'], // a selected segment against its card
   ['warn-icon', 'warn-bg'],
+  ['field-outline', 'bg'],
+  ['field-outline', 'surface'],
+  ['field-outline', 'paper'],
   ...names('cat-').map((c): [string, string] => ['muted', c]),
 ]
 
@@ -150,6 +165,9 @@ describe('dark token completeness', () => {
     expect(root['--color-outline']).toBe('var(--color-text)')
     expect(root['--color-on-fill']).toBe('var(--color-text)')
     expect(root['--color-border-strong']).toBe('var(--color-border)')
+    expect(root['--color-field-outline']).toBe('var(--color-text)')
+    expect(root['--color-paper']).toBe('#FFFFFF')
+    expect(root['--color-on-primary']).toBe('#FFFFFF')
   })
 
   it('@theme inline colours are references, so utilities follow the mode', () => {

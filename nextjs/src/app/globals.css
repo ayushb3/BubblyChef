@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+/* `dark:` follows the app's own toggle (data-mode), never the OS (issue #920).
+   Prefer a token; this only stops a stray `dark:` class from disagreeing. */
+@custom-variant dark (&:where([data-mode="dark"], [data-mode="dark"] *));
+
 @theme inline {
   /* var() references, not literals: `inline` bakes the value into the utility, so a
      literal here would never follow data-mode / data-theme. */
@@ -53,6 +57,32 @@
     --color-on-fill: var(--color-text);       /* label ink on a pastel fill */
     --color-outline: var(--color-text);       /* keycap/panel borders, hard pixel shadows */
     --color-border-strong: var(--color-border); /* input outlines (3:1 in dark) */
+    /* issue #920: app surfaces off light-only colour. Light values are exactly
+       what components wrote before (literals and Tailwind palette steps), so
+       light mode does not move. */
+    --color-field-outline: var(--color-text);  /* ink edge of inputs, checkboxes, switches, segmented controls */
+    --color-paper: #FFFFFF;                    /* white cards and fields */
+    --color-hairline: rgba(0, 0, 0, 0.08);     /* theme swatch edge */
+    --color-tour-edge: color-mix(in oklab, #fff 20%, transparent);
+    /* Chat proposal actions: add (green), remove (red), use (info), update (orange). */
+    --color-action-add-bg: oklch(96.2% 0.044 156.743);
+    --color-action-add-hover: oklch(92.5% 0.084 155.995);
+    --color-action-add-text: oklch(52.7% 0.154 150.069);
+    --color-action-add-done: oklch(62.7% 0.194 149.214);
+    --color-action-remove-bg: oklch(93.6% 0.032 17.717);
+    --color-action-remove-text: oklch(50.5% 0.213 27.518);
+    --color-info-bg: oklch(93.2% 0.032 255.585);
+    --color-info-text: oklch(54.6% 0.245 262.881);
+    --color-action-update-bg: oklch(95.4% 0.038 75.164);
+    --color-action-update-text: oklch(64.6% 0.222 41.116);
+    /* Failures and destructive controls. */
+    --color-alert-bg: oklch(97.1% 0.013 17.38);
+    --color-alert-line-soft: oklch(88.5% 0.062 18.334);
+    --color-alert-line: oklch(80.8% 0.114 19.571);
+    --color-alert-fill: oklch(70.4% 0.191 22.216);      /* carries on-primary */
+    --color-alert-text-faint: oklch(70.4% 0.191 22.216);
+    --color-alert-text-soft: oklch(63.7% 0.237 25.331);
+    --color-alert-text: oklch(57.7% 0.245 27.325);
     --color-coral: #FF9AA2;       /* soft error text and borders, favourite heart */
     --color-ink: #1A1A1A;         /* dark floating controls (dev prototype switcher) */
     --color-charcoal: #4A4A4A;    /* soft-charcoal body copy on cards */
@@ -209,6 +239,28 @@
 
     --color-on-fill: var(--color-bg);
     --color-on-primary: var(--color-on-fill);
+
+    --color-field-outline: var(--color-border-strong);
+    --color-paper: var(--color-surface);
+    --color-hairline: var(--color-border);
+    --color-tour-edge: var(--color-border);
+    --color-action-add-bg: var(--color-success-bg);
+    --color-action-add-hover: color-mix(in srgb, var(--color-success-text) 18%, var(--color-success-bg));
+    --color-action-add-text: var(--color-success-text);
+    --color-action-add-done: var(--color-success-text);
+    --color-action-remove-bg: var(--color-error-bg);
+    --color-action-remove-text: var(--color-error-text);
+    --color-info-bg: #1F2E45;
+    --color-info-text: #9CC4FF;
+    --color-action-update-bg: var(--color-warn-bg);
+    --color-action-update-text: var(--color-warn-text);
+    --color-alert-bg: var(--color-error-bg);
+    --color-alert-line-soft: var(--color-error-border);
+    --color-alert-line: var(--color-error-border);
+    --color-alert-fill: var(--color-error-text);
+    --color-alert-text-faint: var(--color-error-text);
+    --color-alert-text-soft: var(--color-error-text);
+    --color-alert-text: var(--color-error-text);
 
     /* Signals keep their meaning: red is bad, green is good. */
     --color-expired: #4A2328;
