@@ -75,7 +75,7 @@ export default function CookingAmendmentCard({
 
       <div className="px-4 py-3 border-t-2 border-[var(--color-border)]">
         {state === 'failed' && actionable && (
-          <p role="alert" className="text-xs text-red-600 mb-2">
+          <p role="alert" className="text-xs text-[var(--color-alert-text)] mb-2">
             {errorMessage ?? "Couldn't update what you're cooking. Please try again."}
           </p>
         )}
@@ -84,20 +84,20 @@ export default function CookingAmendmentCard({
             <SpringButton
               onClick={onApply}
               disabled={applying}
-              className="flex-1 py-2 px-3 rounded-full text-sm font-semibold bg-green-100 text-green-700 hover:bg-green-200 disabled:opacity-60"
+              className="flex-1 py-2 px-3 rounded-full text-sm font-semibold bg-[var(--color-action-add-bg)] text-[var(--color-action-add-text)] hover:bg-[var(--color-action-add-hover)] disabled:opacity-60"
             >
               {applying ? 'Updating…' : state === 'failed' ? 'Try again' : "Update what I'm cooking"}
             </SpringButton>
             <SpringButton
               onClick={onDismiss}
               disabled={applying}
-              className="flex-1 py-2 px-3 rounded-full text-sm font-semibold border border-[var(--color-border)] bg-white text-[var(--color-muted)] disabled:opacity-60"
+              className="flex-1 py-2 px-3 rounded-full text-sm font-semibold border border-[var(--color-border)] bg-[var(--color-paper)] text-[var(--color-muted)] disabled:opacity-60"
             >
               Keep original
             </SpringButton>
           </div>
         ) : state === 'applied' ? (
-          <p role="status" className="text-sm font-semibold text-green-600">
+          <p role="status" className="text-sm font-semibold text-[var(--color-action-add-done)]">
             ✓ Updated. When you finish, your pantry update will use this list.
           </p>
         ) : state === 'dismissed' ? (

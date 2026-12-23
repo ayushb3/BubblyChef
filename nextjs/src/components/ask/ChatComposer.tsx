@@ -55,7 +55,8 @@ export default function ChatComposer({
       ) : (
         <SpringButton
           onClick={onSend}
-          className="bg-[var(--color-primary)] text-white font-semibold px-4 py-2.5 rounded-full disabled:opacity-50"
+          ink="fill"
+          className="bg-[var(--color-primary)] font-semibold px-4 py-2.5 rounded-full disabled:opacity-50"
           disabled={!value.trim()}
         >
           Send

@@ -45,10 +45,10 @@ interface PantryProposalCardProps {
 }
 
 const ACTION_ICONS: Record<PantryProposalAction['action_type'], { icon: string; colorClass: string }> = {
-  add: { icon: '+', colorClass: 'bg-green-100 text-green-700' },
-  remove: { icon: '−', colorClass: 'bg-red-100 text-red-700' },
-  use: { icon: '→', colorClass: 'bg-blue-100 text-blue-600' },
-  update: { icon: '✏', colorClass: 'bg-orange-100 text-orange-600' },
+  add: { icon: '+', colorClass: 'bg-[var(--color-action-add-bg)] text-[var(--color-action-add-text)]' },
+  remove: { icon: '−', colorClass: 'bg-[var(--color-action-remove-bg)] text-[var(--color-action-remove-text)]' },
+  use: { icon: '→', colorClass: 'bg-[var(--color-info-bg)] text-[var(--color-info-text)]' },
+  update: { icon: '✏', colorClass: 'bg-[var(--color-action-update-bg)] text-[var(--color-action-update-text)]' },
 }
 
 /**
@@ -332,7 +332,7 @@ export default function PantryProposalCard({
       {/* Footer */}
       <div className="px-4 py-3 border-t-2 border-[var(--color-border)]">
         {isFailed && (
-          <p className="text-xs text-red-600 mb-2">
+          <p className="text-xs text-[var(--color-alert-text)] mb-2">
             {error ?? 'Could not add items. Please try again.'}
           </p>
         )}
@@ -341,21 +341,21 @@ export default function PantryProposalCard({
             <SpringButton
               onClick={onApprove}
               disabled={isApproving}
-              className="flex-1 py-2 px-3 rounded-full text-sm font-semibold bg-green-100 text-green-700 hover:bg-green-200 disabled:opacity-60"
+              className="flex-1 py-2 px-3 rounded-full text-sm font-semibold bg-[var(--color-action-add-bg)] text-[var(--color-action-add-text)] hover:bg-[var(--color-action-add-hover)] disabled:opacity-60"
             >
               {isApproving ? 'Adding…' : isFailed ? 'Try again' : 'Add to Pantry'}
             </SpringButton>
             <SpringButton
               onClick={onReject}
               disabled={isApproving}
-              className="flex-1 py-2 px-3 rounded-full text-sm font-semibold border border-[var(--color-border)] bg-white text-[var(--color-muted)] disabled:opacity-60"
+              className="flex-1 py-2 px-3 rounded-full text-sm font-semibold border border-[var(--color-border)] bg-[var(--color-paper)] text-[var(--color-muted)] disabled:opacity-60"
             >
               Dismiss
             </SpringButton>
           </div>
         ) : isApproved ? (
-          <div className="flex items-center gap-2 text-green-600 text-sm font-semibold">
-            <span className="w-5 h-5 rounded-full bg-green-100 flex items-center justify-center text-xs">✓</span>
+          <div className="flex items-center gap-2 text-[var(--color-action-add-done)] text-sm font-semibold">
+            <span className="w-5 h-5 rounded-full bg-[var(--color-action-add-bg)] flex items-center justify-center text-xs">✓</span>
             Added to pantry!
           </div>
         ) : (
