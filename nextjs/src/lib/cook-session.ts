@@ -252,10 +252,8 @@ function writeEndedRecipeIds(ids: string[]): void {
 
 /**
  * Marks a fresh cook session as active for `recipeId`, clearing any stale
- * "ended" record left by a previous cook of the same recipe. Call this at
- * the point a new cook attempt genuinely begins from a path that does *not*
- * open the guided step-by-step flow. App code reaches it only through
- * `startGuidedCookSession`.
+ * "ended" record left by a previous cook of the same recipe. App code calls
+ * `startGuidedCookSession`, which uses this and also arms the resumable step.
  *
  * This deliberately does **not** touch the #441 resumable step record — see
  * `startGuidedCookSession` for the guided-flow entry point that does. Arming
