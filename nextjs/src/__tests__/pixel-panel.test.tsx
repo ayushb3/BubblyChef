@@ -19,7 +19,7 @@ describe('PixelPanel', () => {
     const { container } = render(<PixelPanel>hi</PixelPanel>)
     const html = container.innerHTML
     expect(html).toContain('drop-shadow(4px 4px 0 var(--color-primary-dark))')
-    expect(html).toContain('background: var(--color-text)')
+    expect(html).toContain('background: var(--color-outline)')
     expect(html).toContain('background: var(--color-surface)')
     expect(html).toMatch(/clip-path: polygon\(/)
     // Switching theme recolours it, so no colour may be hard-coded.
