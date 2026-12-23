@@ -24,7 +24,7 @@ export const DISH_BG: Record<Column, string> = {
 }
 
 /** The 2 px ink edge of a solid step. */
-export const SOLID_EDGE = 'border-2 border-solid border-[color:var(--color-text)]'
+export const SOLID_EDGE = 'border-2 border-solid border-[color:var(--color-outline)]'
 
 /** The dashed muted edge + diagonal stripes of a hatched (waiting) step. */
 export const HATCHED =

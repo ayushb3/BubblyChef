@@ -548,7 +548,7 @@ export default function StorageSheet<T extends StoredItem>({
       <div className="flex items-center gap-2">
         <div
           className="relative flex min-h-[44px] min-w-0 flex-1 items-center gap-2 rounded-xl border-2 px-3 text-[color:var(--color-text)] has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-[color:var(--color-text)]"
-          style={{ borderColor: PIXEL_INK, background: 'var(--color-surface)' }}
+          style={{ borderColor: 'var(--color-field-outline)', background: 'var(--color-surface)' }}
         >
           <SearchIcon />
           <label htmlFor={inputId} className="sr-only">
@@ -598,7 +598,7 @@ export default function StorageSheet<T extends StoredItem>({
           role="group"
           aria-label="View"
           className="flex shrink-0 overflow-hidden rounded-full border-2"
-          style={{ borderColor: PIXEL_INK }}
+          style={{ borderColor: 'var(--color-field-outline)' }}
         >
           {STORAGE_VIEWS.map((v, i) => (
             <button
@@ -610,8 +610,9 @@ export default function StorageSheet<T extends StoredItem>({
                 i > 0 ? 'border-l-2' : ''
               }`}
               style={{
-                borderColor: PIXEL_INK,
+                borderColor: 'var(--color-field-outline)',
                 background: view === v ? 'var(--color-primary)' : 'transparent',
+                ...(view === v && { color: 'var(--color-on-fill)' }),
               }}
             >
               {v === 'scene' ? 'Scene' : 'List'}
@@ -626,7 +627,7 @@ export default function StorageSheet<T extends StoredItem>({
           aria-label="Storage"
           onKeyDown={onTabKey}
           className="flex overflow-hidden rounded-full border-2 text-[13px] font-extrabold"
-          style={{ borderColor: PIXEL_INK }}
+          style={{ borderColor: 'var(--color-field-outline)' }}
         >
           {PLACES.map((p, i) => {
             const selected = p.key === place
@@ -649,8 +650,9 @@ export default function StorageSheet<T extends StoredItem>({
                   i > 0 ? 'border-l-2' : ''
                 }`}
                 style={{
-                  borderColor: PIXEL_INK,
+                  borderColor: 'var(--color-field-outline)',
                   background: selected ? 'var(--color-primary)' : 'transparent',
+                  ...(selected && { color: 'var(--color-on-fill)' }),
                 }}
               >
                 {p.label}
@@ -686,6 +688,7 @@ export default function StorageSheet<T extends StoredItem>({
       style={{
         borderColor: PIXEL_INK,
         background: 'var(--color-primary)',
+        color: 'var(--color-on-fill)',
         boxShadow: `0 3px 0 ${PIXEL_INK}`,
       }}
     >
@@ -810,6 +813,7 @@ export default function StorageSheet<T extends StoredItem>({
                 style={{
                   borderColor: PIXEL_INK,
                   background: 'var(--color-primary)',
+                  color: 'var(--color-on-fill)',
                   boxShadow: `0 2px 0 ${PIXEL_INK}`,
                 }}
               >

@@ -83,7 +83,7 @@ interface AddItemRowProps {
 }
 
 const inputClass =
-  'w-full rounded-xl px-3 py-2 border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text)] text-sm focus:border-[var(--color-primary)]'
+  'w-full rounded-xl px-3 py-2 border border-[var(--color-border-strong)] bg-[var(--color-surface)] text-[var(--color-text)] text-sm focus:border-[var(--color-primary)]'
 
 export default function AddItemRow({
   row,
@@ -129,14 +129,14 @@ export default function AddItemRow({
   }
 
   return (
-    <div className="bg-white rounded-2xl border border-[var(--color-border)] p-3 space-y-2">
+    <div className="bg-[var(--color-paper)] rounded-2xl border border-[var(--color-border)] p-3 space-y-2">
       {/* Row header: number + remove */}
       <div className="flex items-center justify-between">
         <span className="text-xs font-semibold text-[var(--color-muted)]">Item {index + 1}</span>
         <button
           type="button"
           onClick={onRemove}
-          className="text-xs text-[var(--color-muted)] hover:text-red-400 transition-colors px-2 py-0.5 rounded-full border border-[var(--color-border)] hover:border-red-200"
+          className="text-xs text-[var(--color-muted)] hover:text-[var(--color-alert-text-faint)] transition-colors px-2 py-0.5 rounded-full border border-[var(--color-border)] hover:border-[var(--color-alert-line-soft)]"
           aria-label={`Remove item ${index + 1}`}
         >
           ✕
@@ -164,13 +164,13 @@ export default function AddItemRow({
           step="any"
           value={row.quantity}
           onChange={(e) => set('quantity', Number(e.target.value))}
-          className="w-20 rounded-xl px-3 py-2 border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text)] text-sm focus:border-[var(--color-primary)]"
+          className="w-20 rounded-xl px-3 py-2 border border-[var(--color-border-strong)] bg-[var(--color-surface)] text-[var(--color-text)] text-sm focus:border-[var(--color-primary)]"
           aria-label="Quantity"
         />
         <select
           value={row.unit}
           onChange={(e) => set('unit', e.target.value)}
-          className="flex-1 rounded-xl px-3 py-2 border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text)] text-sm focus:border-[var(--color-primary)]"
+          className="flex-1 rounded-xl px-3 py-2 border border-[var(--color-border-strong)] bg-[var(--color-surface)] text-[var(--color-text)] text-sm focus:border-[var(--color-primary)]"
           aria-label="Unit"
         >
           {unitOptions.map((u) => (

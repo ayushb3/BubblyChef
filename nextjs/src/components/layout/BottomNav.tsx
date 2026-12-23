@@ -61,11 +61,13 @@ function ItemFace({
           aria-hidden="true"
           layoutId="nav-key"
           className="absolute inset-0 border-2"
-          style={{ background: 'var(--color-primary)', borderColor: 'var(--color-text)' }}
+          style={{ background: 'var(--color-primary)', borderColor: 'var(--color-outline)' }}
           transition={springs.snappy}
         />
       )}
-      <span className="relative z-10 flex flex-col items-center gap-0.5">
+      <span
+        className={`relative z-10 flex flex-col items-center gap-0.5${active ? ' text-[color:var(--color-on-fill)]' : ''}`}
+      >
         <Icon size={22} weight="regular" />
         <span>{label}</span>
       </span>
@@ -112,7 +114,7 @@ export default function BottomNav() {
     <nav
       aria-label="Main"
       className="fixed bottom-0 left-0 right-0 z-50 flex gap-1.5 border-t-[3px] px-3 pt-2 pb-3"
-      style={{ background: 'var(--color-surface)', borderColor: 'var(--color-text)' }}
+      style={{ background: 'var(--color-surface)', borderColor: 'var(--color-outline)' }}
     >
       <NavLink href="/" active={kitchenActive}>
         <ItemFace icon={CookingPot} label="Kitchen" active={kitchenActive} />

@@ -28,8 +28,8 @@ export default function HandsChip({
     <span
       data-look={handsOn ? 'solid' : 'hatched'}
       data-testid={testId}
-      className={`inline-block rounded-full px-2 py-0.5 text-[11px] leading-4 font-extrabold whitespace-nowrap text-[color:var(--color-text)] ${
-        handsOn ? `${SOLID_EDGE} ${fillClass}` : HATCHED
+      className={`inline-block rounded-full px-2 py-0.5 text-[11px] leading-4 font-extrabold whitespace-nowrap ${
+        handsOn ? `text-[color:var(--color-on-fill)] ${SOLID_EDGE} ${fillClass}` : `text-[color:var(--color-text)] ${HATCHED}`
       } ${className}`}
     >
       {handsOn ? 'Hands-on' : 'Hands-off'}

@@ -92,9 +92,9 @@ export default function FacetDropdown({
         // primary, with ink text (white on a pastel primary fails contrast).
         style={{
           background: hasSelection ? 'var(--color-primary)' : 'var(--color-surface)',
-          color: 'var(--color-text)',
-          border: '2px solid var(--color-text)',
-          boxShadow: '0 2px 0 var(--color-text)',
+          color: hasSelection ? 'var(--color-on-fill)' : 'var(--color-text)',
+          border: '2px solid var(--color-outline)',
+          boxShadow: '0 2px 0 var(--color-outline)',
         }}
       >
         {triggerEmoji && <span aria-hidden="true">{triggerEmoji}</span>}
@@ -105,7 +105,7 @@ export default function FacetDropdown({
             className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold flex items-center justify-center"
             style={{
               background: 'var(--color-accent)',
-              color: 'var(--color-text)',
+              color: 'var(--color-on-fill)',
               border: '1px solid var(--color-surface)',
             }}
           >
@@ -124,8 +124,8 @@ export default function FacetDropdown({
             className="absolute left-0 top-12 z-20 rounded-xl overflow-hidden overflow-y-auto"
             style={{
               background: 'var(--color-surface)',
-              border: '2px solid var(--color-text)',
-              boxShadow: '0 3px 0 var(--color-text)',
+              border: '2px solid var(--color-outline)',
+              boxShadow: '0 3px 0 var(--color-outline)',
               minWidth: '180px',
               maxHeight: '260px',
             }}

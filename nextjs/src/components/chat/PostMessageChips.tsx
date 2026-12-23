@@ -12,7 +12,7 @@ import { staggerContainer, staggerItem, useMotionConfig } from '@/lib/motion'
  * row reads as the same kind of key.
  */
 const PILL_CLASS =
-  'min-w-0 max-w-full font-bold! shadow-[0_2px_0_var(--color-text)] active:translate-y-[1px] active:shadow-[0_1px_0_var(--color-text)] motion-reduce:active:translate-y-0'
+  'min-w-0 max-w-full font-bold! shadow-[0_2px_0_var(--color-outline)] active:translate-y-[1px] active:shadow-[0_1px_0_var(--color-outline)] motion-reduce:active:translate-y-0'
 
 /** Reduced motion: the pills fade in together instead of springing up. */
 const FADE_ITEM = { hidden: { opacity: 0 }, show: { opacity: 1, transition: { duration: 0.15 } } }

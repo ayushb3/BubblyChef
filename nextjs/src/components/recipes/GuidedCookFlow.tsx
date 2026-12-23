@@ -149,7 +149,7 @@ function PrepIngredientList({ recipe }: { recipe: Recipe }) {
         return (
           <li key={i} className="font-sans flex items-center gap-2 text-sm" style={{ color: 'var(--color-text)' }}>
             <span
-              className="flex-shrink-0 w-2 h-2 border-[1.5px] border-[color:var(--color-text)]"
+              className="flex-shrink-0 w-2 h-2 border-[1.5px] border-[color:var(--color-outline)]"
               style={{ background: 'var(--color-primary)' }}
             />
             {label}
@@ -196,7 +196,7 @@ function ProgressDots({ steps, idx }: { steps: CookStep[]; idx: number }) {
         return (
           <span
             key={s.n}
-            className={`rounded-full flex items-center justify-center border-[1.5px] border-[color:var(--color-text)] text-[10px] font-extrabold leading-none text-[color:var(--color-text)] transition-all ${
+            className={`rounded-full flex items-center justify-center border-[1.5px] border-[color:var(--color-outline)] text-[10px] font-extrabold leading-none text-[color:var(--color-on-fill)] transition-all ${
               complete ? DISH_BG.main : current ? 'bg-[var(--color-primary)]' : 'bg-[var(--color-surface)]'
             }`}
             aria-label={complete ? `Step ${i + 1} complete` : current ? `Step ${i + 1} current` : `Step ${i + 1}`}
@@ -475,7 +475,7 @@ export default function GuidedCookFlow({
               {recipe.title}
             </p>
             <span
-              className={`text-[10px] font-extrabold uppercase rounded-full px-2 py-0.5 shrink-0 text-[color:var(--color-text)] ${SOLID_EDGE} ${DISH_BG.main}`}
+              className={`text-[10px] font-extrabold uppercase rounded-full px-2 py-0.5 shrink-0 text-[color:var(--color-on-fill)] ${SOLID_EDGE} ${DISH_BG.main}`}
             >
               🍳 cooking
             </span>
@@ -543,7 +543,7 @@ export default function GuidedCookFlow({
                       tag on the left, the hands-on / hands-off chip on the right. */}
                   <div className="flex items-center justify-between gap-2 mb-3">
                     <span
-                      className={`inline-flex max-w-full items-center rounded-full px-2.5 py-0.5 text-xs leading-4 font-extrabold text-[color:var(--color-text)] ${SOLID_EDGE} ${DISH_BG.main}`}
+                      className={`inline-flex max-w-full items-center rounded-full px-2.5 py-0.5 text-xs leading-4 font-extrabold text-[color:var(--color-on-fill)] ${SOLID_EDGE} ${DISH_BG.main}`}
                     >
                       <span className="truncate">
                         Step {step.n} of {steps.length}

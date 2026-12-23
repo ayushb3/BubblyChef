@@ -89,6 +89,19 @@ const TEXT_PAIRS: Array<[string, string]> = [
   ['warn-text', 'warn-bg'],
   ['tip-title', 'tip-bg'],
   ['tip-text', 'tip-bg'],
+  // issue #920
+  ['action-add-text', 'action-add-bg'],
+  ['action-add-done', 'surface'],
+  ['action-remove-text', 'action-remove-bg'],
+  ['info-text', 'info-bg'],
+  ['action-update-text', 'action-update-bg'],
+  ['alert-text', 'alert-bg'],
+  ['alert-text', 'surface'],
+  ['on-primary', 'alert-fill'],
+  ['text', 'paper'],
+  ['muted', 'paper'],
+  ['coral', 'paper'],
+  ['muted', 'track'],
   ...names('cat-').map((c): [string, string] => ['text', c]),
 ]
 
@@ -100,6 +113,9 @@ const UI_PAIRS: Array<[string, string]> = [
   ['text', 'surface'],
   ['primary', 'surface'], // a selected segment against its card
   ['warn-icon', 'warn-bg'],
+  ['field-outline', 'bg'],
+  ['field-outline', 'surface'],
+  ['field-outline', 'paper'],
   ...names('cat-').map((c): [string, string] => ['muted', c]),
 ]
 
@@ -150,10 +166,63 @@ describe('dark token completeness', () => {
     expect(root['--color-outline']).toBe('var(--color-text)')
     expect(root['--color-on-fill']).toBe('var(--color-text)')
     expect(root['--color-border-strong']).toBe('var(--color-border)')
+    expect(root['--color-field-outline']).toBe('var(--color-text)')
+    expect(root['--color-paper']).toBe('#FFFFFF')
+    expect(root['--color-on-primary']).toBe('#FFFFFF')
   })
 
   it('@theme inline colours are references, so utilities follow the mode', () => {
     const colours = Object.entries(rule('@theme inline')).filter(([k]) => k.startsWith('--color-'))
     expect(colours.filter(([, v]) => !v.startsWith('var('))).toEqual([])
+  })
+})
+
+/** `fg` at `alpha` painted over `bg`. */
+function over(fg: string, bg: string, alpha: number): string {
+  const mixed = [1, 3, 5].map((i) =>
+    Math.round(parseInt(fg.slice(i, i + 2), 16) * alpha + parseInt(bg.slice(i, i + 2), 16) * (1 - alpha))
+      .toString(16)
+      .padStart(2, '0'),
+  )
+  return `#${mixed.join('')}`
+}
+
+const source = (file: string) => fs.readFileSync(path.join(__dirname, '../components', file), 'utf8')
+
+describe('labels on fills and tints (issue #920)', () => {
+  it.each([null, ...PALETTES])('%s: chat band ink is at least 4.5:1', (palette) => {
+    const t = dark(palette)
+    expect(contrast(colour(t, 'on-fill'), colour(t, 'accent-band'))).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it.each(PALETTES)('%s: guest banner link is at least 4.5:1', (palette) => {
+    const t = dark(palette)
+    const tint = over(colour(t, 'accent'), colour(t, 'surface'), 0.1)
+    expect(contrast(colour(t, 'link-on-tint'), tint)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it.each(['meal/MealNowCard.tsx', 'meal/MealIngredientsSheet.tsx'])(
+    '%s puts fill ink on the dish pastels',
+    (file) => {
+      const labelled = source(file)
+        .split('\n')
+        .filter((l) => l.includes('DISH_BG[') && l.includes('text-['))
+      expect(labelled.length).toBeGreaterThan(0)
+      labelled.forEach((l) => expect(l).toContain('text-[color:var(--color-on-fill)]'))
+    },
+  )
+
+  it.each<[string, number]>([
+    ['chat/BrainstormOptions.tsx', 1],
+    ['chat/SavedRecipeMatches.tsx', 2],
+    ['chat/ConfirmBand.tsx', 1],
+  ])('%s uses the accent band token', (file, bands) => {
+    const text = source(file)
+    expect(text.split('bg-[var(--color-accent-band)]')).toHaveLength(bands + 1)
+    expect(text).not.toContain('bg-[var(--color-accent)]/55')
+  })
+
+  it('the guest banner links use their token', () => {
+    expect(source('auth/SaveAccountBanner.tsx')).not.toContain('text-[var(--color-primary)] underline')
   })
 })

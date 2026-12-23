@@ -336,7 +336,7 @@ export function MissingItemsList({
                             onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
                               onOverrideChange?.(key, e.target.value)
                             }
-                            className="w-14 text-right border border-[var(--color-border)] rounded px-1 py-0.5 text-xs not-italic"
+                            className="w-14 text-right border border-[var(--color-border-strong)] rounded px-1 py-0.5 text-xs not-italic"
                             placeholder="qty"
                             aria-label={`Deduct quantity for ${component.name} (${name} substitution)`}
                           />
@@ -591,7 +591,7 @@ export function CookReviewBody({
                           onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
                             onOverrideChange(String(origIdx), e.target.value)
                           }
-                          className="w-16 text-right border border-[var(--color-border)] rounded px-1 py-0.5 text-xs"
+                          className="w-16 text-right border border-[var(--color-border-strong)] rounded px-1 py-0.5 text-xs"
                           placeholder="qty"
                           aria-label={`Deduct quantity for ${m.ingredient_name}`}
                         />

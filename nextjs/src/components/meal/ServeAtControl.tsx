@@ -91,7 +91,7 @@ export default function ServeAtControl({
         <div
           role="radiogroup"
           aria-label="When to start cooking"
-          className="flex w-full max-w-[320px] overflow-hidden rounded-full border-2 border-[color:var(--color-text)] bg-[var(--color-surface)]"
+          className="flex w-full max-w-[320px] overflow-hidden rounded-full border-2 border-[color:var(--color-field-outline)] bg-[var(--color-surface)]"
         >
           <button
             type="button"
@@ -101,19 +101,19 @@ export default function ServeAtControl({
             className={SEGMENT}
           >
             {mode === 'start-now' && fill}
-            <span className="relative">Start now</span>
+            <span className={`relative${mode === 'start-now' ? ' text-[color:var(--color-on-fill)]' : ''}`}>Start now</span>
           </button>
           <button
             type="button"
             role="radio"
             aria-checked={mode === 'serve-at'}
             onClick={() => onModeChange('serve-at')}
-            className={`${SEGMENT} border-l-2 border-[color:var(--color-text)]`}
+            className={`${SEGMENT} border-l-2 border-[color:var(--color-field-outline)]`}
           >
             {mode === 'serve-at' && fill}
-            <span className="relative">Serve at</span>
+            <span className={`relative${mode === 'serve-at' ? ' text-[color:var(--color-on-fill)]' : ''}`}>Serve at</span>
             {time && (
-              <span aria-hidden="true" className="relative tabular-nums">
+              <span aria-hidden="true" className={`relative tabular-nums${mode === 'serve-at' ? ' text-[color:var(--color-on-fill)]' : ''}`}>
                 {time}
               </span>
             )}
@@ -126,14 +126,14 @@ export default function ServeAtControl({
             value={serveAt}
             onChange={(e) => onServeAtChange(e.target.value)}
             aria-label="Serve at time"
-            className="min-h-[44px] rounded-full border-2 border-[color:var(--color-text)] bg-[var(--color-surface)] px-4 text-sm font-bold text-[color:var(--color-text)] tabular-nums"
+            className="min-h-[44px] rounded-full border-2 border-[color:var(--color-field-outline)] bg-[var(--color-surface)] px-4 text-sm font-bold text-[color:var(--color-text)] tabular-nums"
           />
         )}
       </div>
 
       {anchor.status === 'too_late' && (
         <div
-          className="flex flex-col gap-2 rounded-2xl border-2 border-[color:var(--color-text)] bg-[var(--color-surface)] p-3"
+          className="flex flex-col gap-2 rounded-2xl border-2 border-[color:var(--color-outline)] bg-[var(--color-surface)] p-3"
           role="status"
           data-testid="serve-at-too-late"
         >

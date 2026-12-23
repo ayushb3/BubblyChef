@@ -194,7 +194,7 @@ export default function FoodAutocomplete({
           style={{
             background: 'var(--color-surface)',
             border: '1px solid var(--color-border)',
-            boxShadow: 'var(--shadow-pop, 0 8px 24px rgba(0,0,0,0.12))',
+            boxShadow: 'var(--shadow-pop)',
           }}
         >
           {suggestions.map((entry, index) => (
@@ -217,7 +217,7 @@ export default function FoodAutocomplete({
                 style={{
                   color: 'var(--color-text)',
                   background:
-                    index === highlightedIndex ? 'var(--color-bg, rgba(0,0,0,0.04))' : 'transparent',
+                    index === highlightedIndex ? 'var(--color-bg)' : 'transparent',
                 }}
               >
                 {entry.emoji && <span aria-hidden="true">{entry.emoji}</span>}

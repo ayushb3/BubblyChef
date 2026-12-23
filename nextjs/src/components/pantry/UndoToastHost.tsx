@@ -61,7 +61,7 @@ export default function UndoToastHost() {
   if (waiting.length === 0 && failed.length === 0) return null
 
   const toast =
-    'pointer-events-auto flex items-center gap-3 rounded-2xl border-2 border-[color:var(--color-text)] bg-[var(--color-surface)] py-1.5 pr-1.5 pl-4 text-sm font-bold text-[color:var(--color-text)] shadow-[2px_2px_0_var(--color-text)]'
+    'pointer-events-auto flex items-center gap-3 rounded-2xl border-2 border-[color:var(--color-outline)] bg-[var(--color-surface)] py-1.5 pr-1.5 pl-4 text-sm font-bold text-[color:var(--color-text)] shadow-[2px_2px_0_var(--color-outline)]'
 
   return (
     <div
@@ -77,7 +77,7 @@ export default function UndoToastHost() {
               type="button"
               onClick={() => undoResolve(d.id)}
               aria-label={`Undo marking ${name} as used up`}
-              className="min-h-[44px] min-w-[44px] rounded-full border-2 border-[color:var(--color-text)] bg-[var(--color-primary)] px-4 font-extrabold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--color-text)] active:translate-y-px"
+              className="min-h-[44px] min-w-[44px] rounded-full border-2 border-[color:var(--color-outline)] bg-[var(--color-primary)] px-4 font-extrabold text-[color:var(--color-on-fill)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--color-text)] active:translate-y-px"
             >
               Undo
             </button>

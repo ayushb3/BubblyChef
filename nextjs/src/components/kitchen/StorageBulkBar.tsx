@@ -31,7 +31,7 @@ export interface StorageBulkBarProps {
 }
 
 const PILL =
-  'flex min-h-[44px] min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full border-2 px-2 text-sm leading-5 font-extrabold whitespace-nowrap text-[color:var(--color-text)] shadow-[0_3px_0_var(--color-text)] active:translate-y-px disabled:opacity-50 disabled:shadow-none motion-reduce:active:translate-y-0'
+  'flex min-h-[44px] min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full border-2 px-2 text-sm leading-5 font-extrabold whitespace-nowrap text-[color:var(--color-text)] shadow-[0_3px_0_var(--color-outline)] active:translate-y-px disabled:opacity-50 disabled:shadow-none motion-reduce:active:translate-y-0'
 
 function items(n: number): string {
   return `${n} ${n === 1 ? 'item' : 'items'}`
@@ -158,7 +158,7 @@ export default function StorageBulkBar({
         aria-busy={busy}
         onClick={onUsed}
         className={PILL}
-        style={{ borderColor: PIXEL_INK, background: 'var(--color-primary)' }}
+        style={{ borderColor: PIXEL_INK, background: 'var(--color-primary)', color: 'var(--color-on-fill)' }}
       >
         Used up
       </button>

@@ -181,7 +181,7 @@ export default function RecipeDetailPage() {
         </p>
         <Link
           href="/recipes"
-          className="font-sans mt-2 px-6 py-2 rounded-full font-bold text-white text-sm"
+          className="font-sans mt-2 px-6 py-2 rounded-full font-bold text-[var(--color-on-primary)] text-sm"
           style={{ background: 'var(--color-primary)' }}
         >
           Back to Recipes
@@ -268,8 +268,8 @@ export default function RecipeDetailPage() {
               className="flex min-h-11 items-center justify-center gap-1.5 w-full py-2.5 px-3 rounded-full text-sm font-extrabold border-2 mb-2 transition-transform active:scale-95"
               style={{
                 background: 'var(--color-primary)',
-                borderColor: 'var(--color-text)',
-                color: 'var(--color-text)',
+                borderColor: 'var(--color-outline)',
+                color: 'var(--color-on-fill)',
               }}
             >
               <span aria-hidden>🍳</span>
@@ -387,7 +387,7 @@ export default function RecipeDetailPage() {
                           >
                             {checked && (
                               <svg
-                                className="w-3 h-3 text-white"
+                                className="w-3 h-3 text-[var(--color-on-primary)]"
                                 fill="none"
                                 viewBox="0 0 12 12"
                                 stroke="currentColor"

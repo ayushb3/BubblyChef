@@ -129,14 +129,14 @@ export default function SavedRecipeMatches({
                   : 'cursor-pointer hover:brightness-97 active:brightness-90',
               ].join(' ')}
             >
-              <div className="bg-[var(--color-accent)]/55 px-4 py-2.5 flex items-center justify-between gap-3">
-                <h4 className="text-[var(--color-text)] font-bold text-sm leading-snug flex-1">
+              <div className="bg-[var(--color-accent-band)] px-4 py-2.5 flex items-center justify-between gap-3">
+                <h4 className="text-[color:var(--color-on-fill)] font-bold text-sm leading-snug flex-1">
                   {match.title}
                 </h4>
                 {!disabled && (
                   <span
                     aria-hidden
-                    className="text-[var(--color-text)] text-xs font-semibold flex-shrink-0"
+                    className="text-[color:var(--color-on-fill)] text-xs font-semibold flex-shrink-0"
                   >
                     Tap to view →
                   </span>
@@ -191,8 +191,8 @@ function SingleMatchCard({
     [
       'flex-1 text-center py-2.5 px-3 rounded-full text-sm font-semibold transition-colors',
       variant === 'primary'
-        ? 'bg-[var(--color-primary)] text-white'
-        : 'border border-[var(--color-border)] bg-white text-[var(--color-muted)] hover:bg-[var(--color-bg)]',
+        ? 'bg-[var(--color-primary)] text-[var(--color-on-primary)]'
+        : 'border border-[var(--color-border)] bg-[var(--color-paper)] text-[var(--color-muted)] hover:bg-[var(--color-bg)]',
       disabled ? 'pointer-events-none opacity-60' : 'cursor-pointer',
     ].join(' ')
   const buttonClass = (variant: 'primary' | 'secondary', fullWidth = false) =>
@@ -202,8 +202,8 @@ function SingleMatchCard({
       fullWidth ? 'w-full min-h-[44px]' : 'flex-1',
       'text-center py-2.5 px-3 rounded-full text-sm font-semibold transition-colors',
       variant === 'primary'
-        ? 'bg-[var(--color-primary)] text-white'
-        : 'border border-[var(--color-border)] bg-white text-[var(--color-muted)] hover:bg-[var(--color-bg)]',
+        ? 'bg-[var(--color-primary)] text-[var(--color-on-primary)]'
+        : 'border border-[var(--color-border)] bg-[var(--color-paper)] text-[var(--color-muted)] hover:bg-[var(--color-bg)]',
       disabled ? 'cursor-default opacity-60' : 'cursor-pointer',
     ].join(' ')
 
@@ -219,8 +219,8 @@ function SingleMatchCard({
         .filter(Boolean)
         .join(' ')}
     >
-      <div className="bg-[var(--color-accent)]/55 px-4 py-2.5">
-        <h4 className="text-[var(--color-text)] font-bold text-sm leading-snug">
+      <div className="bg-[var(--color-accent-band)] px-4 py-2.5">
+        <h4 className="text-[color:var(--color-on-fill)] font-bold text-sm leading-snug">
           {match.title}
         </h4>
         {match.cuisine && (

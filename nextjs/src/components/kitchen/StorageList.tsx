@@ -121,8 +121,8 @@ export function StorageListToolbar({
           type="button"
           onClick={onDone}
           disabled={busy}
-          className={`${pillButton} shrink-0 shadow-[0_2px_0_var(--color-text)]`}
-          style={{ borderColor: PIXEL_INK, background: 'var(--color-primary)' }}
+          className={`${pillButton} shrink-0 shadow-[0_2px_0_var(--color-outline)]`}
+          style={{ borderColor: PIXEL_INK, background: 'var(--color-primary)', color: 'var(--color-on-fill)' }}
         >
           Done
         </button>
@@ -160,7 +160,7 @@ export function StorageListToolbar({
         type="button"
         onClick={onEnterSelect}
         disabled={selectableCount === 0}
-        className={`${pillButton} shrink-0 shadow-[0_2px_0_var(--color-text)]`}
+        className={`${pillButton} shrink-0 shadow-[0_2px_0_var(--color-outline)]`}
         style={{ borderColor: PIXEL_INK, background: 'var(--color-surface)' }}
       >
         Select

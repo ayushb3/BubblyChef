@@ -100,7 +100,7 @@ export default function CompactVariant({
     <>
       <span
         aria-hidden="true"
-        className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border-2 border-[var(--color-text)] bg-[var(--color-primary)] text-[26px]"
+        className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border-2 border-[var(--color-outline)] bg-[var(--color-primary)] text-[26px]"
       >
         {emoji}
       </span>
@@ -154,7 +154,7 @@ export default function CompactVariant({
   // own the whole card presses like a keycap.
   const pressFrame = onSave
     ? ''
-    : 'transition-[translate,box-shadow] duration-[180ms] ease-[cubic-bezier(0.34,1.56,0.64,1)] has-[a:active,button:active:enabled]:duration-[60ms] motion-safe:has-[a:active,button:active:enabled]:translate-y-[2px] motion-safe:has-[a:active,button:active:enabled]:shadow-[0_1px_0_var(--color-text)] motion-reduce:transition-none motion-reduce:has-[a:active,button:active:enabled]:brightness-90'
+    : 'transition-[translate,box-shadow] duration-[180ms] ease-[cubic-bezier(0.34,1.56,0.64,1)] has-[a:active,button:active:enabled]:duration-[60ms] motion-safe:has-[a:active,button:active:enabled]:translate-y-[2px] motion-safe:has-[a:active,button:active:enabled]:shadow-[0_1px_0_var(--color-outline)] motion-reduce:transition-none motion-reduce:has-[a:active,button:active:enabled]:brightness-90'
   const rowPress = onSave ? 'active:enabled:bg-[var(--color-bg)]' : ''
 
   return (
@@ -185,7 +185,7 @@ export default function CompactVariant({
       {allergiesUnchecked && <AllergyUncheckedNote className="mx-3 mb-3" />}
 
       {onSave && (
-        <div className="border-t-2 border-[var(--color-text)] px-3 py-2.5">
+        <div className="border-t-2 border-[var(--color-outline)] px-3 py-2.5">
           <SpringButton
             ref={saveButtonRef}
             variant="secondary"

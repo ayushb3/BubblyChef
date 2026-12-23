@@ -40,10 +40,10 @@ const BUBBLE_BASE =
   'relative min-w-0 border-2 px-3.5 py-2.5 text-sm leading-5 text-[color:var(--color-text)] break-words [overflow-wrap:anywhere]'
 
 const USER_BUBBLE_CLASS =
-  'border-[color:var(--color-text)] bg-[var(--color-primary)] rounded-[16px_16px_6px_16px] max-w-[80%] font-semibold'
+  'border-[color:var(--color-outline)] bg-[var(--color-primary)] rounded-[16px_16px_6px_16px] max-w-[80%] font-semibold text-[color:var(--color-on-fill)]!'
 
 const ERROR_BUBBLE_CLASS =
-  'border-dashed border-[color:var(--color-text)] bg-[var(--color-surface)] rounded-[16px_16px_16px_6px] max-w-[82%]'
+  'border-dashed border-[color:var(--color-field-outline)] bg-[var(--color-surface)] rounded-[16px_16px_16px_6px] max-w-[82%]'
 
 export function bubbleClass(kind: 'user' | 'assistant' | 'error'): string {
   const fill =

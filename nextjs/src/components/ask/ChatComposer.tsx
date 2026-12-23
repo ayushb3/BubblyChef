@@ -44,7 +44,7 @@ export default function ChatComposer({
           // sendMessage returns early when isStreaming (useChat), and the Send
           // button is replaced by Stop below.
           aria-label="Message Bubbly"
-          className="w-full rounded-full px-4 py-2.5 border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text)] focus:border-[var(--color-accent)] text-sm"
+          className="w-full rounded-full px-4 py-2.5 border border-[var(--color-border-strong)] bg-[var(--color-surface)] text-[var(--color-text)] focus:border-[var(--color-accent)] text-sm"
         />
         <RotatingPlaceholder visible={!value && showPlaceholder} />
       </div>
@@ -55,7 +55,8 @@ export default function ChatComposer({
       ) : (
         <SpringButton
           onClick={onSend}
-          className="bg-[var(--color-primary)] text-white font-semibold px-4 py-2.5 rounded-full disabled:opacity-50"
+          ink="fill"
+          className="bg-[var(--color-primary)] font-semibold px-4 py-2.5 rounded-full disabled:opacity-50"
           disabled={!value.trim()}
         >
           Send

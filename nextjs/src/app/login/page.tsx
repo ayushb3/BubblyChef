@@ -299,7 +299,7 @@ export default function LoginPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
-                className="w-full px-4 py-3 rounded-2xl border border-[var(--color-border)] bg-white text-[var(--color-text)] focus:border-[var(--color-accent)] transition-colors placeholder:text-[var(--color-muted)]"
+                className="w-full px-4 py-3 rounded-2xl border border-[var(--color-border-strong)] bg-[var(--color-paper)] text-[var(--color-text)] focus:border-[var(--color-accent)] transition-colors placeholder:text-[var(--color-muted)]"
                 placeholder="you@email.com"
               />
             </div>
@@ -315,7 +315,7 @@ export default function LoginPage() {
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 minLength={6}
-                className="w-full px-4 py-3 rounded-2xl border border-[var(--color-border)] bg-white text-[var(--color-text)] focus:border-[var(--color-accent)] transition-colors placeholder:text-[var(--color-muted)]"
+                className="w-full px-4 py-3 rounded-2xl border border-[var(--color-border-strong)] bg-[var(--color-paper)] text-[var(--color-text)] focus:border-[var(--color-accent)] transition-colors placeholder:text-[var(--color-muted)]"
                 placeholder="Min 6 characters"
               />
             </div>
@@ -343,7 +343,7 @@ export default function LoginPage() {
                 type="button"
                 onClick={handleSignInInstead}
                 disabled={googleLoading}
-                className="w-full py-2.5 px-4 rounded-full bg-white border border-[var(--color-border)] text-[var(--color-text)] text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full py-2.5 px-4 rounded-full bg-[var(--color-paper)] border border-[var(--color-border)] text-[var(--color-text)] text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Sign in to that account instead
               </SpringButton>
@@ -352,7 +352,8 @@ export default function LoginPage() {
             <SpringButton
               type="submit"
               disabled={loading}
-              className="w-full py-3 px-4 rounded-full bg-[var(--color-primary)] text-white font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+              ink="fill"
+              className="w-full py-3 px-4 rounded-full bg-[var(--color-primary)] font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {loading ? '...' : isSignUp ? 'Sign Up' : 'Sign In'}
             </SpringButton>
@@ -368,7 +369,7 @@ export default function LoginPage() {
             type="button"
             onClick={handleGoogleSignIn}
             disabled={googleLoading}
-            className="w-full py-3 px-4 rounded-full bg-white border border-[var(--color-border)] text-[var(--color-text)] font-semibold flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="w-full py-3 px-4 rounded-full bg-[var(--color-paper)] border border-[var(--color-border)] text-[var(--color-text)] font-semibold flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <GoogleGlyph />
             {googleLoading ? '...' : 'Continue with Google'}

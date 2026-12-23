@@ -349,7 +349,7 @@ export default function PixelSheet({
         className={`relative flex max-h-[90dvh] w-full max-w-lg flex-col rounded-t-[24px] border-solid border-t-[3px] outline-none sm:border-x-[3px]${panelClassName ? ` ${panelClassName}` : ''}`}
         style={{
           background: 'var(--color-bg)',
-          color: PIXEL_INK,
+          color: 'var(--color-text)',
           borderColor: PIXEL_INK,
           ...(maxHeight ? { maxHeight } : {}),
         }}
@@ -391,14 +391,14 @@ export default function PixelSheet({
             <h2
               id={headingId}
               className="text-xl font-bold leading-[26px]"
-              style={{ color: PIXEL_INK }}
+              style={{ color: 'var(--color-text)' }}
             >
               {title}
             </h2>
             {subtitle && (
               <p
                 className="line-clamp-1 text-[13px] font-bold leading-[18px]"
-                style={{ color: PIXEL_INK }}
+                style={{ color: 'var(--color-text)' }}
               >
                 {subtitle}
               </p>
@@ -415,7 +415,7 @@ export default function PixelSheet({
               height: 44,
               borderColor: PIXEL_INK,
               background: 'var(--color-surface)',
-              color: PIXEL_INK,
+              color: 'var(--color-text)',
             }}
           >
             <svg

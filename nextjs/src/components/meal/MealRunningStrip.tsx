@@ -36,7 +36,7 @@ export default function MealRunningStrip({ steps, clockLabel }: MealRunningStrip
         >
           <span
             aria-hidden="true"
-            className={`h-4 w-1.5 flex-shrink-0 rounded-full border-[1.5px] border-[color:var(--color-text)] ${DISH_BG[step.column]}`}
+            className={`h-4 w-1.5 flex-shrink-0 rounded-full border-[1.5px] border-[color:var(--color-outline)] ${DISH_BG[step.column]}`}
           />
           <span className="font-extrabold">{step.dish_title}</span>
           <span className="font-semibold">

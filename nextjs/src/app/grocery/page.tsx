@@ -227,7 +227,7 @@ export default function GroceryPage() {
           rows={Math.min(12, Math.max(4, (manualText ?? '').split('\n').length + 1))}
           onFocus={(e) => e.currentTarget.select()}
           className="w-full rounded-xl border-2 bg-[var(--color-surface)] p-3 text-[14px] font-bold text-[color:var(--color-text)]"
-          style={{ borderColor: 'var(--color-text)' }}
+          style={{ borderColor: 'var(--color-field-outline)' }}
         />
       </PixelSheet>
     </div>

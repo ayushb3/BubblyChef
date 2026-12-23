@@ -178,8 +178,8 @@ export default function PantryAddSheet({
             onClick={() => setActiveTab('scan')}
             className={`flex-1 min-h-[44px] py-2 rounded-full text-sm font-semibold transition-colors ${
               activeTab === 'scan'
-                ? 'bg-[var(--color-primary)] text-white'
-                : 'bg-[var(--color-border)] text-[var(--color-muted)] hover:text-[var(--color-text)]'
+                ? 'bg-[var(--color-primary)] text-[var(--color-on-primary)]'
+                : 'bg-[var(--color-track)] text-[var(--color-muted)] hover:text-[var(--color-text)]'
             }`}
           >
             Scan
@@ -199,10 +199,10 @@ export default function PantryAddSheet({
             title={scanProcessing ? 'Scanning… please wait' : undefined}
             className={`flex-1 min-h-[44px] py-2 rounded-full text-sm font-semibold transition-colors ${
               scanProcessing
-                ? 'bg-[var(--color-border)] text-[var(--color-muted)] opacity-50 cursor-not-allowed'
+                ? 'bg-[var(--color-track)] text-[var(--color-muted)] opacity-50 cursor-not-allowed'
                 : activeTab === 'type'
-                  ? 'bg-[var(--color-primary)] text-white'
-                  : 'bg-[var(--color-border)] text-[var(--color-muted)] hover:text-[var(--color-text)]'
+                  ? 'bg-[var(--color-primary)] text-[var(--color-on-primary)]'
+                  : 'bg-[var(--color-track)] text-[var(--color-muted)] hover:text-[var(--color-text)]'
             }`}
           >
             {scanProcessing ? 'Manual (Scanning…)' : 'Manual'}
@@ -236,7 +236,7 @@ export default function PantryAddSheet({
             whileHover={{ scale: itemCount === 0 || isSubmitting ? 1 : 1.02 }}
             whileTap={{ scale: itemCount === 0 || isSubmitting ? 1 : 0.96 }}
             transition={{ type: 'spring', stiffness: 400, damping: 17 }}
-            className="w-full min-h-[44px] py-4 rounded-full font-bold text-white shadow-lg transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
+            className="w-full min-h-[44px] py-4 rounded-full font-bold text-[var(--color-on-primary)] shadow-lg transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
             style={{ background: 'var(--color-primary-dark)' }}
           >
             {isSubmitting
@@ -260,7 +260,7 @@ export default function PantryAddSheet({
         inert={justAdded}
       >
         {error && (
-          <div className="mb-4 px-4 py-3 bg-red-50 border border-red-200 text-red-700 rounded-2xl text-sm">
+          <div className="mb-4 px-4 py-3 bg-[var(--color-alert-bg)] border border-[var(--color-alert-line-soft)] text-[var(--color-action-remove-text)] rounded-2xl text-sm">
             {error}
           </div>
         )}

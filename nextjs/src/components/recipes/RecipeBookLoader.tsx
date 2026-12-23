@@ -98,7 +98,7 @@ export default function RecipeBookLoader() {
           }
           disabled={!favoritesAvailable}
           onClick={() => setFavoritesOnly((on) => !on)}
-          className="ml-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 border-[var(--color-text)] shadow-[0_3px_0_var(--color-text)] transition-colors active:translate-y-[2px] active:shadow-[0_1px_0_var(--color-text)] disabled:opacity-40 disabled:shadow-none motion-reduce:transition-none"
+          className="ml-auto [[data-mode=dark]_&]:aria-pressed:[&_svg]:fill-[var(--color-on-fill)] flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 border-[var(--color-outline)] shadow-[0_3px_0_var(--color-outline)] transition-colors active:translate-y-[2px] active:shadow-[0_1px_0_var(--color-outline)] disabled:opacity-40 disabled:shadow-none motion-reduce:transition-none"
           style={{ background: favoritesActive ? 'var(--color-primary)' : 'var(--color-surface)' }}
         >
           <Heart

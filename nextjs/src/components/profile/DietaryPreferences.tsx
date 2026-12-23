@@ -63,7 +63,7 @@ export default function DietaryPreferences({ profileId, initialSelected }: Dieta
               onClick={() => handleToggle(pref)}
               className={`px-4 py-1.5 rounded-full border text-sm font-medium transition-colors ${
                 isSelected
-                  ? 'bg-[var(--color-primary)] border-[var(--color-primary)] text-white'
+                  ? 'bg-[var(--color-primary)] border-[var(--color-primary)] text-[var(--color-on-primary)]'
                   : 'border-[var(--color-primary)] text-[var(--color-primary)]'
               }`}
             >

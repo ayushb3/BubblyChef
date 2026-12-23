@@ -70,7 +70,7 @@ export default function EmptyState({
         <div
           className={`${headerVariant === 'chat' ? 'chowder-panel-chat' : 'chowder-panel'} px-5 py-3`}
         >
-          <p className="text-white font-semibold text-sm">{headerLabel}</p>
+          <p className="text-[var(--color-on-primary)] font-semibold text-sm">{headerLabel}</p>
         </div>
       )}
 

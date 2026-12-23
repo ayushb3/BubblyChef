@@ -279,7 +279,7 @@ export default function ImportSaves() {
         {videos && (
           <>
             {run?.done && (
-              <section className="rounded-2xl border-2 border-[var(--color-text)] bg-[var(--color-surface)] p-4 text-sm text-[var(--color-text)]">
+              <section className="rounded-2xl border-2 border-[var(--color-outline)] bg-[var(--color-surface)] p-4 text-sm text-[var(--color-text)]">
                 <h2 ref={summaryRef} tabIndex={-1} className="text-lg font-extrabold">
                   {savedCount} saved
                 </h2>
@@ -305,7 +305,7 @@ export default function ImportSaves() {
                   </SpringButton>
                   <Link
                     href="/recipes"
-                    className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-full border-2 border-[var(--color-text)] font-extrabold"
+                    className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-full border-2 border-[var(--color-outline)] font-extrabold"
                   >
                     Go to Saved
                   </Link>
@@ -363,7 +363,7 @@ export default function ImportSaves() {
             )}
 
             {(running || selected.length > 0) && (
-              <div className="sticky bottom-[calc(5rem+var(--timer-dock-h,0px))] flex flex-col gap-2 rounded-2xl border-2 border-[var(--color-text)] bg-[var(--color-surface)] p-3">
+              <div className="sticky bottom-[calc(5rem+var(--timer-dock-h,0px))] flex flex-col gap-2 rounded-2xl border-2 border-[var(--color-outline)] bg-[var(--color-surface)] p-3">
                 {running ? (
                   <>
                     <p className="text-sm text-[var(--color-muted)]">

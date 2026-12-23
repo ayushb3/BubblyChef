@@ -185,7 +185,7 @@ export default function SaveAccountBanner({ persistent = false }: SaveAccountBan
             <Link
               href="/login"
               onClick={() => stashLoginEmail(email)}
-              className="font-semibold text-[var(--color-primary)] underline"
+              className="font-semibold text-[var(--color-link-on-tint)] underline"
             >
               sign in to an existing account
             </Link>
@@ -203,7 +203,7 @@ export default function SaveAccountBanner({ persistent = false }: SaveAccountBan
               required
               placeholder="you@email.com"
               aria-label="Email"
-              className="w-full px-4 py-2.5 rounded-2xl border border-[var(--color-border)] bg-white text-[var(--color-text)] focus:border-[var(--color-accent)] transition-colors placeholder:text-[var(--color-muted)] text-sm"
+              className="w-full px-4 py-2.5 rounded-2xl border border-[var(--color-border-strong)] bg-[var(--color-paper)] text-[var(--color-text)] focus:border-[var(--color-accent)] transition-colors placeholder:text-[var(--color-muted)] text-sm"
             />
             <input
               type="password"
@@ -213,7 +213,7 @@ export default function SaveAccountBanner({ persistent = false }: SaveAccountBan
               minLength={6}
               placeholder="Min 6 characters"
               aria-label="Password"
-              className="w-full px-4 py-2.5 rounded-2xl border border-[var(--color-border)] bg-white text-[var(--color-text)] focus:border-[var(--color-accent)] transition-colors placeholder:text-[var(--color-muted)] text-sm"
+              className="w-full px-4 py-2.5 rounded-2xl border border-[var(--color-border-strong)] bg-[var(--color-paper)] text-[var(--color-text)] focus:border-[var(--color-accent)] transition-colors placeholder:text-[var(--color-muted)] text-sm"
             />
             {error && (
               <p className="text-sm text-[var(--color-coral)] bg-[var(--color-coral)]/10 px-4 py-2 rounded-2xl">
@@ -226,7 +226,7 @@ export default function SaveAccountBanner({ persistent = false }: SaveAccountBan
                 <Link
                   href="/login"
                   onClick={() => stashLoginEmail(email)}
-                  className="font-semibold text-[var(--color-primary)] underline"
+                  className="font-semibold text-[var(--color-link-on-tint)] underline"
                 >
                   Sign in to it instead
                 </Link>{' '}
@@ -236,7 +236,8 @@ export default function SaveAccountBanner({ persistent = false }: SaveAccountBan
             <SpringButton
               type="submit"
               disabled={loading}
-              className="w-full py-2.5 px-4 rounded-full bg-[var(--color-primary)] text-white text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+              ink="fill"
+              className="w-full py-2.5 px-4 rounded-full bg-[var(--color-primary)] text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {loading ? '...' : 'Save my account'}
             </SpringButton>
@@ -252,7 +253,7 @@ export default function SaveAccountBanner({ persistent = false }: SaveAccountBan
             type="button"
             onClick={handleGoogleLink}
             disabled={googleLoading}
-            className="w-full py-2.5 px-4 rounded-full bg-white border border-[var(--color-border)] text-[var(--color-text)] text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="w-full py-2.5 px-4 rounded-full bg-[var(--color-paper)] border border-[var(--color-border)] text-[var(--color-text)] text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <GoogleGlyph />
             {googleLoading ? '...' : 'Continue with Google'}

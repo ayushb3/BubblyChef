@@ -139,7 +139,7 @@ export default function RecipeRefinementModal({
               className="font-sans flex-1 rounded-full px-4 py-2.5 text-sm disabled:opacity-50"
               style={{
                 background: 'var(--color-bg)',
-                border: '1.5px solid var(--color-border)',
+                border: '1.5px solid var(--color-border-strong)',
                 color: 'var(--color-text)',
               }}
               aria-label="Refinement prompt"
@@ -147,7 +147,8 @@ export default function RecipeRefinementModal({
             <SpringButton
               onClick={handleRefine}
               disabled={!prompt.trim() || refining}
-              className="px-4 py-2.5 rounded-full text-sm font-bold text-white disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 active:scale-95"
+              ink="fill"
+              className="px-4 py-2.5 rounded-full text-sm font-bold disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 active:scale-95"
               style={{ background: 'var(--color-primary)' } as React.CSSProperties}
             >
               {refining ? (

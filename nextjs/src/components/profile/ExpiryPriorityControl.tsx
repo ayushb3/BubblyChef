@@ -89,7 +89,7 @@ export default function ExpiryPriorityControl({
               onClick={() => choose(level)}
               className={`flex-1 py-1.5 text-sm font-medium transition-colors ${
                 selected
-                  ? 'bg-[var(--color-primary)] text-white'
+                  ? 'bg-[var(--color-primary)] text-[var(--color-on-primary)]'
                   : 'text-[var(--color-primary)]'
               }`}
             >
