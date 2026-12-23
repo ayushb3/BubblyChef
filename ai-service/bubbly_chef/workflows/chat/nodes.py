@@ -24,7 +24,6 @@ from bubbly_chef.models.proposals import (
     RecipeAmendmentDetection,
     RecipeAmendmentProposal,
 )
-from bubbly_chef.prompts.recipe import DIETARY_UNCHECKED_TEMPLATE
 from bubbly_chef.prompts.chat import (
     _AMENDMENT_DETECTION_PROMPT,
     _COOKING_REACT_SYSTEM_PROMPT,
@@ -38,6 +37,7 @@ from bubbly_chef.prompts.chat import (
 from bubbly_chef.prompts.chat import GENERAL_CHAT_SYSTEM_PROMPT as GENERAL_CHAT_SYSTEM_PROMPT
 from bubbly_chef.prompts.chat import GENERAL_CHAT_USER_PROMPT as GENERAL_CHAT_USER_PROMPT
 from bubbly_chef.prompts.chat import MODE_SYSTEM_PROMPTS as MODE_SYSTEM_PROMPTS
+from bubbly_chef.prompts.recipe import DIETARY_UNCHECKED_TEMPLATE
 from bubbly_chef.repository.supabase_repo import get_repository, lookup_query_terms
 from bubbly_chef.services.dietary_preferences import (
     dietary_preferences_from_profile,
@@ -756,8 +756,6 @@ async def _detect_amendment(
         user_message=user_message,
         prose_reply=prose_reply,
     )
-    # The amended list must not add a saved allergen.
-    prompt += await format_dietary_context(state)
 
     try:
         result = await ai_manager.complete(

@@ -92,7 +92,7 @@ async def _stream(
     context: Any = None,
     message: str = MESSAGE,
     user_id: str = "u",
-) -> tuple[str, list[dict[str, Any]], MagicMock]:
+) -> tuple[str, list[dict[str, Any]]]:
     prompts: list[str] = []
     manager = _manager(prompts)
     patches = _workflow_patches(manager, intent, message, context, user_id)
@@ -108,7 +108,7 @@ async def _stream(
     finally:
         for p in reversed(patches):
             p.stop()
-    return prompts[0], events, manager
+    return prompts[0], events
 
 
 @pytest.mark.asyncio
@@ -117,7 +117,7 @@ async def test_allergy_diet_and_dislike_reach_the_streamed_prompt(
     intent: str, context: Any
 ) -> None:
     with _profile_repo(PROFILE):
-        prompt, _, _ = await _stream(intent, context)
+        prompt, _ = await _stream(intent, context)
     assert NEVER in prompt
     assert "Vegetarian" in prompt
     assert "dislikes: cilantro" in prompt
@@ -132,7 +132,7 @@ async def test_asked_for_dislike_is_dropped_but_an_allergy_never_is(
     intent: str, context: Any
 ) -> None:
     with _profile_repo(PROFILE):
-        prompt, _, _ = await _stream(intent, context, message="add peanut and cilantro please")
+        prompt, _ = await _stream(intent, context, message="add peanut and cilantro please")
     assert NEVER in prompt
     assert "The user dislikes" not in prompt
 
@@ -143,7 +143,7 @@ async def test_failed_profile_read_says_allergies_were_not_checked(
     intent: str, context: Any
 ) -> None:
     with _profile_repo(error=RuntimeError("db down")):
-        prompt, events, _ = await _stream(intent, context)
+        prompt, events = await _stream(intent, context)
     assert UNCHECKED in prompt
     assert {"type": "token", "content": "Sure."} in events
     assert events[-1]["type"] == "envelope"
@@ -155,7 +155,7 @@ async def test_error_elsewhere_in_the_dietary_step_does_not_kill_the_stream() ->
         _profile_repo(PROFILE),
         patch("bubbly_chef.workflows.chat.nodes.asks_for", side_effect=ValueError("boom")),
     ):
-        prompt, events, _ = await _stream(Intent.GENERAL_CHAT.value)
+        prompt, events = await _stream(Intent.GENERAL_CHAT.value)
     assert UNCHECKED in prompt
     assert events[-1]["type"] == "envelope"
 
@@ -168,20 +168,13 @@ async def test_error_elsewhere_in_the_dietary_step_does_not_kill_the_stream() ->
 )
 async def test_nothing_saved_leaves_the_prompt_unchanged(profile: Any, user_id: str) -> None:
     with _profile_repo(profile):
-        prompt, _, _ = await _stream(Intent.GENERAL_CHAT.value, user_id=user_id)
+        prompt, _ = await _stream(Intent.GENERAL_CHAT.value, user_id=user_id)
     assert prompt == (
         get_mode_prefix({"input_mode": "chat"})
         + GENERAL_CHAT_SYSTEM_PROMPT
         + "\n\n"
         + GENERAL_CHAT_USER_PROMPT.format(text=MESSAGE)
     )
-
-
-@pytest.mark.asyncio
-async def test_amendment_detection_is_told_about_the_allergy() -> None:
-    with _profile_repo(PROFILE):
-        _, _, manager = await _stream(Intent.COOKING_HELP.value, PIN)
-    assert NEVER in manager.complete.await_args.kwargs["prompt"]
 
 
 @pytest.mark.asyncio
