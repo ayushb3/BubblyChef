@@ -86,7 +86,7 @@ describe('FoodAutocomplete (#398)', () => {
     fireEvent.change(input, { target: { value: 'mi' } })
     await waitFor(() => expect(screen.getByRole('listbox')).toBeInTheDocument())
 
-    const milkOption = screen.getAllByRole('option').find((el) => el.textContent === '🥛milkdairy')
+    const milkOption = screen.getAllByRole('option').find((el) => el.textContent === '🥛milkDairy and eggs')
     fireEvent.mouseDown(within(milkOption!).getByRole('button'))
 
     expect(onSelect).toHaveBeenCalledWith(MILK)
@@ -118,5 +118,21 @@ describe('FoodAutocomplete (#398)', () => {
     fireEvent.keyDown(input, { key: 'Escape' })
 
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+  })
+})
+
+describe('FoodAutocomplete category wording (#956)', () => {
+  it('shows the category in plain words, not the stored key', async () => {
+    mockSearchFoods.mockResolvedValue([
+      { ...MILK, canonical: 'rice', category: 'dry_goods' },
+      { ...MILK, canonical: 'rice drink', category: 'beverages' },
+    ])
+    renderCombobox()
+    fireEvent.change(screen.getByLabelText('Item name'), { target: { value: 'rice' } })
+
+    const list = await screen.findByRole('listbox')
+    expect(within(list).getByText('Dry goods')).toBeInTheDocument()
+    expect(within(list).getByText('Drinks')).toBeInTheDocument()
+    expect(within(list).queryByText('dry_goods')).not.toBeInTheDocument()
   })
 })
