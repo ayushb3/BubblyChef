@@ -21,7 +21,8 @@ export default function TakeTourButton() {
   return (
     <SpringButton
       onClick={handleClick}
-      className="w-full text-sm font-semibold px-4 py-3 rounded-2xl text-white"
+      ink="fill"
+      className="w-full text-sm font-semibold px-4 py-3 rounded-2xl"
       style={{ background: 'var(--color-primary)' }}
     >
       Take the tour ✨

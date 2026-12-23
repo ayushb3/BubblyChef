@@ -73,14 +73,14 @@ export default function DisplayNameField({ initialName, hasRealName }: DisplayNa
               if (e.key === 'Escape') handleCancel()
             }}
             placeholder="Your display name"
-            className="flex-1 px-4 py-2 rounded-2xl border border-[var(--color-border)] bg-white text-[var(--color-text)] focus:border-[var(--color-primary)] transition-colors text-center text-sm"
+            className="flex-1 px-4 py-2 rounded-2xl border border-[var(--color-border-strong)] bg-[var(--color-paper)] text-[var(--color-text)] focus:border-[var(--color-primary)] transition-colors text-center text-sm"
           />
           <button
             type="button"
             onClick={handleSave}
             disabled={saving}
             aria-label="Save name"
-            className="p-2 rounded-full bg-[var(--color-primary)] text-white disabled:opacity-50"
+            className="p-2 rounded-full bg-[var(--color-primary)] text-[var(--color-on-primary)] disabled:opacity-50"
           >
             <Check size={16} weight="bold" />
           </button>
