@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { searchFoods, type FoodCatalogEntry } from '@/lib/api/foods'
+import { categoryHeading } from '@/lib/kitchen/places'
 
 interface FoodAutocompleteProps {
   value: string
@@ -222,7 +223,7 @@ export default function FoodAutocomplete({
                 {entry.emoji && <span aria-hidden="true">{entry.emoji}</span>}
                 <span className="flex-1 capitalize">{entry.canonical}</span>
                 <span className="text-xs" style={{ color: 'var(--color-muted)' }}>
-                  {entry.category}
+                  {categoryHeading(entry.category)}
                 </span>
               </button>
             </li>

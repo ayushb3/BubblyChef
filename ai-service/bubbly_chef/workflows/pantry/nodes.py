@@ -13,6 +13,7 @@ from uuid import uuid4
 from bubbly_chef.ai.manager import NoProviderAvailableError
 from bubbly_chef.api.deps import get_ai_manager
 from bubbly_chef.config import settings
+from bubbly_chef.domain.milk import milk_category
 from bubbly_chef.domain.normalizer import (
     normalize_food_name,
     normalize_to_base_unit,
@@ -283,6 +284,7 @@ def apply_expiry_heuristics(state: WorkflowState) -> WorkflowState:
 
     for item in normalized_items:
         category = map_category(item.get("category", "other"))
+        category = map_category(milk_category(item.get("name", ""), category.value))
         storage = expiry.get_default_storage(category)
 
         # Estimate expiry
@@ -295,6 +297,7 @@ def apply_expiry_heuristics(state: WorkflowState) -> WorkflowState:
 
         updated_item = {
             **item,
+            "category": category.value,
             "storage_location": storage.value,
             "expiry_date": expiry_date.isoformat(),
             "estimated_expiry": is_estimated,

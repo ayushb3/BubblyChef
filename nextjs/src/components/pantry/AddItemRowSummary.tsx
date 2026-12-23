@@ -1,6 +1,6 @@
 'use client'
 
-import type { ManualRow } from './AddItemRow'
+import { plainCategory, type ManualRow } from './AddItemRow'
 
 /**
  * Fallback icon per category, for rows filled by hand rather than via the
@@ -22,16 +22,16 @@ const CATEGORY_LABEL: Record<string, string> = {
   produce: 'Produce',
   dairy: 'Dairy',
   meat: 'Meat',
-  dry_goods: 'Dry Goods',
+  dry_goods: 'Dry goods',
   condiments: 'Condiments',
   snacks: 'Snacks',
-  beverages: 'Beverages',
+  beverages: 'Drinks',
   frozen: 'Frozen',
   other: 'Other',
 }
 
 function categoryLabel(category: string): string {
-  return CATEGORY_LABEL[category] ?? category
+  return CATEGORY_LABEL[category] ?? plainCategory(category)
 }
 
 interface AddItemRowSummaryProps {
