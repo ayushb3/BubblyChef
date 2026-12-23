@@ -137,7 +137,8 @@ async function pantryCheckThenCook(page: Page) {
   // The steps, with a timer.
   await page.getByTestId('guided-cook-next').click();
   await expect(page.getByTestId('guided-cook-step-1')).toBeVisible();
-  await page.getByTestId('step-timer-chip').first().click();
+  // Scoped to the flow: the recipe page underneath has its own timer chips.
+  await page.getByTestId('guided-cook-flow').getByTestId('step-timer-chip').first().click();
   await expect(page.getByTestId('timer-dock')).toBeVisible();
   await page.getByTestId('guided-cook-next').click();
   await expect(page.getByTestId('guided-cook-step-2')).toBeVisible();
