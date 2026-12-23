@@ -358,6 +358,50 @@ describe('AskBubblesHost', () => {
     })
   })
 
+  describe('the timer dock sits just above the sheet while it is open (#936)', () => {
+    beforeEach(() => {
+      mockTimers = [
+        { id: 't1', label: 'Pasta', durationSeconds: 600, remainingSeconds: 500, status: 'running' },
+      ]
+    })
+    const dock = () => screen.getByTestId('timer-dock')
+
+    it('moves to the bottom of the screen, above the sheet and below guided cook', () => {
+      renderHost(<TimerDock />)
+      expect(dock().className).toContain('z-40')
+      expect(dock().style.bottom).toContain('88px')
+
+      act(() => openAskBubbles())
+      expect(dock().className).toContain('z-[61]')
+      expect(dock().className).not.toContain('z-40')
+      // jsdom rewrites env()'s fallback, so match up to the inset's name only.
+      expect(dock().style.bottom).toMatch(/^calc\(8px \+ env\(.*safe-area-inset-bottom/)
+      expect(dock().style.bottom).not.toContain('88px')
+
+      act(() => screen.getByRole('button', { name: 'Close Ask Bubbles' }).click())
+      expect(dock().className).toContain('z-40')
+      expect(dock().className).not.toContain('z-[61]')
+      expect(dock().style.bottom).toContain('88px')
+    })
+
+    it('covers the whole screen and keeps the dock its space inside itself', () => {
+      renderHost(<TimerDock />)
+      act(() => openAskBubbles())
+      const sheet = dialog()!
+      expect(sheet.style.bottom).toBe('0px')
+      expect(sheet.style.paddingBottom).toContain('var(--timer-dock-h, 0px)')
+      // The safe area counts only with a timer: min() of it and the dock's height.
+      expect(sheet.style.paddingBottom).toContain('env(safe-area-inset-bottom')
+      expect(sheet.style.paddingBottom).toContain('min(')
+    })
+
+    it('goes above the dock while a dialog is nested in it', () => {
+      renderHost(<TimerDock />)
+      act(() => openAskBubbles())
+      expect(dialog()!.className).toContain('has-[[role=dialog]]:z-[62]')
+    })
+  })
+
   it('closes when the route changes under it', () => {
     const { rerender } = renderHost()
     act(() => openAskBubbles())
