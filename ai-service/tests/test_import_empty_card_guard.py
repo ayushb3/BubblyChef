@@ -1,7 +1,8 @@
-"""Empty-card guard on every URL import path + TikTok oEmbed caption import."""
+"""Empty-card guard on every URL import path + TikTok caption import; social links never invent."""
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
 import pytest
 
 from bubbly_chef.models.recipe import Ingredient, RecipeCard
@@ -106,10 +107,13 @@ async def test_tiktok_caption_without_recipe_is_not_a_recipe() -> None:
 
 
 @pytest.mark.asyncio
-async def test_tiktok_page_failure_falls_through_and_guard_applies() -> None:
+async def test_tiktok_page_failure_is_video_unavailable_without_ai() -> None:
+    manager = _manager(FULL)
     with pytest.raises(RecipeImportError) as e:
-        await _run(TIKTOK, _manager(LANDING), info=Exception("boom"))
-    assert e.value.reason == "not_a_recipe"
+        await _run(TIKTOK, manager, info=Exception("boom"))
+    assert e.value.reason == "video_unavailable"
+    assert e.value.status_code == 422
+    manager.complete.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -135,14 +139,61 @@ async def test_tiktok_transcript_alone_is_enough_when_caption_short() -> None:
 
 
 @pytest.mark.asyncio
-async def test_tiktok_short_caption_and_no_transcript_falls_through() -> None:
+async def test_tiktok_short_caption_and_no_transcript_is_not_a_recipe_without_ai() -> None:
     info = {**INFO, "caption": "yum", "transcript": ""}
-    manager = _manager(LANDING)
+    manager = _manager(FULL)
     with pytest.raises(RecipeImportError) as e:
         await _run(TIKTOK, manager, info=info)
     assert e.value.reason == "not_a_recipe"
-    # only the generic AI tier ran, not the TikTok prompt
-    assert "Transcript" not in manager.complete.await_args.kwargs["prompt"]
+    assert e.value.status_code == 422
+    manager.complete.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://www.instagram.com/reel/C1a2b3c4d5/",
+        "https://instagr.am/p/C1a2b3/",
+    ],
+)
+@pytest.mark.parametrize(
+    "failure",
+    [
+        Exception("blocked"),
+        httpx.HTTPStatusError(
+            "403",
+            request=httpx.Request("GET", "https://www.instagram.com/"),
+            response=httpx.Response(403),
+        ),
+    ],
+    ids=["network", "http-403"],
+)
+@pytest.mark.asyncio
+async def test_unfetchable_instagram_is_fetch_failed_without_ai(
+    url: str, failure: Exception
+) -> None:
+    manager = _manager(FULL)
+    with pytest.raises(RecipeImportError) as e:
+        await _run(url, manager, html=failure)
+    assert e.value.reason == "fetch_failed"
+    assert e.value.status_code == 422
+    manager.complete.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_fetched_instagram_page_still_goes_to_ai() -> None:
+    manager = _manager(FULL)
+    card = await _run("https://www.instagram.com/p/C1a2b3/", manager, html="<html>post</html>")
+    assert card.title == "Garlic Noodles"
+    assert "<html>post</html>" in manager.complete.await_args.kwargs["prompt"]
+
+
+@pytest.mark.asyncio
+async def test_unfetchable_ordinary_site_keeps_no_fetch_fallback() -> None:
+    manager = _manager(FULL)
+    card = await _run("https://example.com/page", manager, html=Exception("blocked"))
+    assert card.title == "Garlic Noodles"
+    assert "training knowledge" in manager.complete.await_args.kwargs["prompt"]
 
 
 @pytest.mark.parametrize(
@@ -171,8 +222,6 @@ def test_parse_webvtt_strips_headers_and_timings() -> None:
 @pytest.mark.asyncio
 async def test_fetch_tiktok_video_parses_page_json_and_subtitles() -> None:
     import json
-
-    import httpx
 
     from bubbly_chef.services.recipe_url_ingestor import fetch_tiktok_video
 
@@ -225,8 +274,6 @@ async def test_fetch_tiktok_video_parses_page_json_and_subtitles() -> None:
 
 @pytest.mark.asyncio
 async def test_fetch_tiktok_video_without_page_data_raises() -> None:
-    import httpx
-
     from bubbly_chef.services.recipe_url_ingestor import fetch_tiktok_video
 
     real = httpx.AsyncClient
