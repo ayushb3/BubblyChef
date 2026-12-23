@@ -59,9 +59,10 @@ Once issues exist:
   to `backend`, `frontend`, `ui-ux`, `qa-reviewer` — see each role file for its
   ownership boundary)
 - Each completed issue → quality gates → commit → push → close issue
-- One PR per vertical feature. Claude merges it once the required checks are green,
+- One PR per vertical feature. Nothing merges until Ayush says so; then Claude merges
+  it once the required checks are green,
   the latest `claude[bot]` review says `looks mergeable`, and `verify` passed for
-  anything user-visible; nothing waits for your approval. A PR that changes CI, the
+  anything user-visible. A PR that changes CI, the
   gates or agent config is named in the sprint doc — see the shared `WORKFLOW.md` §6
 
 ### If the agents need stopping
@@ -110,7 +111,7 @@ When you have a thorough design doc (e.g. `docs/plans/my-feature.md`):
 2. Tell Claude: *"Implement the spec at docs/plans/my-feature.md autonomously"*
 3. Claude creates a task tree with dependencies, assigns agents, they execute
 4. No back-and-forth — agents read the spec, implement, run tests, mark done
-5. Claude opens the PR and merges it under the shared `WORKFLOW.md` §6
+5. Claude opens the PR and stops; it merges when Ayush says so, under the shared `WORKFLOW.md` §6
 
 ### Autonomous improvement loop
 ```

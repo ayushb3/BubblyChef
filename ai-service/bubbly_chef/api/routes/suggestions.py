@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from bubbly_chef.api.auth import get_current_user_id
 from bubbly_chef.api.deps import get_ai_manager
+from bubbly_chef.api.rate_limit import ai_rate_limit
 from bubbly_chef.models.suggestions import SuggestionsResponse
 from bubbly_chef.repository.supabase_repo import get_repository
 from bubbly_chef.services.suggestions_service import get_suggestions
@@ -20,12 +21,13 @@ router = APIRouter(prefix="/v1", tags=["suggestions"])
 
 @router.get(
     "/suggestions",
+    dependencies=[Depends(ai_rate_limit("suggestions"))],
     response_model=SuggestionsResponse,
     summary="Time-aware picks for the home answer card",
     responses={
         200: {"description": "Up to 3 picks, or state empty_pantry with none"},
         401: {"description": "Missing or invalid JWT"},
-        422: {"description": "Unknown tz, or tz_offset_minutes / variant out of range"},
+        422: {"description": "Unknown tz, or tz_offset_minutes / variant / use out of range"},
     },
 )
 async def suggestions(
@@ -55,6 +57,14 @@ async def suggestions(
         le=50,
         description="0 for the window's picks; 1, 2, ... for 'show me others'",
     ),
+    use: str | None = Query(
+        default=None,
+        max_length=120,
+        description=(
+            "A pantry item's name (the rescue strip's 'Use this'): only picks that "
+            "cook with it. An item no longer in usable stock gives no picks."
+        ),
+    ),
 ) -> SuggestionsResponse:
     zone = None
     if tz:
@@ -70,4 +80,5 @@ async def suggestions(
         tz=zone,
         tz_offset_minutes=tz_offset_minutes,
         variant=variant,
+        use=use,
     )

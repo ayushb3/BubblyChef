@@ -12,6 +12,7 @@ import {
 } from '@/lib/expiry-priority'
 import SetUpStaplesButton from '@/components/profile/SetUpStaplesButton'
 import TasteProfile from '@/components/profile/TasteProfile'
+import { BubblesGuideButton } from '@/components/kitchen/BubblesGuide'
 import TakeTourButton from '@/components/profile/TakeTourButton'
 import TimerSoundToggle from '@/components/profile/TimerSoundToggle'
 import { isGuestUser } from '@/lib/auth/guest'
@@ -153,7 +154,10 @@ export default async function ProfilePage() {
           <p className="text-xs font-semibold uppercase tracking-wider text-[var(--color-muted)] mb-3">
             Help
           </p>
-          <TakeTourButton />
+          <div className="flex flex-col gap-3">
+            <TakeTourButton />
+            <BubblesGuideButton />
+          </div>
         </section>
       </div>
     </div>

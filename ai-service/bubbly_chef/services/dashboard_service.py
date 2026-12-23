@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import logging
 from collections import OrderedDict
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -335,6 +336,7 @@ async def get_dashboard_daily(
     repo: SupabaseRepository,
     now: datetime | None = None,
     tz_offset_minutes: int = 0,
+    ai_allowed: Callable[[], bool] = lambda: True,
 ) -> DashboardDailyResponse:
     """Build (or return a cached) dashboard tip + suggestion for this user.
 
@@ -349,6 +351,10 @@ async def get_dashboard_daily(
     `now`, by contrast, stays a real UTC instant — it's only used for
     `generated_at` and for computing local time by applying the offset, never
     reported to the client as if it were local.
+
+    `ai_allowed` is asked only when the cache misses, so a cached answer never counts
+    as an AI call. When it says no, the fallback is served and not cached, so the real
+    tip comes back once the user is under the limit.
 
     Never raises for AI unavailability — degrades to `source: "fallback"`.
     A repository failure fetching pantry/recipes/profile does propagate;
@@ -381,6 +387,9 @@ async def get_dashboard_daily(
         expiry_urgent_days=settings.dashboard_expiry_urgent_days,
         expiry_soon_days=settings.dashboard_expiry_soon_days,
     )
+
+    if not ai_allowed():
+        return _fallback_response(top, now)
 
     dietary: list[str] = []
     try:

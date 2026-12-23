@@ -258,7 +258,9 @@ export function useChat(options?: UseChatOptions) {
                     content:
                       err.name === 'ChatStreamTimeoutError'
                         ? 'Bubbly took too long to answer. Try again?'
-                        : `Oops! Something went wrong (${err.message}). Please try again!`,
+                        : err.name === 'ChatRateLimitedError'
+                          ? err.message
+                          : `Oops! Something went wrong (${err.message}). Please try again!`,
                     // Remember exactly what was sent so Retry is identical (#847).
                     sendFailure: {
                       text: trimmed,

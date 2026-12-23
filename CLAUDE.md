@@ -440,10 +440,11 @@ watching it stop is evidence; "tests pass" alone is not), and what the change
 explicitly does *not* cover. An unstated gap reads as a claim it was handled.
 Full rules in `WORKFLOW.md` §4.
 
-**Claude merges its own PRs; nothing needs your approval.** A PR merges once the
-required checks are green, the latest `claude[bot]` review says `looks mergeable`
+**Nothing merges until Ayush says so for that PR** (since 2026-12-14). Merging puts it
+live. Once he has, Claude merges it when the required checks are green, the latest `claude[bot]` review says `looks mergeable`
 for the head (or for an earlier commit where everything since only merged `main`
-in), and, for anything user-visible, a `verify` run passed. Real merge commits, one PR
+in), and, for anything user-visible, a `verify` run passed. A `needs a human` review also
+passes if he was told its reasons before saying yes; `needs changes` never does. Real merge commits, one PR
 at a time: update the branch, wait for CI, merge. A PR that changes CI, the gates
 or agent config (`.github/`, `.claude/` settings/hooks/agents/workflows,
 `scripts/agent-gates/`, `scripts/merge/`) is named in the sprint doc so you can see
@@ -540,8 +541,8 @@ which runs a production build on the worktree's ports and walks the changed flow
 to restore it). `skills-lock.json` records each upstream commit and per-skill hashes
 for drift detection, archived entries included. See `WORKFLOW.md` §9.
 
-Most-used: `/implement-issue` (this project's pickup skill — grab the next
-`ready-for-agent` issue, branch, delegate, gate, open a draft PR),
+Most-used: `/implement-issue` (triage one issue, build it with one builder, open a PR
+and stop; bigger work goes to the agent loop),
 `/to-spec` → `/to-tickets` (plan), `/triage` (label state machine),
 `/wayfinder` (chart unknown-shaped work), `/diagnosing-bugs`, `/handoff`.
 
@@ -570,9 +571,8 @@ add a new one.
 Claude GitHub Action reviews each PR on open from a fresh context, and calls out any
 deleted or skipped test with whether its reason holds. Required checks on `main`:
 `Next.js (typecheck + test)`, `AI service (lint + typecheck + test)` and
-`Claude review verdict`, with the branch up to date. There is no CODEOWNERS file
-and no human approval step; Claude merges on green checks plus a `looks mergeable`
-review (see above). `thermo-nuclear-review` is still available and
+`Claude review verdict`, with the branch up to date. There is no CODEOWNERS file.
+GitHub doesn't enforce Ayush's approval, so wait for his yes yourself (see above). `thermo-nuclear-review` is still available and
 user-invocation-only — worth running on anything large or security-shaped.
 See `WORKFLOW.md` §6–7.
 

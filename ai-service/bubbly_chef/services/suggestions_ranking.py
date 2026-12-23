@@ -22,7 +22,7 @@ Pure and synchronous: no I/O, no AI.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from typing import Any
 
@@ -238,6 +238,48 @@ def rank_saved_recipes(
 
     ranked.sort(key=lambda pair: (-pair[0].score, -pair[1], pair[0].recipe_id))
     return [candidate for candidate, _ in ranked]
+
+
+def focus_on_item(
+    ranked: list[RankedCandidate],
+    recipes: list[dict[str, Any]],
+    focus_items: list[PantryItem],
+) -> list[RankedCandidate]:
+    """The ranked candidates that would cook with `focus_items`, order kept (#930).
+
+    `focus_items` are the pantry rows of one food (its lots). Each recipe is
+    matched against those rows alone, with the cook path's own matcher, so this
+    agrees with what Cook will take off the shelf, and a recipe that the full
+    match filled from another row (baby spinach before spinach) still counts.
+    The food leads `uses`, and `expiring` when the recipe uses up anything, so the
+    card's "why" names it. With nothing expiring, "you have everything for it" stands.
+    """
+    if not focus_items:
+        return []
+    name = focus_items[0].name.strip().lower()
+    by_id = {str(recipe.get("id")): recipe for recipe in recipes}
+    focused: list[RankedCandidate] = []
+    for candidate in ranked:
+        proposal = match_ingredients(
+            recipe_id=candidate.recipe_id,
+            recipe_title=candidate.title,
+            recipe_ingredients=_as_ingredient_dicts(by_id[candidate.recipe_id]),
+            pantry_items=focus_items,
+        )
+        if not any(m.pantry_item_id is not None for m in proposal.matches):
+            continue
+        focused.append(
+            replace(
+                candidate,
+                uses=[name, *(u for u in candidate.uses if u != name)],
+                expiring=(
+                    [name, *(e for e in candidate.expiring if e != name)]
+                    if candidate.expiring
+                    else []
+                ),
+            )
+        )
+    return focused
 
 
 def _join_names(names: list[str]) -> str:
