@@ -51,11 +51,10 @@ export interface AnalyticsEvents {
     kind: CookKind
     target_id: string
   }
-  /** The user rated a pick or a cooked recipe. */
-  feedback_submitted: {
-    recipe_id: string
-    /** The thumbs; the PRD's feedback is thumbs plus "would make again". */
-    rating: 'up' | 'down'
+  /** The user rated a pick or a cooked recipe or meal. */
+  feedback_submitted: ({ recipe_id: string; meal_id?: never } | { meal_id: string; recipe_id?: never }) & {
+    /** The thumbs; absent when only "would make again" was answered. */
+    rating?: 'up' | 'down'
     would_make_again?: boolean
   }
   /** A shared link, or a pick from a saved-posts export, was imported and saved. */
