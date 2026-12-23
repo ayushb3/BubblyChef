@@ -38,6 +38,9 @@ export const test = base.extend({
       await route.fulfill({ response, json: body });
     });
     await provide(page);
+    // A test can end while `route.fetch()` above is still in flight; its error
+    // would then fail the run. Ignore handler errors from here on only.
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
   },
 });
 export { expect };
