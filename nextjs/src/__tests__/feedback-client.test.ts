@@ -77,10 +77,23 @@ describe('submitFeedback', () => {
     expect(hasFeedback({ rating: null, wouldMakeAgain: false })).toBe(true)
   })
 
-  it('a meal or a thumbless answer is saved but not tracked (no event shape for it)', async () => {
+  it('a meal is tracked by meal_id, with no recipe_id', async () => {
     fetchMock.mockResolvedValue({ ok: true, status: 201 })
-    await expect(submitFeedback({ mealId: 'm1', rating: 'up', wouldMakeAgain: null, deducted: true })).resolves.toBe(true)
-    await expect(submitFeedback({ ...FEEDBACK, rating: null })).resolves.toBe(true)
+    await submitFeedback({ mealId: 'm1', rating: 'up', wouldMakeAgain: null, deducted: true })
+    expect(track.mock.calls).toEqual([['feedback_submitted', { meal_id: 'm1', rating: 'up' }]])
+    expect(Object.keys(track.mock.calls[0][1])).toEqual(['meal_id', 'rating'])
+  })
+
+  it('"would make again" with no thumb is tracked with no rating', async () => {
+    fetchMock.mockResolvedValue({ ok: true, status: 201 })
+    await submitFeedback({ ...FEEDBACK, rating: null, wouldMakeAgain: false })
+    expect(track.mock.calls).toEqual([['feedback_submitted', { recipe_id: 'r1', would_make_again: false }]])
+    expect(Object.keys(track.mock.calls[0][1])).toEqual(['recipe_id', 'would_make_again'])
+  })
+
+  it('a meal the service rejected is not tracked', async () => {
+    fetchMock.mockResolvedValue({ ok: false, status: 500 })
+    await submitFeedback({ mealId: 'm1', rating: 'up', wouldMakeAgain: true, deducted: false })
     expect(track).not.toHaveBeenCalled()
   })
 })

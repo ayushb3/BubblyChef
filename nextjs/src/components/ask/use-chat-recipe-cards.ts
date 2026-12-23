@@ -8,18 +8,11 @@ import type { ChatRecipeData } from '@/types/chat'
 
 export type RecipeSaveState = 'idle' | 'saving' | 'saved' | 'error'
 
-/**
- * When set, the CookModal is open for this recipe. `mode` decides which
- * question it asks: 'preview' (what will this cost me, deducts nothing) or
- * 'confirm' (I cooked it, deduct now). `msgId` is carried so a preview that
- * proceeds to cooking can mark the originating card as started.
- */
+/** When set, the CookModal is open for this recipe: "I cooked it, deduct now". */
 export interface CookTarget {
   recipeId: string
   recipeTitle: string
   isDraft: boolean
-  mode: 'preview' | 'confirm'
-  msgId?: string
 }
 
 function persistRecipe(recipe: ChatRecipeData, options: { draft: boolean }) {
@@ -58,9 +51,9 @@ export function useChatRecipeCards() {
   /** In-flight POST promises keyed by msgId — prevents double-tap from creating two rows. */
   const ensureInFlight = useRef<Map<string, Promise<{ id: string; isDraft: boolean }>>>(new Map())
   /**
-   * msgIds whose recipe the user has started cooking. Once a card is in here it
-   * stays inert for the life of the conversation (#269) — re-entering cook mode
-   * or re-running the deduction on the same card is never what the user wants.
+   * msgIds whose card opened the deduction sheet ("I already made this"). Once a
+   * card is in here it stays inert for the life of the conversation (#269):
+   * re-running the deduction on the same card is never what the user wants.
    */
   const [cookStartedIds, setCookStartedIds] = useState<Set<string>>(new Set())
   /** msgIds whose cook button is pending (draft POST in flight). Re-renders on change. */
@@ -143,7 +136,7 @@ export function useChatRecipeCards() {
   // sheet's confirm ends the cook and clears the record mid-render (#489).
   const cookTargetAmended = useMemo(
     () =>
-      cookTarget?.mode === 'confirm'
+      cookTarget
         ? (getAmendedCook(cookTarget.recipeId)?.ingredients ?? null)
         : null,
     [cookTarget],

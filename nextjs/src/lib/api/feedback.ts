@@ -87,15 +87,13 @@ export async function submitFeedback(feedback: CookFeedback): Promise<boolean> {
       console.warn(`[feedback] not saved: ${res.status}`)
       return false
     }
-    // The analytics vocabulary (`lib/analytics/events.ts`) records a recipe's
-    // thumbs; a meal, or an answer with no thumb, has no event shape yet.
-    if (feedback.recipeId && feedback.rating !== null) {
-      track('feedback_submitted', {
-        recipe_id: feedback.recipeId,
-        rating: feedback.rating,
-        ...(feedback.wouldMakeAgain !== null ? { would_make_again: feedback.wouldMakeAgain } : {}),
-      })
-    }
+    const { recipe_id, meal_id, thumb, would_make_again } = feedbackBody(feedback)
+    track('feedback_submitted', {
+      // The body carries exactly one of the two ids (checked above).
+      ...(recipe_id !== undefined ? { recipe_id } : { meal_id: meal_id as string }),
+      ...(thumb !== undefined ? { rating: thumb } : {}),
+      ...(would_make_again !== undefined ? { would_make_again } : {}),
+    })
     return true
   } catch (err) {
     console.warn('[feedback] not sent:', err)

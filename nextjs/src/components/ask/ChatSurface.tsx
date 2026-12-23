@@ -31,7 +31,7 @@ import { checkAIHealth } from '@/lib/api/chat'
 import { promoteRecipeDraft } from '@/lib/api/recipes'
 import { fixedMainForCard } from '@/lib/meal-chat-helpers'
 import { deriveChatSeed, makeMealMessage, type ChatSeed } from '@/lib/chat-seed'
-import { startCookSession, isCookSessionEnded } from '@/lib/cook-session'
+import { isCookSessionEnded } from '@/lib/cook-session'
 import { recipeCookHref } from '@/lib/recipe-cook-href'
 import { useStarterContext } from '@/lib/api/starter-context'
 import type { ChatRecipeData, MealOption, MealProposal, SavedRecipeMatch } from '@/types/chat'
@@ -311,7 +311,7 @@ export default function ChatSurface({
       .ensureRecipeId(msgId, recipe)
       .then(({ id: recipeId, isDraft }) => {
         recipes.markCookStarted(msgId)
-        recipes.setCookTarget({ recipeId, recipeTitle: title, isDraft, mode: 'confirm' })
+        recipes.setCookTarget({ recipeId, recipeTitle: title, isDraft })
       })
       .catch(() => {
         // POST failed — pending cleared in finally; buttons re-enable
@@ -331,7 +331,6 @@ export default function ChatSurface({
       recipeId: cookingRecipeId,
       recipeTitle: cookingRecipe.title,
       isDraft,
-      mode: 'confirm',
     })
   }
 
@@ -541,17 +540,7 @@ export default function ChatSurface({
           recipeId={cookTarget.recipeId}
           recipeTitle={cookTarget.recipeTitle}
           isDraft={cookTarget.isDraft}
-          mode={cookTarget.mode}
           amendedIngredients={recipes.cookTargetAmended}
-          onStartCooking={() => {
-            // The preview was the decision point; this is where cooking begins.
-            const { recipeId, msgId } = cookTarget
-            if (msgId) recipes.markCookStarted(msgId)
-            // #440 — a fresh session starts now; clear a stale "ended" record.
-            startCookSession(recipeId)
-            recipes.setCookTarget(null)
-            location.replaceQuery(`cooking=${encodeURIComponent(recipeId)}`)
-          }}
           onAddToLibrary={
             cookTarget.isDraft
               ? async () => {

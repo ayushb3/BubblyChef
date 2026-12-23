@@ -32,6 +32,7 @@ import { timerIdsToDismiss } from '@/lib/meal-cook-stream'
 import { useCookingTimers } from '@/lib/useCookingTimers'
 import { fetchRecipe } from '@/lib/api/recipes'
 import { fetchMeal } from '@/lib/api/meals'
+import { track } from '@/lib/analytics/track'
 import { mealCookResume, recipeCookResume } from '@/lib/kitchen/cook-resume'
 import type { CookResume } from '@/lib/kitchen/home-card'
 
@@ -90,6 +91,8 @@ export function useCookResume(): { cook: CookResume | null; ready: boolean; fini
       for (const id of timerIdsToDismiss(sessions.meal)) dismissTimer(id)
       endMealCookSession(cook.id)
     } else {
+      // A meal's finish is counted by `endMealCookSession`; a recipe's is counted here.
+      track('cook_finished', { kind: 'recipe', target_id: cook.id })
       clearActiveCookSession(cook.id)
     }
     setSessions(readSessions())
