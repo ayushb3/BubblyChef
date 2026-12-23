@@ -54,6 +54,9 @@ export const WALL_PAINT: readonly WallPaint[] = [
   [GLOW, 'base', '26,10,11,8 24,18,15,10 22,28,19,14 20,42,23,12', 'dark'],
   [GLOW, 'base', '28,10,7,8 27,18,9,10 25,28,13,14 24,42,15,12', 'dark'],
   [GLOW, 'base', '29,10,5,8 29,18,5,10 28,28,7,14 27,42,9,12', 'dark'],
+  // Hotter under the shade, above the height anything stands on the plank.
+  [GLOW, 'base', '27,10,9,3 26,13,11,4 25,17,13,4', 'dark'],
+  [GLOW, 'base', '28,10,7,3 27,13,9,4', 'dark'],
   ['var(--wall-ink)', 'base', '31,0,1,6'],
   ['var(--wall-trim)', 'base', '28,6,7,3'],
   ['var(--wall-bulb, #ffffff)', 'base', '30,9,3,1'],

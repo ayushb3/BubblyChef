@@ -373,8 +373,9 @@
     display: inline;
   }
 
-  /* Decorations are images with a baked dark outline: a hard 1px light rim. */
-  [data-mode="dark"] [data-wall-vars] [data-filled="true"] img {
+  /* Decorations are images with a baked dark outline: a hard 1px light rim.
+     Not the rug, whose own bright fill already stands off the floor. */
+  [data-mode="dark"] [data-wall-vars] [data-filled="true"]:not([data-testid="kitchen-slot-rug"]) img {
     filter: drop-shadow(1px 0 0 var(--wall-rim)) drop-shadow(-1px 0 0 var(--wall-rim)) drop-shadow(0 -1px 0 var(--wall-rim));
   }
 
