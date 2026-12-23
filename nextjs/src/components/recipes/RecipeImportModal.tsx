@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useRef, useEffect } from 'react'
+import Link from 'next/link'
 import BubblesMascot from '@/components/ui/BubblesMascot'
 import { type Recipe } from './RecipePage'
 import PixelSheet from '@/components/ui/PixelSheet'
@@ -190,6 +191,18 @@ export default function RecipeImportModal({ onImported, onClose }: RecipeImportM
             style={{ color: 'var(--color-coral)' }}
           >
             {errorMsg}
+          </p>
+        )}
+
+        {state !== 'loading' && (
+          <p className="font-sans text-xs text-[var(--color-muted)]">
+            Have lots of TikTok saves?{' '}
+            <Link
+              href="/recipes/import-saves"
+              className="inline-flex min-h-[44px] items-center font-bold text-[var(--color-text)] underline"
+            >
+              Import them from your TikTok data
+            </Link>
           </p>
         )}
 

@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from bubbly_chef.ai import AIManager
 from bubbly_chef.domain.defaults import get_default_quantity_and_unit
 from bubbly_chef.domain.expiry import estimate_expiry_days, get_default_location
+from bubbly_chef.domain.milk import milk_category
 from bubbly_chef.domain.normalizer import (
     detect_category,
     normalize_food_name,
@@ -155,6 +156,8 @@ def parse_receipt_items(llm_output: LLMReceiptOutput) -> ReceiptParseResult:
         # Detect category from the normalized name
         detected_cat = detect_category(name_normalized)
         category = FoodCategory(detected_cat) if detected_cat else FoodCategory.OTHER
+        # The original name: library matching can drop words like "condensed".
+        category = FoodCategory(milk_category(name, category.value))
 
         # Get default location
         location = StorageLocation(get_default_location(category.value))

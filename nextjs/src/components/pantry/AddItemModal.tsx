@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { addPantryItemToMyGroceryList } from '@/lib/grocery-add'
 import SpringButton from '@/components/ui/SpringButton'
 import FoodAutocomplete from '@/components/pantry/FoodAutocomplete'
+import { plainCategory } from '@/components/pantry/AddItemRow'
 import PixelSheet from '@/components/ui/PixelSheet'
 import { updatePantryItem, deletePantryItem } from '@/lib/api/pantry'
 import type { FoodCatalogEntry } from '@/lib/api/foods'
@@ -43,10 +44,10 @@ const CATEGORIES = [
   { value: 'produce', label: 'Produce 🥬' },
   { value: 'dairy', label: 'Dairy 🧈' },
   { value: 'meat', label: 'Meat 🍗' },
-  { value: 'dry_goods', label: 'Dry Goods 🌾' },
+  { value: 'dry_goods', label: 'Dry goods 🌾' },
   { value: 'condiments', label: 'Condiments 🧂' },
   { value: 'snacks', label: 'Snacks 🍿' },
-  { value: 'beverages', label: 'Beverages 🥤' },
+  { value: 'beverages', label: 'Drinks 🥤' },
   { value: 'frozen', label: 'Frozen 🧊' },
   { value: 'other', label: 'Other 📦' },
 ]
@@ -109,7 +110,7 @@ export default function EditItemModal({ isOpen, onClose, editItem }: EditItemMod
   // category to "produce". Same fold-in as AddItemRow (#398).
   const categoryOptions = CATEGORIES.some((c) => c.value === category)
     ? CATEGORIES
-    : [{ value: category, label: category }, ...CATEGORIES]
+    : [{ value: category, label: plainCategory(category) }, ...CATEGORIES]
 
   // Picking a catalog suggestion (the response-shape fix for #478 — the old
   // hand-rolled typeahead read `data.items` from a route that returns

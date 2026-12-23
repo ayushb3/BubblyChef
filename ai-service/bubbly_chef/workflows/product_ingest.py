@@ -13,6 +13,7 @@ from langgraph.graph import END, StateGraph
 from bubbly_chef.ai.manager import NoProviderAvailableError
 from bubbly_chef.ai.provider import StructuredOutputError
 from bubbly_chef.api.deps import get_ai_manager
+from bubbly_chef.domain.milk import milk_category
 from bubbly_chef.domain.normalizer import normalize_food_name, resolve_category
 from bubbly_chef.models.base import ProposalEnvelope
 from bubbly_chef.models.pantry import (
@@ -224,6 +225,8 @@ def normalize_product(state: ProductWorkflowState) -> ProductWorkflowState:
         else:
             resolved = resolve_category(normalized_name)
             category = map_category(resolved) if resolved else map_category(None)
+
+        category = map_category(milk_category(name, category.value))
 
         # Get storage and expiry
         storage = expiry.get_default_storage(category)

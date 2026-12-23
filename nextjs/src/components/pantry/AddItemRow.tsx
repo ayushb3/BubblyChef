@@ -59,13 +59,19 @@ const CATEGORIES = [
   { value: 'produce', label: 'Produce' },
   { value: 'dairy', label: 'Dairy' },
   { value: 'meat', label: 'Meat' },
-  { value: 'dry_goods', label: 'Dry Goods' },
+  { value: 'dry_goods', label: 'Dry goods' },
   { value: 'condiments', label: 'Condiments' },
   { value: 'snacks', label: 'Snacks' },
-  { value: 'beverages', label: 'Beverages' },
+  { value: 'beverages', label: 'Drinks' },
   { value: 'frozen', label: 'Frozen' },
   { value: 'other', label: 'Other' },
 ]
+
+/** A catalog category the list above lacks, worded as a label ("Seafood"). */
+export function plainCategory(category: string): string {
+  const words = category.replace(/_/g, ' ')
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
 
 interface AddItemRowProps {
   row: ManualRow
@@ -97,7 +103,7 @@ export default function AddItemRow({
   const unitOptions = UNITS.includes(row.unit) ? UNITS : [row.unit, ...UNITS]
   const categoryOptions = CATEGORIES.some((c) => c.value === row.category)
     ? CATEGORIES
-    : [{ value: row.category, label: row.category }, ...CATEGORIES]
+    : [{ value: row.category, label: plainCategory(row.category) }, ...CATEGORIES]
 
   // Selecting a catalog suggestion auto-fills unit, category and expiry
   // (today + the catalog's expiry_days) — the user can still override any of
