@@ -173,7 +173,7 @@ test.describe('chat resume, retry and jump pill (#847)', () => {
     await expect(page.getByText(/Something went wrong/)).toHaveCount(0);
   });
 
-  test('the jump pill sits between the thread and the input, never over a card', async ({ page }) => {
+  test('the jump pill floats inside the thread, clear of the input, and goes at the end', async ({ page }) => {
     await stub(page, {
       history: [userTurn('plan dinner'), optionsTurn(SET_A)],
       stream: (route) => route.abort('failed'),
@@ -194,18 +194,14 @@ test.describe('chat resume, retry and jump pill (#847)', () => {
     const pillBox = await pill.boundingBox();
     const scrollBox = await page.getByTestId('ask-bubbles').locator('.overflow-y-auto').first().boundingBox();
     const inputBox = await page.getByLabel('Message Bubbly').boundingBox();
-    // Not over the scrolling thread (and so not over any card in it) ...
-    expect(pillBox.y).toBeGreaterThanOrEqual(scrollBox.y + scrollBox.height - 1);
-    // ... and above the input, with clearance.
-    expect(pillBox.y + pillBox.height).toBeLessThanOrEqual(inputBox.y);
-    for (const title of SET_A) {
-      const box = await page.getByRole('listitem', { name: `Pick ${title}` }).boundingBox();
-      const overlaps =
-        box.y < pillBox.y + pillBox.height &&
-        box.y + box.height > pillBox.y &&
-        box.x < pillBox.x + pillBox.width &&
-        box.x + box.width > pillBox.x;
-      expect(overlaps).toBe(false);
-    }
+    // It floats over the bottom of the thread, so a card may pass under it ...
+    expect(pillBox.y).toBeGreaterThanOrEqual(scrollBox.y);
+    expect(pillBox.y + pillBox.height).toBeLessThanOrEqual(scrollBox.y + scrollBox.height);
+    // ... but never over the input, with clearance.
+    expect(pillBox.y + pillBox.height).toBeLessThanOrEqual(inputBox.y - 8);
+
+    // At the end of the thread it is gone, so the newest actions are never covered.
+    await pill.click();
+    await expect(pill).toHaveCount(0);
   });
 });
