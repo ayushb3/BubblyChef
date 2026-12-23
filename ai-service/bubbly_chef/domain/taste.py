@@ -316,8 +316,12 @@ def build_taste_profile(
     pull: dict[str, float] = {}
     for recipe_id, trait_ids in carried_by.items():
         weight = signals.get(recipe_id, 0.0)
-        for trait_id in trait_ids & overrides.keys():
-            weight *= 2.0 if overrides[trait_id] == "boost" else 0.5
+        # Once per kind of edit, however many of the recipe's traits were edited.
+        actions = {overrides[t] for t in trait_ids & overrides.keys()}
+        if "boost" in actions:
+            weight *= 2.0
+        if "remove" in actions:
+            weight *= 0.5
         pull[recipe_id] = weight
     similarity = similarity_scores(pull, embeddings)
 

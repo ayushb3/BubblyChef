@@ -235,6 +235,27 @@ def test_use_keeps_taste_order_but_words_the_reason_around_the_item(
     assert why_for(focused[0]) == why
 
 
+def test_several_removed_traits_halve_a_recipes_pull_only_once(monkeypatch) -> None:
+    pulls: dict[str, float] = {}
+
+    def capture(signals: dict[str, float], embeddings: object) -> dict[str, float]:
+        pulls.update(signals)
+        return {}
+
+    monkeypatch.setattr("bubbly_chef.domain.taste.similarity_scores", capture)
+    names = ["rice noodle", "tofu", "basil"]
+    recipes = [_recipe("removed", names), _recipe("boosted", names, cuisine="Thai")]
+    removed = {("ingredient", n): "remove" for _, n in recipe_traits(recipes[0])}
+    assert len(removed) == 3
+
+    _profile(recipes[:1], {_uid("removed"): 4.0}, overrides=removed)
+    assert pulls[_uid("removed")] == 2.0
+
+    boosted = {key: "boost" for key in removed}
+    _profile(recipes[1:], {_uid("boosted"): 4.0}, overrides=boosted)
+    assert pulls[_uid("boosted")] == 8.0
+
+
 @pytest.mark.asyncio
 async def test_a_taste_edit_reorders_cached_use_picks(client, taste_repo, monkeypatch) -> None:
     recipes = [
