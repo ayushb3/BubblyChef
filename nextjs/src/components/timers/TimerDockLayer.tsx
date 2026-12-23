@@ -17,6 +17,9 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 
+/** The dock's DOM id, for a modal that keeps the dock inside its Tab cycle. */
+export const TIMER_DOCK_ID = 'cooking-timer-dock'
+
 interface TimerDockLayerValue {
   raised: boolean
   acquire: () => void

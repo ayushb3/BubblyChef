@@ -43,7 +43,7 @@ import {
 import { formatDuration } from '@/lib/timers'
 import { useMotionConfig } from '@/lib/motion'
 import { HATCHED } from '@/components/meal/dish-style'
-import { useTimerDockRaised } from './TimerDockLayer'
+import { TIMER_DOCK_ID, useTimerDockRaised } from './TimerDockLayer'
 
 /** Best-effort haptic nudge; a no-op where `navigator.vibrate` is unsupported. */
 function vibrateOnComplete() {
@@ -366,6 +366,7 @@ export default function TimerDock() {
       {timers.length > 0 && (
         <div
           ref={dockRef}
+          id={TIMER_DOCK_ID}
           className={`fixed left-0 right-0 ${raised ? 'z-[9991]' : 'z-40'} flex flex-col items-center gap-2 px-3 pointer-events-none`}
           // Raised: clears guided cook's ~76px Back/Next footer (no bottom nav
           // there). z-[9991] sits above the guided root (9990) and below
