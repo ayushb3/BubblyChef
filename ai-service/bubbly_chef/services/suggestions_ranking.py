@@ -253,6 +253,8 @@ def focus_on_item(
     match filled from another row (baby spinach before spinach) still counts.
     The food leads `uses`, and `expiring` when the recipe uses up anything, so the
     card's "why" names it. With nothing expiring, "you have everything for it" stands.
+    Taste still orders the picks, but "you like ..." is dropped from the reason: the
+    user asked about this food, so the words are about it.
     """
     if not focus_items:
         return []
@@ -272,6 +274,7 @@ def focus_on_item(
             replace(
                 candidate,
                 uses=[name, *(u for u in candidate.uses if u != name)],
+                taste_match=None,
                 expiring=(
                     [name, *(e for e in candidate.expiring if e != name)]
                     if candidate.expiring

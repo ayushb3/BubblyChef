@@ -19,7 +19,7 @@ Three time-aware picks for the home card. No chat intent router, no LLM in the r
 | `tz` | none | IANA zone, e.g. `Intl.DateTimeFormat().resolvedOptions().timeZone`. Preferred. Unknown zone → 422. |
 | `tz_offset_minutes` | `0` | Used only when `tz` is absent. Minutes to **add** to UTC (UTC-5 → `-300`), i.e. `-new Date().getTimezoneOffset()`. |
 | `variant` | `0` | `0` = the window's picks. `1`, `2`, … = "show me others" (0–50). |
-| `use` | none | A pantry item's name, from the rescue strip's "Use this" (issue #930). Narrows every eligible recipe, not just the top 3, to the ones that cook with it; a generated idea must be built around it. An item no longer in usable stock gives `few_saved` with no picks. |
+| `use` | none | A pantry item's name, from the rescue strip's "Use this" (issue #930). Narrows every eligible recipe, not just the top 3, to the ones that cook with it; a generated idea must be built around it. Taste still orders these picks, but their `why` never says "you like …". An item no longer in usable stock gives `few_saved` with no picks. |
 
 ### Response
 

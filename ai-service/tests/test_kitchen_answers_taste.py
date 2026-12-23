@@ -29,7 +29,11 @@ from bubbly_chef.models.pantry import FoodCategory, PantryItem, StorageLocation
 from bubbly_chef.repository.taste_repo import StoredEmbedding
 from bubbly_chef.services import suggestions_service, taste_service
 from bubbly_chef.services.food_exclusions import FoodExclusions
-from bubbly_chef.services.suggestions_ranking import rank_saved_recipes, why_for
+from bubbly_chef.services.suggestions_ranking import (
+    focus_on_item,
+    rank_saved_recipes,
+    why_for,
+)
 
 USER = "user-taste"
 TODAY = date(2026, 12, 14)
@@ -210,6 +214,69 @@ def test_a_voted_down_dish_never_claims_you_like_it() -> None:
     assert ranked[-1].taste_match is None
 
 
+@pytest.mark.parametrize(
+    ("extra", "why"),
+    [([], "you have everything for it"), (["curry paste"], "uses your rice")],
+)
+def test_use_keeps_taste_order_but_words_the_reason_around_the_item(
+    extra: list[str], why: str
+) -> None:
+    recipes = [
+        _recipe("Plain rice bowl", ["rice", *extra]),
+        _recipe("Thai rice", ["rice", *extra], cuisine="Thai"),
+        _recipe("Thai soup", ["stock"], cuisine="Thai", is_favorite=True),
+    ]
+    rice = _item("rice")
+    ranked = _rank(recipes, [rice], _profile(recipes))
+    assert why_for(ranked[0]) == "you like Thai"
+
+    focused = focus_on_item(ranked, recipes, [rice])
+    assert [c.title for c in focused] == ["Thai rice", "Plain rice bowl"]
+    assert why_for(focused[0]) == why
+
+
+@pytest.mark.asyncio
+async def test_a_taste_edit_reorders_cached_use_picks(client, taste_repo, monkeypatch) -> None:
+    recipes = [
+        _recipe("Thai rice", ["rice"], cuisine="Thai"),
+        _recipe("Thai soup", ["stock"], cuisine="Thai"),
+        _recipe("French rice", ["rice"], cuisine="French"),
+        _recipe("French soup", ["stock"], cuisine="French"),
+    ]
+    overrides = {("cuisine", "thai"): "boost"}
+    taste_repo.get_overrides.side_effect = lambda _user: dict(overrides)
+    service = "bubbly_chef.services.suggestions_service"
+    monkeypatch.setattr(f"{service}.TasteRepository", lambda _client: taste_repo)
+    monkeypatch.setattr(f"{service}.schedule_embedding", lambda *_args: None)
+    repo = MagicMock(
+        get_all_pantry_items=AsyncMock(return_value=[_item("rice")]),
+        get_user_recipes=AsyncMock(return_value=recipes),
+        get_profile=AsyncMock(return_value=None),
+    )
+    ai = MagicMock(complete=AsyncMock(side_effect=NoProviderAvailableError("down")))
+
+    async def first_pick() -> str:
+        card = await suggestions_service.get_suggestions(
+            USER, repo=repo, ai_manager=ai, use="rice"
+        )
+        return card.picks[0].title
+
+    suggestions_service.clear_suggestions_cache()
+    try:
+        assert await first_pick() == "Thai rice"
+        overrides.clear()
+        overrides[("cuisine", "french")] = "boost"
+        assert await first_pick() == "Thai rice"  # fixed for the window
+
+        res = await client.put(
+            "/v1/taste/overrides", json={"kind": "cuisine", "key": "french", "action": "boost"}
+        )
+        assert res.status_code == 200
+        assert await first_pick() == "French rice"
+    finally:
+        suggestions_service.clear_suggestions_cache()
+
+
 # --- service: soft reads and background embeddings --------------------------
 
 
@@ -341,14 +408,15 @@ async def test_read_taste_lists_likes_and_removed(client, taste_repo) -> None:
 async def test_edit_stores_the_override_and_drops_only_this_users_picks(client, taste_repo) -> None:
     suggestions_service.clear_suggestions_cache()
     for user in (USER, "someone-else"):
-        suggestions_service._cache_put((user, "dinner", "2026-12-14", 0), MagicMock())
+        for use in ("", "rice"):
+            suggestions_service._cache_put((user, "dinner", "2026-12-14", 0, use), MagicMock())
     try:
         res = await client.put(
             "/v1/taste/overrides", json={"kind": "cuisine", "key": "thai", "action": "remove"}
         )
         assert res.status_code == 200
         taste_repo.set_override.assert_awaited_once_with(USER, "cuisine", "thai", "remove")
-        assert [key[0] for key in suggestions_service._cache] == ["someone-else"]
+        assert [key[0] for key in suggestions_service._cache] == ["someone-else"] * 2
     finally:
         suggestions_service.clear_suggestions_cache()
 
