@@ -54,6 +54,55 @@ export interface WallPalette {
   glass: string
 }
 
+/**
+ * The wall after dark (issue #921): the same ten colours, plus night values for
+ * the things that are fixed near-white by day (`wall-art.ts` carries those day
+ * values) and the light rim that keeps dark sprite outlines visible.
+ */
+export interface NightPalette extends WallPalette {
+  /** 1px light edge round sprites that stand against the wall. */
+  rim: string
+  /** Window frame and mullions. */
+  frame: string
+  /** The lit lamp bulb. */
+  bulb: string
+  /** The fridge door panel and the freezer drawer. */
+  door: string
+  drawer: string
+  worktop: string
+  /** Bubbles' floor shadow. */
+  shadow: string
+}
+
+/** The night values that are the same in every theme. */
+export const NIGHT_FIXTURES: Omit<NightPalette, keyof WallPalette> = {
+  rim: '#cfc4e4',
+  frame: '#a398bc',
+  bulb: '#fff0b8',
+  door: '#8b91b8',
+  drawer: '#7e86b1',
+  worktop: '#bfa79c',
+  shadow: 'rgba(12, 8, 22, 0.4)',
+}
+
+/** `night_kitchen` is the reference look: it is its own night wall. */
+const NIGHT_KITCHEN_WALL: WallPalette = {
+  base: '#4b3f72',
+  stripe: '#584b83',
+  trim: '#9a82d6',
+  ink: '#1f1a33',
+  soft: '#7a68b0',
+  appliance: '#8fa0dc',
+  applianceDark: '#6577bd',
+  floor: '#3b3460',
+  floorTile: '#332c52',
+  glass: '#2f2b5e',
+}
+
+/** `token` at `pct`%, the rest `night`: a user's app palette still tints the wall. */
+const dusk = (token: string, pct: number, night: string) =>
+  `color-mix(in srgb, var(--color-${token}) ${pct}%, ${night})`
+
 export interface KitchenTheme {
   key: string
   name: string
@@ -72,6 +121,8 @@ export interface KitchenTheme {
   }
   /** The pixel wall's palette (#748). */
   wall: WallPalette
+  /** The same wall in dark mode (#921). Dark mode never changes which theme is selected. */
+  wallNight: NightPalette
   /** Shown in the unlock toast and the picker's locked rows. */
   emoji: string
 }
@@ -97,6 +148,19 @@ export const KITCHEN_THEMES: KitchenTheme[] = [
       floorTile: '#ead0b4',
       glass: '#cfe8ff',
     },
+    wallNight: {
+      base: dusk('primary', 26, '#3b2c49'),
+      stripe: dusk('primary', 27, '#463557'),
+      trim: dusk('primary-dark', 70, '#3b2c49'),
+      ink: '#1c1526',
+      soft: dusk('primary', 58, '#3b2c49'),
+      appliance: dusk('accent', 60, '#6a6a98'),
+      applianceDark: dusk('accent', 45, '#46466e'),
+      floor: dusk('primary', 8, '#43323f'),
+      floorTile: dusk('primary', 8, '#382a36'),
+      glass: '#232a5c',
+      ...NIGHT_FIXTURES,
+    },
     emoji: '🌸',
   },
   {
@@ -117,6 +181,19 @@ export const KITCHEN_THEMES: KitchenTheme[] = [
       floorTile: '#dcbb8f',
       glass: '#cfe8ff',
     },
+    wallNight: {
+      base: '#5c3d3c',
+      stripe: '#694744',
+      trim: '#c4636d',
+      ink: '#24150f',
+      soft: '#a95a66',
+      appliance: '#93ab88',
+      applianceDark: '#6c8764',
+      floor: '#4b372c',
+      floorTile: '#402e25',
+      glass: '#232a5c',
+      ...NIGHT_FIXTURES,
+    },
     emoji: '🏡',
   },
   {
@@ -125,18 +202,8 @@ export const KITCHEN_THEMES: KitchenTheme[] = [
     threshold: 900,
     background: 'linear-gradient(160deg, #2e2a4a 0%, #4b3f72 55%, #c9b5e8 100%)',
     palette: { wall: '#4b3f72', accent: '#c9b5e8' },
-    wall: {
-      base: '#4b3f72',
-      stripe: '#584b83',
-      trim: '#9a82d6',
-      ink: '#1f1a33',
-      soft: '#7a68b0',
-      appliance: '#8fa0dc',
-      applianceDark: '#6577bd',
-      floor: '#3b3460',
-      floorTile: '#332c52',
-      glass: '#2f2b5e',
-    },
+    wall: NIGHT_KITCHEN_WALL,
+    wallNight: { ...NIGHT_KITCHEN_WALL, ...NIGHT_FIXTURES },
     emoji: '🌙',
   },
   {
@@ -156,6 +223,19 @@ export const KITCHEN_THEMES: KitchenTheme[] = [
       floor: '#e7ecf3',
       floorTile: '#d8e0ea',
       glass: '#eaf7ff',
+    },
+    wallNight: {
+      base: '#30496a',
+      stripe: '#39557a',
+      trim: '#8a7cc8',
+      ink: '#121a2e',
+      soft: '#71659e',
+      appliance: '#9db8cc',
+      applianceDark: '#6a8dab',
+      floor: '#3f475e',
+      floorTile: '#353d52',
+      glass: '#1b2450',
+      ...NIGHT_FIXTURES,
     },
     emoji: '❄️',
   },

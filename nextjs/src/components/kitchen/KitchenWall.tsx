@@ -48,7 +48,8 @@ import { useEffect, useMemo, type CSSProperties, type ReactNode } from 'react'
 import Link from 'next/link'
 import { motion, useAnimationControls } from 'framer-motion'
 import { useReactionVariants } from '@/lib/motion'
-import { WALL_PAINT, rectsToPath, type WallLayer } from '@/lib/kitchen/wall-art'
+import { WALL_PAINT, rectsToPath, wallModeAttrs, type WallLayer } from '@/lib/kitchen/wall-art'
+import { wallPaletteVars } from '@/lib/kitchen/wall-vars'
 import { WALL_H, WALL_W } from '@/lib/kitchen/slots'
 import {
   PLACES,
@@ -121,7 +122,12 @@ export const TAG_UNITS = {
   w: { fridge: 19, freezer: 19, shelves: 16, basket: 19, chalkboard: 22 },
 } as const
 
-const PAINT = WALL_PAINT.map(([fill, layer, rects]) => ({ fill, layer, d: rectsToPath(rects) }))
+const PAINT = WALL_PAINT.map(([fill, layer, rects, mode]) => ({
+  fill,
+  layer,
+  d: rectsToPath(rects),
+  attrs: wallModeAttrs(mode),
+}))
 
 const PCT = (n: number, of: number) => `${Math.round((n / of) * 10000) / 100}%`
 
@@ -183,7 +189,7 @@ function WallTag({
       initial="idle"
       animate={controls}
       style={style}
-      className="font-pixel absolute border-2 border-[color:var(--color-text)] bg-[color:var(--color-surface)] px-1.5 py-0.5 text-[13px] leading-4 font-medium whitespace-nowrap text-[color:var(--color-text)] shadow-[2px_2px_0_var(--color-text)]"
+      className="font-pixel absolute border-2 border-[color:var(--color-outline)] bg-[color:var(--color-surface)] px-1.5 py-0.5 text-[13px] leading-4 font-medium whitespace-nowrap text-[color:var(--color-text)] shadow-[2px_2px_0_var(--color-outline)]"
     >
       {label}
       {coming ? (
@@ -284,19 +290,6 @@ export default function KitchenWall({
   hud,
   children,
 }: KitchenWallProps) {
-  const vars = {
-    '--wall-base': palette.base,
-    '--wall-stripe': palette.stripe,
-    '--wall-trim': palette.trim,
-    '--wall-ink': palette.ink,
-    '--wall-soft': palette.soft,
-    '--wall-appliance': palette.appliance,
-    '--wall-appliance-dark': palette.applianceDark,
-    '--wall-floor': palette.floor,
-    '--wall-floor-tile': palette.floorTile,
-    '--wall-glass': palette.glass,
-  } as CSSProperties
-
   // A place's stock is drawn only when it has items; the herb pot (a plant
   // on the sill) comes with the first item, so an empty first-visit kitchen is
   // the board's empty state (A5). The board's static stock (milk and cheese, the
@@ -319,7 +312,8 @@ export default function KitchenWall({
   return (
     <div
       className="@container relative aspect-[96/80] w-full overflow-hidden"
-      style={vars}
+      style={wallPaletteVars(palette)}
+      data-wall-vars
       data-testid="kitchen-wall"
       role={sceneLabel ? 'group' : undefined}
       aria-label={sceneLabel}
@@ -333,7 +327,7 @@ export default function KitchenWall({
         className="absolute inset-0 block h-full w-full"
       >
         {PAINT.map((p, i) =>
-          visible.has(p.layer) ? <path key={i} d={p.d} style={{ fill: p.fill }} /> : null,
+          visible.has(p.layer) ? <path key={i} d={p.d} style={{ fill: p.fill }} {...p.attrs} /> : null,
         )}
         {spritesLayer}
         {/* Shopping on its way (#753): a sparkle pair by each place it is headed to. */}

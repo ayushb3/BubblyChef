@@ -40,6 +40,25 @@ export function rowsToPaths(rows: PixelRows, palette: PixelPalette): { fill: str
   return [...byChar].map(([ch, d]) => ({ fill: palette[ch], d }))
 }
 
+/**
+ * The outside edge of a sprite's silhouette: a strip `t` of a pixel thick along
+ * every side of an opaque pixel that faces a transparent one.
+ */
+export function rimPath(rows: PixelRows, t = 0.5): string {
+  const open = (x: number, y: number) => (rows[y]?.[x] ?? '.') === '.'
+  let d = ''
+  rows.forEach((row, y) => {
+    for (let x = 0; x < row.length; x += 1) {
+      if (row[x] === '.') continue
+      if (open(x, y - 1)) d += `M${x} ${y - t}h1v${t}h-1z`
+      if (open(x, y + 1)) d += `M${x} ${y + 1}h1v${t}h-1z`
+      if (open(x - 1, y)) d += `M${x - t} ${y}h${t}v1h-${t}z`
+      if (open(x + 1, y)) d += `M${x + 1} ${y}h${t}v1h-${t}z`
+    }
+  })
+  return d
+}
+
 /** `#rrggbb` mixed `amount` (0-1) of the way from `from` to `to`. */
 function mixHex(from: string, to: readonly [number, number, number], amount: number): string {
   const n = parseInt(from.slice(1), 16)

@@ -14,7 +14,7 @@
  * Decorative: the sheet's title names the place.
  */
 import { useMemo } from 'react'
-import { WALL_PAINT, rectsToPath } from '@/lib/kitchen/wall-art'
+import { WALL_PAINT, rectsToPath, wallModeAttrs } from '@/lib/kitchen/wall-art'
 import type { KitchenStock, PlaceKey } from '@/lib/kitchen/places'
 import { layoutStock } from '@/lib/kitchen/sprite-layout'
 import type { WallPalette } from '@/lib/kitchen/themes'
@@ -35,9 +35,10 @@ const VIEW: Record<PlaceKey, string> = {
 }
 
 /** The room alone: the board's static stock is the wall's stand-in, not what is in the place. */
-const ROOM = WALL_PAINT.filter(([, layer]) => layer === 'base').map(([fill, , rects]) => ({
+const ROOM = WALL_PAINT.filter(([, layer]) => layer === 'base').map(([fill, , rects, mode]) => ({
   fill,
   d: rectsToPath(rects),
+  attrs: wallModeAttrs(mode),
 }))
 
 export default function PlaceSprite({
@@ -67,9 +68,10 @@ export default function PlaceSprite({
       data-place={place}
       className={`block overflow-hidden ${className}`}
       style={wallPaletteVars(palette)}
+      data-wall-vars
     >
       {ROOM.map((p, i) => (
-        <path key={i} d={p.d} style={{ fill: p.fill }} />
+        <path key={i} d={p.d} style={{ fill: p.fill }} {...p.attrs} />
       ))}
       {sprites.length > 0 && <KitchenSprites sprites={sprites} still />}
     </svg>
