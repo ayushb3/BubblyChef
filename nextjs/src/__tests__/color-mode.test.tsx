@@ -46,7 +46,9 @@ describe('pre-paint script', () => {
     runScript()
     expect(html().getAttribute('data-mode')).toBe('light')
     expect(html().style.colorScheme).toBe('light')
-    expect(barColour()).toBe(pwaColors.themeColor)
+    // Next's own tag carries the light colour; a matching one of ours would be
+    // adopted by hydration and lost on the next client navigation.
+    expect(barColour()).toBeUndefined()
   })
 
   it.each([
@@ -129,7 +131,21 @@ describe('ColorModeProvider and ColorModeToggle', () => {
     expect(option('Dark')).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(option('Light'))
     expect(html().getAttribute('data-mode')).toBe('light')
-    expect(barColour()).toBe(pwaColors.themeColor)
+    expect(barColour()).toBeUndefined()
+  })
+
+  it('puts its bar colour ahead of the tag Next renders, and leaves that tag alone', () => {
+    document.head.innerHTML = `<meta name="theme-color" content="${pwaColors.themeColor}">`
+    const metas = () =>
+      [...document.head.querySelectorAll('meta[name="theme-color"]')].map((m) =>
+        m.getAttribute('content'),
+      )
+    renderToggle()
+    expect(metas()).toEqual([pwaColors.themeColor])
+    fireEvent.click(option('Dark'))
+    expect(metas()).toEqual([darkThemeColors.sakura, pwaColors.themeColor])
+    fireEvent.click(option('Light'))
+    expect(metas()).toEqual([pwaColors.themeColor])
   })
 
   it('follows the OS live only while System is chosen', () => {

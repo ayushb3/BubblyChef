@@ -5,7 +5,7 @@
  * Shared by ColorModeProvider and the pre-paint script, so the storage key and
  * the default cannot disagree between them.
  */
-import { darkThemeColors, pwaColors } from './design-tokens'
+import { darkThemeColors } from './design-tokens'
 
 export type ColorMode = 'light' | 'dark' | 'system'
 export type ResolvedColorMode = 'light' | 'dark'
@@ -30,10 +30,12 @@ export function resolveColorMode(mode: ColorMode): ResolvedColorMode {
 }
 
 /**
- * Sets `data-mode`, `color-scheme` and the browser-bar colour. The bar colour is
- * our own `theme-color` meta, placed first in <head> (browsers take the first
- * match), so it follows the chosen mode rather than the OS and leaves the tag
- * Next renders alone.
+ * Sets `data-mode`, `color-scheme` and the browser-bar colour. In dark, the bar
+ * colour is our own `theme-color` meta, placed first in <head> (browsers take
+ * the first match), so it follows the chosen mode rather than the OS. In light
+ * there is no tag of ours: the one Next renders already has that colour, and a
+ * matching tag gets adopted by React hydration and then removed by the next
+ * client navigation.
  */
 export function applyColorMode(mode: ResolvedColorMode): void {
   const root = document.documentElement
@@ -41,6 +43,10 @@ export function applyColorMode(mode: ResolvedColorMode): void {
   root.style.colorScheme = mode
 
   let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"][data-color-mode]')
+  if (mode === 'light') {
+    meta?.remove()
+    return
+  }
   if (!meta) {
     meta = document.createElement('meta')
     meta.name = 'theme-color'
@@ -48,10 +54,7 @@ export function applyColorMode(mode: ResolvedColorMode): void {
     document.head.insertBefore(meta, document.head.firstChild)
   }
   const palette = root.getAttribute('data-theme') as keyof typeof darkThemeColors | null
-  meta.content =
-    mode === 'dark'
-      ? (palette && darkThemeColors[palette]) || darkThemeColors.sakura
-      : pwaColors.themeColor
+  meta.content = (palette && darkThemeColors[palette]) || darkThemeColors.sakura
 }
 
 const q = JSON.stringify
@@ -70,9 +73,11 @@ m=p;
 if(p==='system'){m='light';try{if(window.matchMedia(${q(DARK_SCHEME_QUERY)}).matches)m='dark';}catch(e){}}
 d.setAttribute('data-mode',m);
 d.style.colorScheme=m;
+if(m==='dark'){
 var c=${q(darkThemeColors)},h=document.createElement('meta');
 h.name='theme-color';
 h.setAttribute('data-color-mode','');
-h.content=m==='dark'?(c.hasOwnProperty(t)?c[t]:c.sakura):${q(pwaColors.themeColor)};
+h.content=c.hasOwnProperty(t)?c[t]:c.sakura;
 document.head.insertBefore(h,document.head.firstChild);
+}
 })();`

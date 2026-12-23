@@ -88,3 +88,73 @@ for (const who of ['guest', 'signed-in user']) {
     });
   });
 }
+
+// Client navigation re-renders the metadata Next owns. The browser-bar colour
+// has to survive that: browsers take the first theme-color meta in the document.
+test.describe('color mode: browser bar colour across client navigation', () => {
+  const DARK_BAR = '#1F1820';
+  const LIGHT_BAR = '#ffb5c5';
+
+  const barColours = (page) =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('meta[name="theme-color"]')].map((m) => m.getAttribute('content')),
+    );
+
+  // The marker proves the move was client-side: a full load would drop it.
+  const navigate = async (page, move, url) => {
+    await page.evaluate(() => (window.__sameDocument = true));
+    await move();
+    await page.waitForURL(url);
+    await page.waitForLoadState('networkidle');
+    expect(await page.evaluate(() => window.__sameDocument)).toBe(true);
+  };
+  const toSaved = (page) =>
+    navigate(
+      page,
+      () => page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Saved' }).click(),
+      '**/recipes',
+    );
+  const back = (page) => navigate(page, () => page.goBack(), '**/profile');
+
+  const expectDark = async (page) => expect.poll(async () => (await barColours(page))[0]).toBe(DARK_BAR);
+  const expectOnlyLight = async (page) => {
+    await expect.poll(async () => [...new Set(await barColours(page))]).toEqual([LIGHT_BAR]);
+    await expect(page.locator('meta[data-color-mode]')).toHaveCount(0);
+  };
+
+  test('Dark chosen after a light load survives navigation, and Light restores the page', async ({ page }) => {
+    await page.goto('/profile');
+    await page.waitForLoadState('networkidle');
+    await expectOnlyLight(page);
+
+    await choose(page, 'Dark');
+    await expectDark(page);
+    await toSaved(page);
+    await expect(mode(page)).toHaveAttribute('data-mode', 'dark');
+    await expectDark(page);
+    await back(page);
+    await expectDark(page);
+
+    await choose(page, 'Light');
+    await expectOnlyLight(page);
+    await toSaved(page);
+    await expectOnlyLight(page);
+  });
+
+  test('a page loaded in dark keeps the dark bar across navigation', async ({ page }) => {
+    await page.addInitScript(() => {
+      if (!sessionStorage.getItem('seeded')) localStorage.setItem('bubbly-color-mode', 'dark');
+      sessionStorage.setItem('seeded', '1');
+    });
+    await page.goto('/profile');
+    await page.waitForLoadState('networkidle');
+    await expectDark(page);
+    await toSaved(page);
+    await expectDark(page);
+    await back(page);
+    await choose(page, 'Light');
+    await expectOnlyLight(page);
+    await toSaved(page);
+    await expectOnlyLight(page);
+  });
+});
