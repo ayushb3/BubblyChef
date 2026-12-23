@@ -86,6 +86,10 @@ jest.mock('@/components/auth/SignOutButton', () => ({ __esModule: true, default:
 jest.mock('@/components/profile/DisplayNameField', () => ({ __esModule: true, default: () => <p /> }))
 jest.mock('@/components/profile/TakeTourButton', () => ({ __esModule: true, default: () => <button /> }))
 jest.mock('@/components/profile/SetUpStaplesButton', () => ({ __esModule: true, default: () => <button /> }))
+jest.mock('@/components/ui/ColorModeToggle', () => ({
+  __esModule: true,
+  default: () => null,
+}))
 jest.mock('@/components/ui/ThemePicker', () => ({ __esModule: true, default: () => <div /> }))
 
 import ProfilePage from '@/app/profile/page'

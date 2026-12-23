@@ -3,6 +3,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useState } from 'react'
 import { ThemeProvider } from './ThemeProvider'
+import { ColorModeProvider } from './ColorModeProvider'
 import { TourProvider } from './onboarding/TourProvider'
 import { TourOverlay } from './onboarding/TourOverlay'
 import StaplesStep from './onboarding/StaplesStep'
@@ -28,20 +29,22 @@ export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
-        <CookingTimersProvider>
-          {/* Lets guided cook hold the dock above itself (issue #657). */}
-          <TimerDockLayerProvider>
-            <TourProvider>
-              {children}
-              <TourOverlay />
-              <StaplesStep />
-            </TourProvider>
-            {/* Mounted alongside routed content (not inside it) so timers
-                survive navigation and the dock stays visible on every route
-                (issue #495). */}
-            <TimerDock />
-          </TimerDockLayerProvider>
-        </CookingTimersProvider>
+        <ColorModeProvider>
+          <CookingTimersProvider>
+            {/* Lets guided cook hold the dock above itself (issue #657). */}
+            <TimerDockLayerProvider>
+              <TourProvider>
+                {children}
+                <TourOverlay />
+                <StaplesStep />
+              </TourProvider>
+              {/* Mounted alongside routed content (not inside it) so timers
+                  survive navigation and the dock stays visible on every route
+                  (issue #495). */}
+              <TimerDock />
+            </TimerDockLayerProvider>
+          </CookingTimersProvider>
+        </ColorModeProvider>
       </ThemeProvider>
       <BubblePop />
       {/* "Used it" undo toast (#851): at the root so it outlives the page. */}
