@@ -3,10 +3,13 @@
 Extracts structured RecipeCard data from a URL. YouTube links (issue #528) skip
 the tiers below: Gemini watches the video itself via ``AIManager.video_complete``.
 TikTok links (JS shells with no recipe markup) are read from the page's embedded JSON
-(caption + auto-subtitle transcript) first. Everything else uses a three-tier strategy:
+(caption + auto-subtitle transcript) and never fall back to the tiers below: an
+unreadable page or too little text is a typed error. Everything else uses a three-tier
+strategy:
 1. recipe-scrapers scrape_html (known site via Schema.org, supported_only=True default)
 2. recipe-scrapers scrape_html with supported_only=False (unknown site with Schema markup)
-3. AI fallback via AIManager (Gemini → Ollama) from raw HTML
+3. AI fallback via AIManager (Gemini → Ollama) from raw HTML, or from the URL alone when
+   the page can't be fetched (not for Instagram, which answers ``fetch_failed``)
 """
 
 import json
@@ -17,6 +20,7 @@ from urllib.parse import parse_qs, urlparse
 
 import httpx
 
+from bubbly_chef.domain.source_platform import classify_source_platform
 from bubbly_chef.models.recipe import Ingredient, RecipeCard
 from bubbly_chef.prompts.recipe_url import (
     _AI_EXTRACTION_PROMPT,
@@ -26,8 +30,10 @@ from bubbly_chef.prompts.recipe_url import (
 )
 from bubbly_chef.services.recipe_import_errors import (
     classify_video_error,
+    fetch_failed,
     not_a_recipe,
     video_failed,
+    video_unavailable,
 )
 
 logger = logging.getLogger(__name__)
@@ -237,22 +243,24 @@ async def fetch_tiktok_video(url: str) -> dict[str, Any]:
     }
 
 
-async def _ingest_tiktok(url: str) -> RecipeCard | None:
-    """Extract a recipe from a TikTok caption + transcript; None means "fall through".
+async def _ingest_tiktok(url: str) -> RecipeCard:
+    """Extract a recipe from a TikTok caption + transcript.
 
-    Raises ``not_a_recipe`` when text was read but holds no recipe.
+    Raises ``video_unavailable`` when the page can't be read, and ``not_a_recipe``
+    when its text is too short to hold a recipe or holds none. There is no fallback:
+    anything else the model produced for a video would be invented.
     """
     try:
         info = await fetch_tiktok_video(url)
     except Exception as e:
         logger.info(f"TikTok page read failed for {url!r} ({type(e).__name__}: {e})")
-        return None
+        raise video_unavailable() from e
 
     caption: str = info["caption"]
     transcript: str = info["transcript"]
     if not transcript and len(caption) < _MIN_CAPTION_CHARS:
         logger.info(f"TikTok {url!r}: no transcript and caption too short")
-        return None
+        raise not_a_recipe()
 
     text = caption
     if transcript:
@@ -368,15 +376,18 @@ async def ingest_recipe_from_url(url: str) -> RecipeCard:
     2. recipe-scrapers with supported_only=False (unknown sites with Schema.org markup)
     3. AI extraction from raw HTML via AIManager
 
-    YouTube links skip all of this and go to ``ingest_recipe_from_video``.
+    YouTube links skip all of this and go to ``ingest_recipe_from_video``; TikTok
+    links are read only from their own page (``_ingest_tiktok``). An Instagram page
+    that can't be fetched raises ``fetch_failed`` instead of reaching Tier 3.
+
+    Raises:
+        RecipeImportError: with a sanitized ``reason`` the user can be told.
     """
     if youtube_video_id(url) is not None:
         return await ingest_recipe_from_video(url)
 
     if is_tiktok_url(url):
-        tiktok_card = await _ingest_tiktok(url)
-        if tiktok_card is not None:
-            return tiktok_card
+        return await _ingest_tiktok(url)
 
     # ── Tier 1: scraper strict (known sites) ─────────────────────────────
     # scrape_me fetches HTML internally; on failure we fall through.
@@ -418,6 +429,10 @@ async def ingest_recipe_from_url(url: str) -> RecipeCard:
                 f"recipe-scrapers wild fallback failed ({type(e).__name__}: {e}), "
                 "falling to AI"
             )
+
+    # With no page, the model would invent an Instagram post's recipe from its URL.
+    if html is None and classify_source_platform(url) == "instagram":
+        raise fetch_failed()
 
     # ── Tier 3: AI extraction ─────────────────────────────────────────────
     logger.info(f"Attempting AI extraction for {url}")
