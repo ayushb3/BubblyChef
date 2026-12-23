@@ -67,12 +67,28 @@ USER = "user-500"
 
 
 def _exclusions(allergies: tuple[str, ...] = (), dislikes: tuple[str, ...] = ()) -> Any:
-    """Patch the profile read everywhere it's imported."""
+    """Patch the profile read everywhere it's imported.
+
+    Chat reads the profile row itself, so there the row is faked instead.
+    """
     value = FoodExclusions(allergies=allergies, dislikes=dislikes)
     return [
         patch(f"bubbly_chef.workflows.{mod}.get_stored_food_exclusions", AsyncMock(return_value=value))
-        for mod in ("recipe.nodes", "chat.nodes", "meal.nodes", "meal.sides")
+        for mod in ("recipe.nodes", "meal.nodes", "meal.sides")
     ] + [
+        patch(
+            "bubbly_chef.services.dietary_preferences.get_repository",
+            AsyncMock(
+                return_value=MagicMock(
+                    get_profile=AsyncMock(
+                        return_value={
+                            "allergies": list(allergies),
+                            "disliked_ingredients": list(dislikes),
+                        }
+                    )
+                )
+            ),
+        ),
         patch(
             "bubbly_chef.api.routes.recipes_ai.get_stored_food_exclusions",
             AsyncMock(return_value=value),

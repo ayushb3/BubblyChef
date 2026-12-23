@@ -314,9 +314,10 @@ async def test_failed_profile_lookup_does_not_break_generation() -> None:
 
 @pytest.mark.asyncio
 async def test_chat_dietary_context_includes_stored_preferences() -> None:
+    repo = MagicMock(get_profile=AsyncMock(return_value={"dietary_preferences": ["Vegetarian", "Gluten-Free"]}))
     with patch(
-        "bubbly_chef.workflows.chat.nodes.get_stored_dietary_preferences",
-        AsyncMock(return_value=["Vegetarian", "Gluten-Free"]),
+        "bubbly_chef.services.dietary_preferences.get_repository",
+        AsyncMock(return_value=repo),
     ):
         context = await format_dietary_context(_base_state("what's for dinner?"))
 
@@ -326,9 +327,10 @@ async def test_chat_dietary_context_includes_stored_preferences() -> None:
 
 @pytest.mark.asyncio
 async def test_chat_dietary_context_empty_when_no_preferences() -> None:
+    repo = MagicMock(get_profile=AsyncMock(return_value={"dietary_preferences": []}))
     with patch(
-        "bubbly_chef.workflows.chat.nodes.get_stored_dietary_preferences",
-        AsyncMock(return_value=[]),
+        "bubbly_chef.services.dietary_preferences.get_repository",
+        AsyncMock(return_value=repo),
     ):
         context = await format_dietary_context(_base_state("what's for dinner?"))
 
