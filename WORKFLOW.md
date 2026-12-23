@@ -546,9 +546,10 @@ for why this changed.
 | Understanding (PM-facing) | `how`, `why` | ✅ vendored |
 | Setup | `setup-matt-pocock-skills` | ✅ vendored |
 | Media | `prune-media` | 🏠 project-local |
+| QA (project) | `qa` — Ayush reports problems while using the app; each becomes a GitHub issue | 🏠 adapted from mattpocock/skills |
 | House rules | see §8 | folded into prose, not skills |
 
-**21 skills loaded.** `skills-lock.json` records the upstream commit per source plus
+**22 skills loaded.** `skills-lock.json` records the upstream commit per source plus
 a per-skill hash, so drift stays detectable against both.
 
 ### 9.1 Why vendoring, and what's still broken
