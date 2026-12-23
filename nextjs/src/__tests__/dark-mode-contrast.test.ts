@@ -176,3 +176,53 @@ describe('dark token completeness', () => {
     expect(colours.filter(([, v]) => !v.startsWith('var('))).toEqual([])
   })
 })
+
+/** `fg` at `alpha` painted over `bg`. */
+function over(fg: string, bg: string, alpha: number): string {
+  const mixed = [1, 3, 5].map((i) =>
+    Math.round(parseInt(fg.slice(i, i + 2), 16) * alpha + parseInt(bg.slice(i, i + 2), 16) * (1 - alpha))
+      .toString(16)
+      .padStart(2, '0'),
+  )
+  return `#${mixed.join('')}`
+}
+
+const source = (file: string) => fs.readFileSync(path.join(__dirname, '../components', file), 'utf8')
+
+describe('labels on fills and tints (issue #920)', () => {
+  it.each([null, ...PALETTES])('%s: chat band ink is at least 4.5:1', (palette) => {
+    const t = dark(palette)
+    expect(contrast(colour(t, 'on-fill'), colour(t, 'accent-band'))).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it.each(PALETTES)('%s: guest banner link is at least 4.5:1', (palette) => {
+    const t = dark(palette)
+    const tint = over(colour(t, 'accent'), colour(t, 'surface'), 0.1)
+    expect(contrast(colour(t, 'link-on-tint'), tint)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it.each(['meal/MealNowCard.tsx', 'meal/MealIngredientsSheet.tsx'])(
+    '%s puts fill ink on the dish pastels',
+    (file) => {
+      const labelled = source(file)
+        .split('\n')
+        .filter((l) => l.includes('DISH_BG[') && l.includes('text-['))
+      expect(labelled.length).toBeGreaterThan(0)
+      labelled.forEach((l) => expect(l).toContain('text-[color:var(--color-on-fill)]'))
+    },
+  )
+
+  it.each<[string, number]>([
+    ['chat/BrainstormOptions.tsx', 1],
+    ['chat/SavedRecipeMatches.tsx', 2],
+    ['chat/ConfirmBand.tsx', 1],
+  ])('%s uses the accent band token', (file, bands) => {
+    const text = source(file)
+    expect(text.split('bg-[var(--color-accent-band)]')).toHaveLength(bands + 1)
+    expect(text).not.toContain('bg-[var(--color-accent)]/55')
+  })
+
+  it('the guest banner links use their token', () => {
+    expect(source('auth/SaveAccountBanner.tsx')).not.toContain('text-[var(--color-primary)] underline')
+  })
+})

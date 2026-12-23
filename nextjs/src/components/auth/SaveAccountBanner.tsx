@@ -185,7 +185,7 @@ export default function SaveAccountBanner({ persistent = false }: SaveAccountBan
             <Link
               href="/login"
               onClick={() => stashLoginEmail(email)}
-              className="font-semibold text-[var(--color-primary)] underline"
+              className="font-semibold text-[var(--color-link-on-tint)] underline"
             >
               sign in to an existing account
             </Link>
@@ -226,7 +226,7 @@ export default function SaveAccountBanner({ persistent = false }: SaveAccountBan
                 <Link
                   href="/login"
                   onClick={() => stashLoginEmail(email)}
-                  className="font-semibold text-[var(--color-primary)] underline"
+                  className="font-semibold text-[var(--color-link-on-tint)] underline"
                 >
                   Sign in to it instead
                 </Link>{' '}

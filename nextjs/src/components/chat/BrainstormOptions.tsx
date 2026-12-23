@@ -85,15 +85,14 @@ export default function BrainstormOptions({
               (lavender); solid accent would drop mint to 4.47:1, just under AA.
               The affordance is full-opacity for the same reason — at /80 it fell
               to 3.87:1 in mint — and separates by size and weight instead. */}
-          {/* Dark: 55% accent leaves light text under 4.5:1 on lavender, so solid accent with dark ink. */}
-          <div className="bg-[var(--color-accent)]/55 dark:bg-[var(--color-accent)] px-4 py-2.5 flex items-center justify-between gap-3">
-            <h4 className="text-[var(--color-text)] dark:text-[var(--color-on-fill)] font-bold text-sm leading-snug flex-1">
+          <div className="bg-[var(--color-accent-band)] px-4 py-2.5 flex items-center justify-between gap-3">
+            <h4 className="text-[color:var(--color-on-fill)] font-bold text-sm leading-snug flex-1">
               {idea}
             </h4>
             {!disabled && (
               <span
                 aria-hidden
-                className="text-[var(--color-text)] dark:text-[var(--color-on-fill)] text-xs font-semibold flex-shrink-0"
+                className="text-[color:var(--color-on-fill)] text-xs font-semibold flex-shrink-0"
               >
                 Tap to make →
               </span>

@@ -49,7 +49,7 @@ export default function MealIngredientsSheet({ open, onClose, dishes, checked, o
           {withItems.map((dish) => (
             <section key={dish.dish_id} aria-label={dish.title} data-testid="meal-ingredients-dish">
               <h3
-                className={`mb-2 inline-flex max-w-full items-center rounded-full px-3 py-0.5 text-sm font-extrabold text-[color:var(--color-text)] ${SOLID_EDGE} ${DISH_BG[dish.column]}`}
+                className={`mb-2 inline-flex max-w-full items-center rounded-full px-3 py-0.5 text-sm font-extrabold text-[color:var(--color-on-fill)] ${SOLID_EDGE} ${DISH_BG[dish.column]}`}
               >
                 <span className="truncate">{dish.title}</span>
               </h3>

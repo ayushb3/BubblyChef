@@ -60,6 +60,9 @@
     /* issue #920: app surfaces off light-only colour. Light values are exactly
        what components wrote before (literals and Tailwind palette steps), so
        light mode does not move. */
+    /* Chat card header band, and a link sitting on a faint accent tint. */
+    --color-accent-band: color-mix(in srgb, var(--color-accent) 55%, transparent);
+    --color-link-on-tint: var(--color-primary);
     --color-field-outline: var(--color-text);  /* ink edge of inputs, checkboxes, switches, segmented controls */
     --color-paper: #FFFFFF;                    /* white cards and fields */
     --color-hairline: rgba(0, 0, 0, 0.08);     /* theme swatch edge */
@@ -272,6 +275,10 @@
     --color-fresh: #1F3A2A;
     --color-fresh-text: #A7E3BC;
 
+    /* 55% accent leaves light text under 4.5:1 on lavender: solid, with dark ink. */
+    --color-accent-band: var(--color-accent);
+    --color-link-on-tint: var(--color-primary);
+
     --color-dish-main: #CC8799;
     --color-dish-side-1: #7FB5A0;
     --color-dish-side-2: #C9A077;
@@ -336,6 +343,7 @@
     --color-accent-dark: #62C3AB;
     --color-border-strong: #8B6B8E;
     --color-outline: #0F0A0F;
+    --color-link-on-tint: #CB899D; /* primary, nudged to 4.5:1 on the guest banner */
   }
 
   [data-mode="dark"][data-theme="mint"] {
