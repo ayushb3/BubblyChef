@@ -42,7 +42,7 @@ export function wallModeAttrs(mode: WallMode | undefined): Record<string, boolea
 }
 
 /** Warm lamplight, one step of it: the cone's three shapes overlap to make the gradient. */
-const GLOW = 'rgba(255, 196, 110, 0.06)'
+const GLOW = 'rgba(255, 184, 90, 0.065)'
 
 export const WALL_PAINT: readonly WallPaint[] = [
   ['var(--wall-base)', 'base', '0,0,96,56'],
@@ -50,13 +50,13 @@ export const WALL_PAINT: readonly WallPaint[] = [
   ['var(--wall-trim)', 'base', '0,54,96,2'],
   ['var(--wall-floor)', 'base', '0,56,96,24'],
   ['var(--wall-floor-tile)', 'base', '8,56,8,8 24,56,8,8 40,56,8,8 56,56,8,8 72,56,8,8 88,56,8,8 0,64,8,8 16,64,8,8 32,64,8,8 48,64,8,8 64,64,8,8 80,64,8,8 8,72,8,8 24,72,8,8 40,72,8,8 56,72,8,8 72,72,8,8 88,72,8,8'],
-  // Lamp cone: three stepped shapes, widest first, then a halo under the shade.
-  [GLOW, 'base', '26,10,11,8 24,18,15,10 22,28,19,14 20,42,23,12', 'dark'],
-  [GLOW, 'base', '28,10,7,8 27,18,9,10 25,28,13,14 24,42,15,12', 'dark'],
-  [GLOW, 'base', '29,10,5,8 29,18,5,10 28,28,7,14 27,42,9,12', 'dark'],
+  // Lamp cone: three stepped shapes, widest first.
+  [GLOW, 'base', '27,10,9,6 25,16,13,8 23,24,17,10 21,34,21,10 19,44,25,10', 'dark'],
+  [GLOW, 'base', '28,10,7,6 27,16,9,8 26,24,11,10 24,34,15,10 23,44,17,10', 'dark'],
+  [GLOW, 'base', '29,10,5,6 29,16,5,8 28,24,7,10 27,34,9,10 26,44,11,10', 'dark'],
   // Hotter under the shade, above the height anything stands on the plank.
-  [GLOW, 'base', '27,10,9,3 26,13,11,4 25,17,13,4', 'dark'],
-  [GLOW, 'base', '28,10,7,3 27,13,9,4', 'dark'],
+  [GLOW, 'base', '27,10,9,4 26,14,11,4 25,18,13,3', 'dark'],
+  [GLOW, 'base', '28,10,7,4 27,14,9,4', 'dark'],
   ['var(--wall-ink)', 'base', '31,0,1,6'],
   ['var(--wall-trim)', 'base', '28,6,7,3'],
   ['var(--wall-bulb, #ffffff)', 'base', '30,9,3,1'],

@@ -116,7 +116,9 @@ describe('contrast in dark, default theme', () => {
   }
 
   /** The brightest the lamp makes the wall: all three cone shapes over each other. */
-  const lit = (c: Rgb) => [0, 1, 2].reduce((acc) => mix([255, 196, 110], acc, 0.06), c)
+  const glow = WALL_PAINT.find(([fill, , , mode]) => mode === 'dark' && fill.startsWith('rgba'))![0]
+  const [r, g, b, alpha] = glow.match(/[\d.]+/g)!.map(Number)
+  const lit = (c: Rgb) => [0, 1, 2].reduce((acc) => mix([r, g, b], acc, alpha), c)
 
   it.each(['sakura', 'mint', 'lavender', 'yuzu', 'bluebell'])('%s', (palette) => {
     const tokens = rule(`[data-mode="dark"][data-theme="${palette}"]`)
