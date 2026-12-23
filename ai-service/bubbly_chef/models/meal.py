@@ -115,6 +115,8 @@ class MealOptionsProposal(BaseModel):
     servings: int
     constraints: MealConstraintsEcho
     fixed_main: MealFixedMainEcho | None = None
+    # The saved allergies could not be read for these options (issue #968).
+    allergies_unchecked: bool = False
 
 
 # ---------------------------------------------------------------------------
@@ -148,6 +150,8 @@ class MealProposal(BaseModel):
     # so an Open or Save tapped again after navigating away and back returns
     # the same meal rather than creating a second one (PR #659 review).
     meal_ref: str = Field(default_factory=lambda: uuid4().hex)
+    # The saved allergies could not be read for these dishes (issue #968).
+    allergies_unchecked: bool = False
 
 
 # ---------------------------------------------------------------------------

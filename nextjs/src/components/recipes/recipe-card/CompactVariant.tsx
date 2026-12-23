@@ -17,6 +17,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import AllergyUncheckedNote from '@/components/recipes/AllergyUncheckedNote'
 import BubblesMascot from '@/components/ui/BubblesMascot'
 import SpringButton from '@/components/ui/SpringButton'
 import { useMotionConfig } from '@/lib/motion'
@@ -48,6 +49,8 @@ export interface CompactCardProps {
    * highlight it (a ring) for ~2 s. A no-op while that key is disabled.
    */
   focusSaveToken?: number
+  /** Shows the "couldn't check your allergies" warning (issue #968). */
+  allergiesUnchecked?: boolean
 }
 
 const ROW =
@@ -66,6 +69,7 @@ export default function CompactVariant({
   onSave,
   saveState = 'idle',
   focusSaveToken = 0,
+  allergiesUnchecked = false,
 }: CompactCardProps) {
   const { reduced } = useMotionConfig()
   const saveButtonRef = useRef<HTMLButtonElement>(null)
@@ -177,6 +181,8 @@ export default function CompactVariant({
           {trailing}
         </button>
       )}
+
+      {allergiesUnchecked && <AllergyUncheckedNote className="mx-3 mb-3" />}
 
       {onSave && (
         <div className="border-t-2 border-[var(--color-text)] px-3 py-2.5">

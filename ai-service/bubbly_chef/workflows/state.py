@@ -181,6 +181,9 @@ class WorkflowState(TypedDict, total=False):
     profile_allergies: list[str]
     dislikes_set_aside: list[str]
     profile_excluded: list[str]
+    # Issue #968, per-turn: the read behind `profile_allergies` failed, so this
+    # turn's ideas or card are marked as not checked.
+    allergies_unchecked: bool
     # Issue #502, per-turn and never persisted: the profile's expiry priority
     # ("off" | "gentle" | "aggressive"), read once by extract_recipe_constraints
     # (research_recipe on the pick path) and used by scoring, brainstorm and the

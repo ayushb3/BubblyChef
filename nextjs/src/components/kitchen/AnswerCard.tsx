@@ -16,6 +16,7 @@
  */
 import { useState } from 'react'
 import Link from 'next/link'
+import AllergyUncheckedNote from '@/components/recipes/AllergyUncheckedNote'
 import PixelPanel from '@/components/ui/PixelPanel'
 import { KEYCAP_LINK, TITLE_FONT } from '@/components/recipes/recipe-card/parts'
 import type { MealWindow, SuggestionPick, SuggestionsState } from '@/lib/api/suggestions'
@@ -29,6 +30,8 @@ export interface AnswerCardProps {
   state: SuggestionsState | null
   /** The picks to show (already narrowed to the rescue item, when one is chosen). */
   picks: SuggestionPick[]
+  /** The saved allergies couldn't be read for these picks (issue #968). */
+  allergiesUnchecked?: boolean
   /** The rescue item the picks are narrowed to, or null. */
   focusItem: string | null
   /** "Show me others" is loading the next set. */
@@ -106,6 +109,7 @@ export default function AnswerCard({
   window,
   state,
   picks,
+  allergiesUnchecked = false,
   focusItem,
   loadingOthers,
   onPickOpen,
@@ -198,6 +202,8 @@ export default function AnswerCard({
                 </button>
               </div>
             )}
+
+            {allergiesUnchecked && picks.length > 0 && <AllergyUncheckedNote />}
 
             {picks.length > 0 ? (
               <ul className={`flex flex-col gap-2 ${loadingOthers ? 'opacity-60' : ''}`} data-testid="answer-card-picks">

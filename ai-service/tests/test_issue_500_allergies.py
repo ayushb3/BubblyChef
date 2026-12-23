@@ -213,7 +213,7 @@ class TestStoredFoodExclusions:
             "bubbly_chef.services.food_exclusions.get_repository",
             AsyncMock(side_effect=RuntimeError("db down")),
         ):
-            assert await get_stored_food_exclusions(USER) == FoodExclusions()
+            assert await get_stored_food_exclusions(USER) == FoodExclusions(checked=False)
 
     @pytest.mark.asyncio
     async def test_empty_user_id_reads_as_empty(self) -> None:
@@ -1070,7 +1070,7 @@ class TestMealEngine:
             ),
             profile(("peanut",)),
         ):
-            alternatives = await generate_side_alternatives(
+            alternatives, _ = await generate_side_alternatives(
                 user_id=USER, meal_id="m1", position=None, repo=repo, ai_manager=ai
             )
         assert [a.name for a in alternatives] == ["Cucumber Salad"]
@@ -1109,7 +1109,7 @@ class TestMealEngine:
             ),
             profile(("peanut",)),
         ):
-            alternatives = await generate_side_alternatives(
+            alternatives, _ = await generate_side_alternatives(
                 user_id=USER, meal_id="m1", position=None, repo=repo, ai_manager=ai
             )
         assert [a.name for a in alternatives] == ["Cucumber Salad"]

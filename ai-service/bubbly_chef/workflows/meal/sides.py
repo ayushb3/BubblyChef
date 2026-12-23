@@ -224,7 +224,7 @@ async def generate_side_alternatives(
     position: int | None,
     repo: SupabaseRepository,
     ai_manager: AIManager,
-) -> list[MealDishOutline]:
+) -> tuple[list[MealDishOutline], bool]:
     """1-3 alternative sides for one slot in an existing meal.
 
     `position` is the side being replaced (1 or 2), or `None` when adding a
@@ -236,6 +236,9 @@ async def generate_side_alternatives(
     the dedup filter (below) dropped the duplicate. That filter is still the
     backstop: it excludes every current dish, including the one being
     replaced, regardless of whether the model honors `avoid_line`.
+
+    Returns `(alternatives, allergies_unchecked)`; the flag is True when the
+    saved allergies could not be read (issue #968).
     """
     # The meal and the profile's allergies don't depend on each other (issue #888).
     # Read from the profile on every call (#500), never from the meal's stored echo.
@@ -355,7 +358,7 @@ async def generate_side_alternatives(
             "invalid_output", "The model didn't return any valid alternative sides."
         )
 
-    return valid
+    return valid, not exclusions.checked
 
 
 # ---------------------------------------------------------------------------
@@ -403,7 +406,7 @@ async def expand_meal_dish(
     )
 
     try:
-        return await _expand_dish(
+        recipe = await _expand_dish(
             ai_manager,
             outline,
             option,
@@ -414,6 +417,8 @@ async def expand_meal_dish(
             allergies,
             expiry_priority,
         )
+        recipe.allergies_unchecked = not exclusions.checked
+        return recipe
     except AllergenViolation as e:
         raise MealGenerationUnavailableError(
             "invalid_output", allergen_refusal_message(e.allergens, f"'{outline.name}'")
