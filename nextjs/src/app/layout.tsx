@@ -6,6 +6,7 @@ import AskBubblesHost from "@/components/ask/AskBubblesHost";
 import PageTransition from "@/components/ui/PageTransition";
 import ServiceWorkerRegistrar from "@/components/pwa/ServiceWorkerRegistrar";
 import { pwaColors } from "@/lib/design-tokens";
+import { THEME_INIT_SCRIPT } from "@/lib/color-mode";
 import "./globals.css";
 
 // Self-hosted (not next/font/google) so production builds never fetch from
@@ -64,6 +65,10 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: pwaColors.themeColor,
+  // "light", not "light dark": until the script below says otherwise (or with JS
+  // off) the CSS is light, so an OS-dark browser must not darken the native
+  // controls. The script's inline `color-scheme` on <html> wins over this.
+  colorScheme: "light",
 };
 
 export default function RootLayout({
@@ -74,12 +79,8 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${nunito.variable} ${quicksand.variable} ${pixelify.variable} h-full antialiased`} suppressHydrationWarning>
       <head>
-        {/* Flash-prevention: apply saved theme before first paint to avoid palette flicker */}
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem('bubbly-theme');if(t)document.documentElement.setAttribute('data-theme',t);}catch(e){}})();`,
-          }}
-        />
+        {/* Flash-prevention: apply the saved palette and light/dark mode before first paint */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       {/* min-h-dvh, not min-h-screen: 100vh is the toolbar-collapsed height on a
           phone, taller than the screen while the toolbar shows, which left every

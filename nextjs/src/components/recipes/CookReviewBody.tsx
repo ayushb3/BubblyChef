@@ -686,7 +686,6 @@ export function CookReviewBody({
 
 export interface CookDeductionSummaryProps {
   summary: ReturnType<typeof summariseDeductions>
-  mode: 'confirm' | 'preview'
 }
 
 /**
@@ -695,7 +694,7 @@ export interface CookDeductionSummaryProps {
  * `CookModal.tsx`'s footer (issue #654) so the meal sheet shows the same
  * copy for its own merged summary.
  */
-export function CookDeductionSummary({ summary, mode }: CookDeductionSummaryProps) {
+export function CookDeductionSummary({ summary }: CookDeductionSummaryProps) {
   /** Rows the user could still resolve by typing a quantity. */
   const needsQuantity = summary.skipped.filter((s) => s.reason === 'needs_quantity')
   /** Rows satisfied by a package we cannot measure against — nothing to fix. */
@@ -710,15 +709,15 @@ export function CookDeductionSummary({ summary, mode }: CookDeductionSummaryProp
       {summary.matchedCount > 0 && (
         <p
           className={
-            notDeducted.length > 0 && mode === 'confirm'
+            notDeducted.length > 0
               ? 'font-bold text-[var(--color-text)]'
               : 'text-[var(--color-muted)]'
           }
         >
-          {notDeducted.length > 0 && mode === 'confirm' && '⚠️ '}
+          {notDeducted.length > 0 && '⚠️ '}
           {summary.matchesDeductionCount} of {summary.matchedCount} ingredient
           {summary.matchedCount === 1 ? '' : 's'}{' '}
-          {mode === 'preview' ? 'will come from your pantry' : 'will be deducted'}
+          will be deducted
           {needsQuantity.length > 0 && ` — ${needsQuantity.length} need${
             needsQuantity.length === 1 ? 's' : ''
           } a quantity`}
@@ -726,7 +725,7 @@ export function CookDeductionSummary({ summary, mode }: CookDeductionSummaryProp
       )}
       {notDeducted.length > 0 && (
         <p className="text-[var(--color-muted)] mt-0.5">
-          Not {mode === 'preview' ? 'counted' : 'deducted'}:{' '}
+          Not deducted:{' '}
           {notDeducted.map((s) => s.name).join(', ')}
         </p>
       )}
@@ -738,7 +737,7 @@ export function CookDeductionSummary({ summary, mode }: CookDeductionSummaryProp
       )}
       {summary.compoundDeductions.length > 0 && (
         <p className="text-[var(--color-muted)] mt-0.5">
-          Also {mode === 'preview' ? 'using' : 'deducting'} from your substitution:{' '}
+          Also deducting from your substitution:{' '}
           {summary.compoundDeductions.map((d) => d.componentName).join(', ')}
         </p>
       )}

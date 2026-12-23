@@ -184,7 +184,7 @@ export default function MealCookSheet({
       footer={
         state === 'review' || state === 'confirming' ? (
           <div className="flex flex-col gap-2.5">
-            {summary && <CookDeductionSummary summary={summary} mode="confirm" />}
+            {summary && <CookDeductionSummary summary={summary} />}
 
             <div className="flex gap-2">
               <button

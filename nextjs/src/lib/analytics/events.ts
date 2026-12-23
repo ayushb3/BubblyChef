@@ -35,7 +35,7 @@ export interface AnalyticsEvents {
     /** 0-based position of the tapped pick on the card. */
     position: number
   }
-  /** A cook began (guided recipe cook, chat "Start cooking", or a meal cook-along). */
+  /** A cook began (recipe cook-along or meal cook-along). */
   cook_started: {
     kind: CookKind
     /** Recipe id for a recipe cook, meal id for a meal cook. */
@@ -51,11 +51,10 @@ export interface AnalyticsEvents {
     kind: CookKind
     target_id: string
   }
-  /** The user rated a pick or a cooked recipe. */
-  feedback_submitted: {
-    recipe_id: string
-    /** The thumbs; the PRD's feedback is thumbs plus "would make again". */
-    rating: 'up' | 'down'
+  /** The user rated a pick or a cooked recipe or meal. */
+  feedback_submitted: ({ recipe_id: string; meal_id?: never } | { meal_id: string; recipe_id?: never }) & {
+    /** The thumbs; absent when only "would make again" was answered. */
+    rating?: 'up' | 'down'
     would_make_again?: boolean
   }
   /** A shared link, or a pick from a saved-posts export, was imported and saved. */
