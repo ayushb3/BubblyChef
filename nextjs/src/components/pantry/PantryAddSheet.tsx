@@ -179,7 +179,7 @@ export default function PantryAddSheet({
             className={`flex-1 min-h-[44px] py-2 rounded-full text-sm font-semibold transition-colors ${
               activeTab === 'scan'
                 ? 'bg-[var(--color-primary)] text-[var(--color-on-primary)]'
-                : 'bg-[var(--color-border)] text-[var(--color-muted)] hover:text-[var(--color-text)]'
+                : 'bg-[var(--color-track)] text-[var(--color-muted)] hover:text-[var(--color-text)]'
             }`}
           >
             Scan
@@ -199,10 +199,10 @@ export default function PantryAddSheet({
             title={scanProcessing ? 'Scanning… please wait' : undefined}
             className={`flex-1 min-h-[44px] py-2 rounded-full text-sm font-semibold transition-colors ${
               scanProcessing
-                ? 'bg-[var(--color-border)] text-[var(--color-muted)] opacity-50 cursor-not-allowed'
+                ? 'bg-[var(--color-track)] text-[var(--color-muted)] opacity-50 cursor-not-allowed'
                 : activeTab === 'type'
                   ? 'bg-[var(--color-primary)] text-[var(--color-on-primary)]'
-                  : 'bg-[var(--color-border)] text-[var(--color-muted)] hover:text-[var(--color-text)]'
+                  : 'bg-[var(--color-track)] text-[var(--color-muted)] hover:text-[var(--color-text)]'
             }`}
           >
             {scanProcessing ? 'Manual (Scanning…)' : 'Manual'}

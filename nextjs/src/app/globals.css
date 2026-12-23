@@ -63,6 +63,7 @@
     --color-field-outline: var(--color-text);  /* ink edge of inputs, checkboxes, switches, segmented controls */
     --color-paper: #FFFFFF;                    /* white cards and fields */
     --color-hairline: rgba(0, 0, 0, 0.08);     /* theme swatch edge */
+    --color-track: var(--color-border);        /* unselected tab fill, under muted text */
     --color-tour-edge: color-mix(in oklab, #fff 20%, transparent);
     /* Chat proposal actions: add (green), remove (red), use (info), update (orange). */
     --color-action-add-bg: oklch(96.2% 0.044 156.743);
@@ -243,6 +244,7 @@
     --color-field-outline: var(--color-border-strong);
     --color-paper: var(--color-surface);
     --color-hairline: var(--color-border);
+    --color-track: var(--color-surface);
     --color-tour-edge: var(--color-border);
     --color-action-add-bg: var(--color-success-bg);
     --color-action-add-hover: color-mix(in srgb, var(--color-success-text) 18%, var(--color-success-bg));

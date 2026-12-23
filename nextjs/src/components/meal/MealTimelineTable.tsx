@@ -282,7 +282,10 @@ function CellView({
     return <div data-column={column} />
   }
 
-  const base = 'rounded-[10px] px-2 py-1.5 text-[11px] leading-[14px] font-bold text-[color:var(--color-text)]'
+  const base = 'rounded-[10px] px-2 py-1.5 text-[11px] leading-[14px] font-bold'
+  // Ink on the dish pastel; page text on the hatched cells. Same colour in light.
+  const INK_ON_DISH = 'text-[color:var(--color-on-fill)]'
+  const INK_ON_HATCH = 'text-[color:var(--color-text)]'
 
   const stepIndex = cellStepIndex(cell)
   const status = progress && stepIndex != null ? progress.statuses[`${column}:${stepIndex}`] : undefined
@@ -302,7 +305,7 @@ function CellView({
     case 'start':
       return (
         <div
-          className={`${base} ${SOLID_EDGE} ${DISH_BG[column]} ${faded}`}
+          className={`${base} ${INK_ON_DISH} ${SOLID_EDGE} ${DISH_BG[column]} ${faded}`}
           style={progressStyle}
           data-testid="meal-timeline-cell-start"
           data-look="solid"
@@ -326,7 +329,7 @@ function CellView({
     case 'ongoing':
       return (
         <div
-          className={`${base} ${HATCHED} ${faded}`}
+          className={`${base} ${INK_ON_HATCH} ${HATCHED} ${faded}`}
           style={progressStyle}
           data-testid="meal-timeline-cell-ongoing"
           data-look="hatched"
@@ -351,7 +354,7 @@ function CellView({
       )
     case 'done':
       return (
-        <div className={`${base} ${HATCHED}`} data-testid="meal-timeline-cell-done" data-look="hatched" data-column={column}>
+        <div className={`${base} ${INK_ON_HATCH} ${HATCHED}`} data-testid="meal-timeline-cell-done" data-look="hatched" data-column={column}>
           done · keep warm
         </div>
       )

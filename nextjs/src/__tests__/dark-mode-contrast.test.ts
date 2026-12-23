@@ -101,6 +101,7 @@ const TEXT_PAIRS: Array<[string, string]> = [
   ['text', 'paper'],
   ['muted', 'paper'],
   ['coral', 'paper'],
+  ['muted', 'track'],
   ...names('cat-').map((c): [string, string] => ['text', c]),
 ]
 
