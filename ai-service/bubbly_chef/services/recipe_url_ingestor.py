@@ -189,6 +189,28 @@ def parse_webvtt(vtt: str) -> str:
     return " ".join(lines)
 
 
+def tiktok_client() -> httpx.AsyncClient:
+    """The HTTP client for TikTok pages. Patchable in tests."""
+    return httpx.AsyncClient(follow_redirects=True, timeout=8.0)
+
+
+async def fetch_tiktok_item(client: httpx.AsyncClient, url: str) -> dict[str, Any]:
+    """Fetch a TikTok video page and return its embedded ``itemStruct``.
+
+    Unofficial: raises on any surprise.
+    """
+    r = await client.get(url, headers=_TIKTOK_HEADERS)
+    r.raise_for_status()
+    m = _TIKTOK_DATA_RE.search(r.text)
+    if not m:
+        raise ValueError("no embedded page data")
+    data = json.loads(m.group(1))
+    item: dict[str, Any] = data["__DEFAULT_SCOPE__"]["webapp.video-detail"]["itemInfo"][
+        "itemStruct"
+    ]
+    return item
+
+
 async def fetch_tiktok_video(url: str) -> dict[str, Any]:
     """Fetch a TikTok video page and return ``{caption, cover, transcript}``.
 
@@ -197,14 +219,8 @@ async def fetch_tiktok_video(url: str) -> dict[str, Any]:
     auto-subtitle track if there is one. Unofficial: raises on any surprise.
     Patchable in tests.
     """
-    async with httpx.AsyncClient(follow_redirects=True, timeout=8.0) as c:
-        r = await c.get(url, headers=_TIKTOK_HEADERS)
-        r.raise_for_status()
-        m = _TIKTOK_DATA_RE.search(r.text)
-        if not m:
-            raise ValueError("no embedded page data")
-        data = json.loads(m.group(1))
-        item = data["__DEFAULT_SCOPE__"]["webapp.video-detail"]["itemInfo"]["itemStruct"]
+    async with tiktok_client() as c:
+        item = await fetch_tiktok_item(c, url)
         video = item.get("video") or {}
         transcript = ""
         for sub in video.get("subtitleInfos") or []:
