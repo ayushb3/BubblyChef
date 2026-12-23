@@ -55,7 +55,7 @@ const CATEGORIES = [
 const UNIT_SUGGESTIONS = ['item', 'lb', 'oz', 'kg', 'gallon', 'cup', 'dozen']
 
 const fieldClass =
-  'w-full rounded-xl px-4 py-2.5 border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text)] text-sm focus:border-[var(--color-primary)]'
+  'w-full rounded-xl px-4 py-2.5 border border-[var(--color-border-strong)] bg-[var(--color-surface)] text-[var(--color-text)] text-sm focus:border-[var(--color-primary)]'
 
 export default function EditItemModal({ isOpen, onClose, editItem }: EditItemModalProps) {
   const [name, setName] = useState('')

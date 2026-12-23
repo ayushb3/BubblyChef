@@ -150,7 +150,7 @@ function ActionRow({ action, disabled, forceEditor, onQtyChange }: ActionRowProp
                 onBlur={handleQtyBlur}
                 disabled={disabled}
                 aria-label={`Quantity for ${action.item.name}`}
-                className="w-16 text-xs px-2 py-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text)] focus:border-[var(--color-accent)] disabled:opacity-50"
+                className="w-16 text-xs px-2 py-1 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] text-[var(--color-text)] focus:border-[var(--color-accent)] disabled:opacity-50"
               />
               <input
                 type="text"
@@ -160,7 +160,7 @@ function ActionRow({ action, disabled, forceEditor, onQtyChange }: ActionRowProp
                 onBlur={handleUnitBlur}
                 disabled={disabled}
                 aria-label={`Unit for ${action.item.name}`}
-                className="w-20 text-xs px-2 py-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text)] focus:border-[var(--color-accent)] placeholder:text-[var(--color-muted)] disabled:opacity-50"
+                className="w-20 text-xs px-2 py-1 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] text-[var(--color-text)] focus:border-[var(--color-accent)] placeholder:text-[var(--color-muted)] disabled:opacity-50"
               />
             </div>
           </motion.div>

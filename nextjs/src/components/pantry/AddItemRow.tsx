@@ -83,7 +83,7 @@ interface AddItemRowProps {
 }
 
 const inputClass =
-  'w-full rounded-xl px-3 py-2 border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text)] text-sm focus:border-[var(--color-primary)]'
+  'w-full rounded-xl px-3 py-2 border border-[var(--color-border-strong)] bg-[var(--color-surface)] text-[var(--color-text)] text-sm focus:border-[var(--color-primary)]'
 
 export default function AddItemRow({
   row,
@@ -164,13 +164,13 @@ export default function AddItemRow({
           step="any"
           value={row.quantity}
           onChange={(e) => set('quantity', Number(e.target.value))}
-          className="w-20 rounded-xl px-3 py-2 border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text)] text-sm focus:border-[var(--color-primary)]"
+          className="w-20 rounded-xl px-3 py-2 border border-[var(--color-border-strong)] bg-[var(--color-surface)] text-[var(--color-text)] text-sm focus:border-[var(--color-primary)]"
           aria-label="Quantity"
         />
         <select
           value={row.unit}
           onChange={(e) => set('unit', e.target.value)}
-          className="flex-1 rounded-xl px-3 py-2 border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text)] text-sm focus:border-[var(--color-primary)]"
+          className="flex-1 rounded-xl px-3 py-2 border border-[var(--color-border-strong)] bg-[var(--color-surface)] text-[var(--color-text)] text-sm focus:border-[var(--color-primary)]"
           aria-label="Unit"
         >
           {unitOptions.map((u) => (

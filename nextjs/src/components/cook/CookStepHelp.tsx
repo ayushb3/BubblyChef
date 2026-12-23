@@ -429,7 +429,7 @@ export default function CookStepHelp({
               className="font-sans flex-1 rounded-full px-4 py-2.5 text-sm outline-none disabled:opacity-60"
               style={{
                 background: 'var(--color-bg)',
-                border: '1px solid var(--color-border)',
+                border: '1px solid var(--color-border-strong)',
                 color: 'var(--color-text)',
               }}
             />

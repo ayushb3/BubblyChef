@@ -169,7 +169,7 @@ export default function ShareImport() {
           className="font-sans w-full px-4 py-3 rounded-2xl text-sm outline-none"
           style={{
             background: 'var(--color-surface)',
-            border: '1.5px solid var(--color-border)',
+            border: '1.5px solid var(--color-border-strong)',
             color: 'var(--color-text)',
           }}
         />

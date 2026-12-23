@@ -164,7 +164,7 @@ export default function ResolveActions({
             onChange={(e) => setCustom(e.target.value)}
             aria-label={unitWords ? `Amount used, in ${unitWords}` : 'Amount used'}
             placeholder={unitWords || 'Amount'}
-            className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-sm text-[var(--color-text)]"
+            className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 text-sm text-[var(--color-text)]"
           />
           <button type="submit" disabled={pending || !valid} className={`${stepKey} flex-none px-4`}>
             Use

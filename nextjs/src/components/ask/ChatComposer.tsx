@@ -44,7 +44,7 @@ export default function ChatComposer({
           // sendMessage returns early when isStreaming (useChat), and the Send
           // button is replaced by Stop below.
           aria-label="Message Bubbly"
-          className="w-full rounded-full px-4 py-2.5 border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text)] focus:border-[var(--color-accent)] text-sm"
+          className="w-full rounded-full px-4 py-2.5 border border-[var(--color-border-strong)] bg-[var(--color-surface)] text-[var(--color-text)] focus:border-[var(--color-accent)] text-sm"
         />
         <RotatingPlaceholder visible={!value && showPlaceholder} />
       </div>

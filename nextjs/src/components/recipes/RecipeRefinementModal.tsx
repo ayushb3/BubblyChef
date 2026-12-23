@@ -138,7 +138,7 @@ export default function RecipeRefinementModal({
               className="font-sans flex-1 rounded-full px-4 py-2.5 text-sm disabled:opacity-50"
               style={{
                 background: 'var(--color-bg)',
-                border: '1.5px solid var(--color-border)',
+                border: '1.5px solid var(--color-border-strong)',
                 color: 'var(--color-text)',
               }}
               aria-label="Refinement prompt"
