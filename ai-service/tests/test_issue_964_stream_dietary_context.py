@@ -15,8 +15,10 @@ from httpx import ASGITransport, AsyncClient
 
 from bubbly_chef.api.auth import get_current_user_id
 from bubbly_chef.main import create_app
+from bubbly_chef.ai.manager import NoProviderAvailableError
 from bubbly_chef.models.base import Intent
 from bubbly_chef.workflows import router as router_mod
+from bubbly_chef.workflows.chat import nodes as nodes_mod
 from bubbly_chef.workflows.chat.nodes import (
     GENERAL_CHAT_SYSTEM_PROMPT,
     GENERAL_CHAT_USER_PROMPT,
@@ -25,6 +27,11 @@ from bubbly_chef.workflows.chat.nodes import (
 
 NEVER = "NEVER include (allergy): peanut"
 UNCHECKED = "could not be checked"
+# The sentence the app adds to the reply itself.
+NOTICE = (
+    "I couldn't check your saved allergies just now, "
+    "so check the ingredients before you eat."
+)
 PROFILE = {
     "allergies": ["peanut"],
     "dietary_preferences": ["Vegetarian"],
@@ -198,3 +205,146 @@ async def test_non_streaming_route_sends_the_allergy_to_the_model() -> None:
             p.stop()
     assert response.status_code == 200
     assert NEVER in prompts[0]
+
+
+def _reply_text(events: list[dict[str, Any]]) -> str:
+    return "".join(e["content"] for e in events if e["type"] == "token")
+
+
+def _envelope(events: list[dict[str, Any]]) -> dict[str, Any]:
+    return next(e["data"] for e in events if e["type"] == "envelope")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("intent", "context"), COOKING_CASES)
+async def test_unreadable_profile_adds_the_sentence_to_the_streamed_reply(
+    intent: str, context: Any
+) -> None:
+    with _profile_repo(error=RuntimeError("db down")):
+        _, events = await _stream(intent, context)
+    expected = f"Sure.\n\n{NOTICE}"
+    assert _reply_text(events) == expected
+    assert _envelope(events)["assistant_message"] == expected
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("profile", "user_id"),
+    [(PROFILE, "u"), (None, "u"), (PROFILE, "")],
+    ids=["readable", "nothing-saved", "no-user"],
+)
+@pytest.mark.parametrize(("intent", "context"), COOKING_CASES)
+async def test_no_sentence_when_the_profile_was_not_unreadable(
+    intent: str, context: Any, profile: Any, user_id: str
+) -> None:
+    with _profile_repo(profile):
+        _, events = await _stream(intent, context, user_id=user_id)
+    assert _reply_text(events) == "Sure."
+    assert _envelope(events)["assistant_message"] == "Sure."
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "error", [NoProviderAvailableError("none"), RuntimeError("boom")], ids=["provider", "other"]
+)
+@pytest.mark.parametrize(("intent", "context"), COOKING_CASES)
+async def test_no_sentence_on_the_canned_ai_failure_reply(
+    intent: str, context: Any, error: Exception
+) -> None:
+    async def _fail(**kwargs: Any) -> Any:
+        raise error
+        yield ""
+
+    manager = MagicMock()
+    manager.stream_complete = _fail
+    manager.complete = AsyncMock(return_value=None)
+    patches = _workflow_patches(manager, intent, MESSAGE, context, "u")
+    patches.append(_profile_repo(error=RuntimeError("db down")))
+    for p in patches:
+        p.start()
+    try:
+        events = [
+            json.loads(c)
+            async for c in router_mod.run_chat_workflow_streaming(
+                message=MESSAGE, user_id="u", context=context, follow_up_chips=False
+            )
+        ]
+    finally:
+        for p in reversed(patches):
+            p.stop()
+    assert NOTICE not in _reply_text(events)
+    assert NOTICE not in _envelope(events)["assistant_message"]
+
+
+@pytest.mark.asyncio
+async def test_follow_ups_get_the_models_own_text() -> None:
+    chips = AsyncMock(return_value=[])
+    patches = _workflow_patches(_manager([]), Intent.GENERAL_CHAT.value, MESSAGE, None, "u")
+    patches.append(_profile_repo(error=RuntimeError("db down")))
+    patches.append(patch.object(router_mod, "suggest_follow_ups", chips))
+    for p in patches:
+        p.start()
+    try:
+        async for _ in router_mod.run_chat_workflow_streaming(message=MESSAGE, user_id="u"):
+            pass
+        saved = router_mod.update_session_node.await_args.args[0]
+    finally:
+        for p in reversed(patches):
+            p.stop()
+    assert chips.await_args.args[2] == "Sure."
+    assert saved["assistant_message"] == f"Sure.\n\n{NOTICE}"
+
+
+NODES = ["general", "cooking-single-shot", "cooking-react"]
+
+
+async def _run_node(node: str, profile_patch: Any, error: Exception | None = None,
+                    user_id: str = "u") -> str:
+    manager = MagicMock()
+    manager.providers = [MagicMock(supports_tool_calling=node == "cooking-react")]
+    manager.complete = AsyncMock(return_value="Sure.", side_effect=error)
+    manager.complete_with_tools = AsyncMock(
+        return_value=MagicMock(text="Sure.", tool_calls=[]), side_effect=error
+    )
+    pantry = MagicMock()
+    pantry.get_all_pantry_items = AsyncMock(return_value=[])
+    respond = (
+        nodes_mod.general_chat_response if node == "general" else nodes_mod.cooking_help_response
+    )
+    with (
+        profile_patch,
+        patch.object(nodes_mod, "get_ai_manager", return_value=manager),
+        patch.object(nodes_mod, "get_repository", AsyncMock(return_value=pantry)),
+    ):
+        result = await respond({"user_id": user_id, "input_text": MESSAGE, "errors": []})
+    return result["assistant_message"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("node", NODES)
+async def test_unreadable_profile_adds_the_sentence_to_a_node_reply(node: str) -> None:
+    reply = await _run_node(node, _profile_repo(error=RuntimeError("db down")))
+    assert reply == f"Sure.\n\n{NOTICE}"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("profile", "user_id"),
+    [(PROFILE, "u"), (None, "u"), (PROFILE, "")],
+    ids=["readable", "nothing-saved", "no-user"],
+)
+@pytest.mark.parametrize("node", NODES)
+async def test_node_reply_unchanged_when_the_profile_was_not_unreadable(
+    node: str, profile: Any, user_id: str
+) -> None:
+    assert await _run_node(node, _profile_repo(profile), user_id=user_id) == "Sure."
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "error", [NoProviderAvailableError("none"), RuntimeError("boom")], ids=["provider", "other"]
+)
+@pytest.mark.parametrize("node", NODES)
+async def test_no_sentence_on_a_node_failure_reply(node: str, error: Exception) -> None:
+    reply = await _run_node(node, _profile_repo(error=RuntimeError("db down")), error=error)
+    assert NOTICE not in reply

@@ -85,9 +85,15 @@ ALLERGY_NEVER_TEMPLATE = (
 
 # Stands in for the profile blocks when the saved profile can't be read (#964).
 DIETARY_UNCHECKED_TEMPLATE = (
-    "The user's saved allergies and diet could not be checked just now. If your reply "
-    "suggests or discusses food, say so in one short sentence and advise them to check "
-    "the ingredients against their allergies. Do not claim any dish is safe for them."
+    "The user's saved allergies and diet could not be checked just now. Do not say you "
+    "know their allergies or diet, and do not claim any dish is safe for them. The app "
+    "tells them about this itself, so you don't need to."
+)
+
+# What the app adds to a chat reply written without the saved profile (#964).
+DIETARY_UNCHECKED_NOTICE = (
+    "I couldn't check your saved allergies just now, "
+    "so check the ingredients before you eat."
 )
 
 # Profile dislikes (issue #500). A preference: the user's message can override it.

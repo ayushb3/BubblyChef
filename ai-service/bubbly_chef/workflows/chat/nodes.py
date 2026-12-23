@@ -37,7 +37,10 @@ from bubbly_chef.prompts.chat import (
 from bubbly_chef.prompts.chat import GENERAL_CHAT_SYSTEM_PROMPT as GENERAL_CHAT_SYSTEM_PROMPT
 from bubbly_chef.prompts.chat import GENERAL_CHAT_USER_PROMPT as GENERAL_CHAT_USER_PROMPT
 from bubbly_chef.prompts.chat import MODE_SYSTEM_PROMPTS as MODE_SYSTEM_PROMPTS
-from bubbly_chef.prompts.recipe import DIETARY_UNCHECKED_TEMPLATE
+from bubbly_chef.prompts.recipe import (
+    DIETARY_UNCHECKED_NOTICE,
+    DIETARY_UNCHECKED_TEMPLATE,
+)
 from bubbly_chef.repository.supabase_repo import get_repository, lookup_query_terms
 from bubbly_chef.services.dietary_preferences import (
     dietary_preferences_from_profile,
@@ -314,7 +317,8 @@ async def format_dietary_context(state: WorkflowState) -> str:
     when there is nothing stored, so callers can concatenate it unconditionally.
 
     Never raises. If the profile can't be read (#964), returns a block telling
-    the model to say the allergies weren't checked, not "".
+    the model not to vouch for any dish, not "". Pass the block to
+    `with_unchecked_notice` so the user is told.
     """
     user_id = state.get("user_id") or ""
     if not user_id:
@@ -336,9 +340,20 @@ async def format_dietary_context(state: WorkflowState) -> str:
                 "'Vegetarian'), and then only for this reply."
             )
         return block + allergy_never_block(exclusions.allergies) + dislikes_block(dislikes)
-    except Exception as e:  # noqa: BLE001 — chat still answers, but says it couldn't check
+    except Exception as e:  # noqa: BLE001 — chat still answers
         logger.warning("Could not check the dietary profile for %s: %s", user_id, e)
         return "\n\n" + DIETARY_UNCHECKED_TEMPLATE
+
+
+def with_unchecked_notice(reply: str, dietary_context: str) -> str:
+    """`reply`, plus the "couldn't check your allergies" sentence if the profile was unreadable.
+
+    `dietary_context` is what `format_dietary_context` returned for this turn. Only for
+    replies the model wrote, not canned failure messages.
+    """
+    if DIETARY_UNCHECKED_TEMPLATE not in dietary_context:
+        return reply
+    return f"{reply}\n\n{DIETARY_UNCHECKED_NOTICE}"
 
 
 def format_history_context(state: WorkflowState, max_turns: int = 40) -> str:
@@ -444,7 +459,7 @@ async def general_chat_response(state: WorkflowState) -> WorkflowState:
         return {
             **state,
             "intent": Intent.GENERAL_CHAT.value,
-            "assistant_message": response_text,
+            "assistant_message": with_unchecked_notice(response_text, dietary_context),
             "next_action": NextAction.NONE.value,
             "proposal": None,
             "requires_review": False,
@@ -818,11 +833,12 @@ async def _cooking_help_single_shot(
 
         amendment = await _detect_amendment(state, ai_manager, response_text)
         proposal = _build_amendment_proposal(state, amendment)
+        reply = with_unchecked_notice(response_text, dietary_context)
         if proposal is not None:
             return {
                 **state,
                 "intent": Intent.COOKING_HELP.value,
-                "assistant_message": response_text,
+                "assistant_message": reply,
                 "next_action": NextAction.REVIEW_PROPOSAL.value,
                 "proposal": proposal,
                 "requires_review": True,
@@ -834,7 +850,7 @@ async def _cooking_help_single_shot(
         return {
             **state,
             "intent": Intent.COOKING_HELP.value,
-            "assistant_message": response_text,
+            "assistant_message": reply,
             "next_action": NextAction.NONE.value,
             "proposal": None,
             "requires_review": False,
@@ -1014,6 +1030,7 @@ async def _cooking_help_react(
 
         # If we exhausted iterations without a final text, use whatever the last
         # text was (may be None if the model never produced one).
+        answered = last_text is not None
         if last_text is None:
             logger.warning(
                 f"ReAct loop hit MAX_ITERATIONS ({MAX_ITERATIONS}) without a "
@@ -1028,11 +1045,12 @@ async def _cooking_help_react(
 
         amendment = await _detect_amendment(state, ai_manager, last_text)
         proposal = _build_amendment_proposal(state, amendment)
+        reply = with_unchecked_notice(last_text, dietary_context) if answered else last_text
         if proposal is not None:
             return {
                 **state,
                 "intent": Intent.COOKING_HELP.value,
-                "assistant_message": last_text,
+                "assistant_message": reply,
                 "next_action": NextAction.REVIEW_PROPOSAL.value,
                 "proposal": proposal,
                 "requires_review": True,
@@ -1044,7 +1062,7 @@ async def _cooking_help_react(
         return {
             **state,
             "intent": Intent.COOKING_HELP.value,
-            "assistant_message": last_text,
+            "assistant_message": reply,
             "next_action": NextAction.NONE.value,
             "proposal": None,
             "requires_review": False,
