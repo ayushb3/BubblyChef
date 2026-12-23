@@ -340,6 +340,44 @@
     --color-outline: #0A0B0F;
   }
 
+  /* ── The pixel kitchen at night (issue #921) ───────────────────────────
+     The wall writes both palettes (`lib/kitchen/wall-vars.ts`); dark mode picks
+     the night one here, so there is no day-wall flash and nothing for React to
+     do. `!important` is what beats the day values in the element's own style. */
+  [data-mode="dark"] [data-wall-vars] {
+    --wall-base: var(--wall-dark-base) !important;
+    --wall-stripe: var(--wall-dark-stripe) !important;
+    --wall-trim: var(--wall-dark-trim) !important;
+    --wall-ink: var(--wall-dark-ink) !important;
+    --wall-soft: var(--wall-dark-soft) !important;
+    --wall-appliance: var(--wall-dark-appliance) !important;
+    --wall-appliance-dark: var(--wall-dark-appliance-dark) !important;
+    --wall-floor: var(--wall-dark-floor) !important;
+    --wall-floor-tile: var(--wall-dark-floor-tile) !important;
+    --wall-glass: var(--wall-dark-glass) !important;
+    --wall-rim: var(--wall-dark-rim) !important;
+    --wall-frame: var(--wall-dark-frame) !important;
+    --wall-bulb: var(--wall-dark-bulb) !important;
+    --wall-door: var(--wall-dark-door) !important;
+    --wall-drawer: var(--wall-dark-drawer) !important;
+    --wall-worktop: var(--wall-dark-worktop) !important;
+    --wall-shadow: var(--wall-dark-shadow) !important;
+  }
+
+  [data-wall-dark],
+  [data-mode="dark"] [data-wall-light] {
+    display: none;
+  }
+
+  [data-mode="dark"] [data-wall-dark] {
+    display: inline;
+  }
+
+  /* Decorations are images with a baked dark outline: a hard 1px light rim. */
+  [data-mode="dark"] [data-wall-vars] [data-filled="true"] img {
+    filter: drop-shadow(1px 0 0 var(--wall-rim)) drop-shadow(-1px 0 0 var(--wall-rim)) drop-shadow(0 -1px 0 var(--wall-rim));
+  }
+
   body {
     background: var(--color-bg);
     color: var(--color-text);

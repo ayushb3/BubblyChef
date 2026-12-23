@@ -27,7 +27,7 @@ export const BUBBLES_W = 16
 export const BUBBLES_H = 18
 
 /** The soft floor shadow under Bubbles' feet, in sprite units (one row below the last). */
-export const BUBBLES_SHADOW: SpritePart = ['#d9bb9c', '1,17,14,2']
+export const BUBBLES_SHADOW: SpritePart = ['var(--wall-shadow, #d9bb9c)', '1,17,14,2']
 
 export const BUBBLES_POSES: Record<BubblesPose, readonly SpritePart[]> = {
   front: [
