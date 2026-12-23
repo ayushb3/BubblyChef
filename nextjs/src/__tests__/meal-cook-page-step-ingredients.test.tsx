@@ -30,9 +30,9 @@ import { TIMER_COMPLETED_EVENT, type CookingTimer } from '@/lib/useCookingTimers
 // MealCookError` in the page needs the real constructor.
 import { MealCookError } from '@/lib/api/meals'
 
-// Issue #654 PR B — the Ask Bubbly overlay (rendered for real, mounted by
+// Issue #654 PR B — the CookStepHelp (rendered for real, mounted by
 // the page) calls `streamChatMessage`; mocked exactly as
-// `ask-bubbles-overlay.test.tsx` mocks it for the component in isolation.
+// `cook-step-help.test.tsx` mocks it for the component in isolation.
 jest.mock('@/lib/api/chat', () => ({ streamChatMessage: jest.fn() }))
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const streamChatMessageMock = require('@/lib/api/chat').streamChatMessage as jest.Mock

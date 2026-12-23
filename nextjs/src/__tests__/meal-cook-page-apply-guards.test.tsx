@@ -1,10 +1,10 @@
 /**
  * Issue #654 PR B code review follow-ups (S1, N3) — `MealCookPage`'s own
  * defensive checks in `handleApplyAmendment` are unreachable through the real
- * `AskBubblesOverlay`, which already gates both cases before any actionable
+ * `CookStepHelp`, which already gates both cases before any actionable
  * button exists:
  *  - a mismatched `recipe_id` never renders a card at all (see
- *    `ask-bubbles-overlay.test.tsx`'s "renders no card for a proposal whose
+ *    `cook-step-help.test.tsx`'s "renders no card for a proposal whose
  *    recipe_id does not match the pin", and `meal-cook-page.test.tsx`'s "an
  *    amendment for another dish is ignored", which exercises that same
  *    overlay-level gate end to end);
@@ -57,8 +57,8 @@ type StubAmendment = {
 //  - "apply blank line": ingredients including a blank-named line, mixed
 //    with a valid one, and one that is ALL blank lines (the case the real
 //    overlay can't produce a card for at all).
-jest.mock('@/components/cook/AskBubblesOverlay', () => {
-  return function MockAskBubblesOverlay(props: {
+jest.mock('@/components/cook/CookStepHelp', () => {
+  return function MockCookStepHelp(props: {
     pinned?: { recipe_id: string }
     onApplyAmendment?: (a: StubAmendment) => void
   }) {
