@@ -92,7 +92,7 @@ describe('approximate deduction', () => {
       match({ ingredient_name: 'bread', status: 'imprecise', deduct_qty: null }),
     ])
 
-    render(<CookDeductionSummary summary={summariseDeductions(proposal, {})} mode="confirm" />)
+    render(<CookDeductionSummary summary={summariseDeductions(proposal, {})} />)
 
     expect(
       screen.getByText(/we couldn.t work out how much the recipe uses/i),

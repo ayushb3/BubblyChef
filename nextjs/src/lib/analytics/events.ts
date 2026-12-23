@@ -35,7 +35,7 @@ export interface AnalyticsEvents {
     /** 0-based position of the tapped pick on the card. */
     position: number
   }
-  /** A cook began (guided recipe cook, chat "Start cooking", or a meal cook-along). */
+  /** A cook began (recipe cook-along or meal cook-along). */
   cook_started: {
     kind: CookKind
     /** Recipe id for a recipe cook, meal id for a meal cook. */

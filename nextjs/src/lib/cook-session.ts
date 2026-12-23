@@ -254,7 +254,8 @@ function writeEndedRecipeIds(ids: string[]): void {
  * Marks a fresh cook session as active for `recipeId`, clearing any stale
  * "ended" record left by a previous cook of the same recipe. Call this at
  * the point a new cook attempt genuinely begins from a path that does *not*
- * open the guided step-by-step flow (e.g. the chat card's "Start cooking").
+ * open the guided step-by-step flow. App code reaches it only through
+ * `startGuidedCookSession`.
  *
  * This deliberately does **not** touch the #441 resumable step record — see
  * `startGuidedCookSession` for the guided-flow entry point that does. Arming
@@ -278,8 +279,7 @@ export function startCookSession(recipeId: string): void {
  * everything `startCookSession` does (clears a stale ended record) and also
  * arms the #441 resumable step record at the prep screen (step -1). Call
  * this only at the point the guided step-by-step flow itself opens
- * (`RecipeBook.handleOpenGuidedCook`) — not from the chat cook path, which
- * has no guided flow to resume into.
+ * (`RecipeBook.handleOpenGuidedCook`, the `/recipes/[id]/cook` route).
  */
 export function startGuidedCookSession(recipeId: string): void {
   startCookSession(recipeId)
@@ -350,8 +350,7 @@ export function saveCookProgress(recipeId: string, step: number): void {
  * with no argument, it reports whichever session is on record — this is how
  * a page that hasn't picked a recipe yet (`RecipeBookLoader`'s initial
  * render) discovers *which* recipe to resume into. Only a session armed by
- * `startGuidedCookSession` is ever resumable this way (PR #475 code review)
- * — a chat-started cook never writes this record, so it can't be found here.
+ * `startGuidedCookSession` is ever resumable this way (PR #475 code review).
  */
 export function getActiveCookSession(recipeId?: string): ActiveCookSession | null {
   const active = readActiveSession()
