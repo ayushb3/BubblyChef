@@ -84,7 +84,7 @@ export default function RecipeEditModal({ recipe, onSave, onClose, disabled = fa
           <button
             onClick={handleSave}
             disabled={saving || disabled || !title.trim()}
-            className="font-sans flex-1 py-2.5 rounded-full text-sm font-bold text-white disabled:opacity-50 active:scale-95 transition-transform"
+            className="font-sans flex-1 py-2.5 rounded-full text-sm font-bold text-[var(--color-on-primary)] disabled:opacity-50 active:scale-95 transition-transform"
             style={{ background: 'var(--color-primary)' }}
           >
             {saving ? 'Saving...' : 'Save'}

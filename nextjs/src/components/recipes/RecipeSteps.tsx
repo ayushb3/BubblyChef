@@ -55,7 +55,7 @@ export default function RecipeSteps({ instructions, steps, showTimers = true }: 
           >
             <span
               aria-hidden="true"
-              className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full border-2 border-[color:var(--color-text)] bg-[var(--color-surface)] text-xs font-extrabold"
+              className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full border-2 border-[color:var(--color-outline)] bg-[var(--color-surface)] text-xs font-extrabold"
             >
               {i + 1}
             </span>

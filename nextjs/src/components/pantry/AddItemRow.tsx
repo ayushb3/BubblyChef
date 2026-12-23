@@ -129,14 +129,14 @@ export default function AddItemRow({
   }
 
   return (
-    <div className="bg-white rounded-2xl border border-[var(--color-border)] p-3 space-y-2">
+    <div className="bg-[var(--color-paper)] rounded-2xl border border-[var(--color-border)] p-3 space-y-2">
       {/* Row header: number + remove */}
       <div className="flex items-center justify-between">
         <span className="text-xs font-semibold text-[var(--color-muted)]">Item {index + 1}</span>
         <button
           type="button"
           onClick={onRemove}
-          className="text-xs text-[var(--color-muted)] hover:text-red-400 transition-colors px-2 py-0.5 rounded-full border border-[var(--color-border)] hover:border-red-200"
+          className="text-xs text-[var(--color-muted)] hover:text-[var(--color-alert-text-faint)] transition-colors px-2 py-0.5 rounded-full border border-[var(--color-border)] hover:border-[var(--color-alert-line-soft)]"
           aria-label={`Remove item ${index + 1}`}
         >
           ✕

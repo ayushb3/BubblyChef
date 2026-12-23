@@ -289,7 +289,7 @@ export default function CookModal({
                   'font-sans flex-1 py-2 rounded-full text-sm font-bold active:scale-95 transition-transform disabled:opacity-50',
                   hasUnresolved
                     ? 'border-2 border-[var(--color-primary-dark)] text-[var(--color-primary-dark)]'
-                    : 'text-white',
+                    : 'text-[var(--color-on-primary)]',
                 ].join(' ')}
                 style={{
                   background: hasUnresolved ? 'transparent' : 'var(--color-primary-dark)',
@@ -349,7 +349,7 @@ export default function CookModal({
 
       {state === 'error' && (
         <div className="py-8 text-center">
-          <p className="font-sans text-sm font-semibold text-red-500">
+          <p className="font-sans text-sm font-semibold text-[var(--color-alert-text-soft)]">
             {errorMsg || 'Something went wrong. Please try again.'}
           </p>
         </div>
@@ -388,7 +388,7 @@ export default function CookModal({
                     onCooked(); onClose(); onDone?.()
                   }}
                   disabled={addingToLibrary}
-                  className="font-sans flex-1 py-2 rounded-full text-sm font-bold text-white disabled:opacity-50 active:scale-95 transition-transform"
+                  className="font-sans flex-1 py-2 rounded-full text-sm font-bold text-[var(--color-on-primary)] disabled:opacity-50 active:scale-95 transition-transform"
                   style={{ background: 'var(--color-primary-dark)' }}
                 >
                   {addingToLibrary ? 'Saving...' : 'Add to library'}
@@ -400,7 +400,7 @@ export default function CookModal({
               type="button"
               ref={continueRef}
               onClick={continueToChat}
-              className="font-sans min-h-[44px] px-6 rounded-full text-sm font-bold text-white active:scale-95 transition-transform"
+              className="font-sans min-h-[44px] px-6 rounded-full text-sm font-bold text-[var(--color-on-primary)] active:scale-95 transition-transform"
               style={{ background: 'var(--color-primary-dark)' }}
               data-testid="cook-modal-continue"
             >

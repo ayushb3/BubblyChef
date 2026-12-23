@@ -178,7 +178,7 @@ export default function EditItemModal({ isOpen, onClose, editItem }: EditItemMod
           {error && (
             <p
               role="alert"
-              className="mb-2 text-xs font-semibold text-red-500 text-center"
+              className="mb-2 text-xs font-semibold text-[var(--color-alert-text-soft)] text-center"
             >
               {error}
             </p>
@@ -190,7 +190,7 @@ export default function EditItemModal({ isOpen, onClose, editItem }: EditItemMod
                   type="button"
                   onClick={handleDelete}
                   disabled={saving}
-                  className="flex-1 py-2.5 rounded-full bg-red-400 text-white text-sm font-semibold disabled:opacity-50"
+                  className="flex-1 py-2.5 rounded-full bg-[var(--color-alert-fill)] text-[var(--color-on-primary)] text-sm font-semibold disabled:opacity-50"
                 >
                   Confirm Delete
                 </button>
@@ -207,14 +207,15 @@ export default function EditItemModal({ isOpen, onClose, editItem }: EditItemMod
                 <button
                   type="button"
                   onClick={() => setConfirmDelete(true)}
-                  className="py-2.5 px-4 rounded-full text-red-400 text-sm font-semibold border border-red-300"
+                  className="py-2.5 px-4 rounded-full text-[var(--color-alert-text-faint)] text-sm font-semibold border border-[var(--color-alert-line)]"
                 >
                   Delete
                 </button>
                 <SpringButton
                   onClick={handleSubmit}
                   disabled={saving || !name.trim()}
-                  className="flex-1 bg-[var(--color-primary)] text-white font-semibold py-2.5 rounded-full disabled:opacity-50"
+                  ink="fill"
+                  className="flex-1 bg-[var(--color-primary)] font-semibold py-2.5 rounded-full disabled:opacity-50"
                 >
                   {saving ? 'Saving...' : 'Save Changes'}
                 </SpringButton>
@@ -289,7 +290,7 @@ export default function EditItemModal({ isOpen, onClose, editItem }: EditItemMod
                 className="peer sr-only"
               />
               <span
-                className="flex min-h-[44px] items-center justify-center rounded-full border-2 border-[color:var(--color-text)] px-1 text-[13px] font-extrabold text-[color:var(--color-text)] peer-checked:bg-[var(--color-primary)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[color:var(--color-text)]"
+                className="flex min-h-[44px] items-center justify-center rounded-full border-2 border-[color:var(--color-field-outline)] px-1 text-[13px] font-extrabold text-[color:var(--color-text)] peer-checked:bg-[var(--color-primary)] peer-checked:text-[color:var(--color-on-fill)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[color:var(--color-text)]"
               >
                 {p.label}
               </span>

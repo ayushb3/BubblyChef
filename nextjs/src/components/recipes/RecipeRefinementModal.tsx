@@ -146,7 +146,8 @@ export default function RecipeRefinementModal({
             <SpringButton
               onClick={handleRefine}
               disabled={!prompt.trim() || refining}
-              className="px-4 py-2.5 rounded-full text-sm font-bold text-white disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 active:scale-95"
+              ink="fill"
+              className="px-4 py-2.5 rounded-full text-sm font-bold disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 active:scale-95"
               style={{ background: 'var(--color-primary)' } as React.CSSProperties}
             >
               {refining ? (

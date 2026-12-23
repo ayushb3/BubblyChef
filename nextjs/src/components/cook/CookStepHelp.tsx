@@ -184,7 +184,7 @@ function AmendmentCard({
               onClick={onUse}
               disabled={streaming}
               className="min-h-[44px] rounded-full px-3.5 font-bold text-xs active:scale-95 transition-transform disabled:opacity-50 disabled:cursor-not-allowed"
-              style={{ background: 'var(--color-primary)', color: 'var(--color-text)' }}
+              style={{ background: 'var(--color-primary)', color: 'var(--color-on-fill)' }}
               data-testid="cook-step-help-amendment-use"
             >
               Use this change
@@ -440,7 +440,7 @@ export default function CookStepHelp({
               className="font-sans rounded-full px-4 font-bold text-sm disabled:opacity-50 active:scale-95 transition-transform"
               style={{
                 background: 'var(--color-primary)',
-                color: 'var(--color-text)',
+                color: 'var(--color-on-fill)',
               }}
             >
               Send
@@ -519,7 +519,7 @@ function ChatBubble({ who, children }: { who: 'user' | 'assistant'; children: Re
         style={{
           background: isMe ? 'var(--color-primary)' : 'var(--color-bg)',
           border: isMe ? 'none' : '1px solid var(--color-border)',
-          color: 'var(--color-text)',
+          color: isMe ? 'var(--color-on-fill)' : 'var(--color-text)',
         }}
       >
         {children}

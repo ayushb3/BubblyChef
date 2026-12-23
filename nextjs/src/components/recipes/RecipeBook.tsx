@@ -373,7 +373,7 @@ export default function RecipeBook({
   const importButton = (
     <button
       onClick={() => setImportOpen(true)}
-      className="font-sans flex-shrink-0 px-3 py-2 rounded-full text-sm font-bold text-[var(--color-text)] active:scale-95 transition-transform"
+      className="font-sans flex-shrink-0 px-3 py-2 rounded-full text-sm font-bold text-[var(--color-on-fill)] active:scale-95 transition-transform"
       style={{ background: 'var(--color-accent)' }}
       title="Import recipe from URL"
       aria-label="Import recipe from URL"
@@ -419,7 +419,7 @@ export default function RecipeBook({
                 type="button"
                 onClick={handleResumeBanner}
                 className="font-sans rounded-full px-4 py-1.5 text-xs font-bold active:scale-95 transition-transform"
-                style={{ background: 'var(--color-primary)', color: 'var(--color-text)' }}
+                style={{ background: 'var(--color-primary)', color: 'var(--color-on-fill)' }}
               >
                 Resume
               </button>

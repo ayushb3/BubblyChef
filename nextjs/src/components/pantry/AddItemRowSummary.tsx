@@ -72,14 +72,14 @@ export default function AddItemRowSummary({
   }
 
   return (
-    <div className="flex items-center gap-2 bg-white rounded-2xl border border-[var(--color-border)] pl-1 pr-1">
+    <div className="flex items-center gap-2 bg-[var(--color-paper)] rounded-2xl border border-[var(--color-border)] pl-1 pr-1">
       <button
         type="button"
         onClick={onExpand}
         onKeyDown={handleKeyDown}
         aria-expanded={false}
         aria-label={`Edit item ${index + 1}: ${row.name}, ${summaryText}`}
-        className="flex-1 flex items-center gap-2 min-w-0 text-left px-2 py-3 rounded-2xl hover:bg-[var(--color-bg,rgba(0,0,0,0.02))] transition-colors"
+        className="flex-1 flex items-center gap-2 min-w-0 text-left px-2 py-3 rounded-2xl hover:bg-[var(--color-bg)] transition-colors"
       >
         <span aria-hidden="true" className="text-lg leading-none flex-shrink-0">
           {emoji}
@@ -95,7 +95,7 @@ export default function AddItemRowSummary({
       <button
         type="button"
         onClick={onRemove}
-        className="text-xs text-[var(--color-muted)] hover:text-red-400 transition-colors px-2 py-2 rounded-full flex-shrink-0"
+        className="text-xs text-[var(--color-muted)] hover:text-[var(--color-alert-text-faint)] transition-colors px-2 py-2 rounded-full flex-shrink-0"
         aria-label={`Remove item ${index + 1}`}
       >
         ✕

@@ -106,7 +106,7 @@ export default function MealTimelineTable({
   return (
     <div className={`flex flex-col gap-1.5 ${className ?? ''}`} data-testid="meal-timeline-table">
       <div
-        className="grid items-end gap-1.5 border-b-2 border-[color:var(--color-text)] pb-1.5 text-xs leading-[15px] font-extrabold"
+        className="grid items-end gap-1.5 border-b-2 border-[color:var(--color-outline)] pb-1.5 text-xs leading-[15px] font-extrabold"
         style={grid(columns.length)}
         data-testid="meal-timeline-lane-headers"
       >
@@ -119,7 +119,7 @@ export default function MealTimelineTable({
           <span key={column} data-column={column} className="flex min-w-0 flex-col gap-[3px]">
             <span
               aria-hidden="true"
-              className={`h-2 rounded-full border-[1.5px] border-[color:var(--color-text)] ${DISH_BG[column]}`}
+              className={`h-2 rounded-full border-[1.5px] border-[color:var(--color-outline)] ${DISH_BG[column]}`}
             />
             <span className="line-clamp-2 min-w-0 break-words text-[color:var(--color-text)]">
               {title || COLUMN_LABELS[column]}
