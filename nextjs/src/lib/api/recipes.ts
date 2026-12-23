@@ -16,6 +16,7 @@ import type {
   EnsureStepsResponse,
 } from '@/types/recipes'
 import type { MealCookIngredient } from '@/types/meals'
+import type { ChatRecipeData } from '@/types/chat'
 import { clientTimeZone } from '@/lib/date'
 
 /**
@@ -132,6 +133,30 @@ export async function cookRecipe(
   }
 
   return res.json()
+}
+
+export type CreateRecipeRequest = Omit<ChatRecipeData, 'ingredient_availability'> & {
+  is_draft: boolean
+}
+
+/**
+ * Create a recipe row (POST /api/recipes). Throws on a non-ok response. A 2xx
+ * with an unreadable body resolves to `null`: the row already exists, and an
+ * error would invite a retry that makes a second copy.
+ */
+export async function createRecipe(recipe: CreateRecipeRequest): Promise<{ id: string } | null> {
+  const res = await fetch('/api/recipes', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(recipe),
+  })
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: 'Recipe save failed' }))
+    throw new Error(err.error ?? `Recipe save failed: ${res.status}`)
+  }
+
+  return (await res.json().catch(() => null)) as { id: string } | null
 }
 
 /**
