@@ -41,7 +41,7 @@ async def _preview(
         )
     except Exception as e:
         # Deleted or private videos are ordinary: type only, no page text.
-        logger.info("TikTok preview unreadable: video=%s (%s)", video_id, type(e).__name__)
+        logger.info("TikTok preview unreadable (%s)", type(e).__name__)
         return ImportPreview(video_id=video_id)
 
 

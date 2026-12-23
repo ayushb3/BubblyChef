@@ -173,6 +173,9 @@ async def test_unreadable_videos_are_nulls_and_logged_quietly(client, tiktok, ca
     assert previews[0]["caption"] == secret
     assert previews[1:] == [{"video_id": i, "caption": None, "author": None} for i in ids[1:]]
     assert secret not in caplog.text
+    assert "TikTok preview unreadable" in caplog.text
+    ours = [r.getMessage() for r in caplog.records if r.name.startswith("bubbly_chef")]
+    assert not [m for m in ours if any(i in m for i in ids)]
     assert "Traceback" not in caplog.text
     assert not [r for r in caplog.records if r.exc_info]
 

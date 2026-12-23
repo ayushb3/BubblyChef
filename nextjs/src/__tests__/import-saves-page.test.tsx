@@ -189,3 +189,49 @@ it('says what to do with a wrong file', async () => {
   choose('<html></html>', 'export.html')
   expect(await screen.findByRole('alert')).toHaveTextContent('pick JSON')
 })
+
+it('starts no run while another file is still being read', async () => {
+  open()
+  choose(exportJson(2))
+  await screen.findByRole('checkbox', { name: /Caption 002/ })
+  fireEvent.click(box(1))
+  await ready()
+
+  let finishRead = () => {}
+  const gate = new Promise<void>((resolve) => (finishRead = resolve))
+  const slow = new NodeFile([exportJson(3)], 'user_data_tiktok.json')
+  const bytes = await slow.arrayBuffer()
+  slow.arrayBuffer = () => gate.then(() => bytes)
+  const input = screen.getByTestId('export-file')
+  Object.defineProperty(input, 'files', { configurable: true, value: [slow] })
+  const key = importKey()
+  act(() => {
+    // Same batch: the tap lands before the key has re-rendered as disabled.
+    fireEvent.change(input)
+    fireEvent.click(key)
+  })
+  expect(importKey()).toBeDisabled()
+  expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument()
+  expect(importLink).not.toHaveBeenCalled()
+
+  await act(async () => finishRead())
+  expect(await screen.findByRole('checkbox', { name: /Caption 003/ })).toBeInTheDocument()
+  expect(importLink).not.toHaveBeenCalled()
+})
+
+it('says captions are on the way, without adding to the row name', async () => {
+  let arrive = () => {}
+  previews.mockImplementation(
+    (ids) =>
+      new Promise((resolve) => (arrive = () => resolve(ids.map((video_id) => ({ video_id, caption: 'Stew', author: null }))))),
+  )
+  open()
+  choose(exportJson(2))
+  const notes = await screen.findAllByText('Getting captions…')
+  expect(notes).toHaveLength(2)
+  notes.forEach((n) => expect(n).toHaveAttribute('aria-hidden', 'true'))
+  expect(boxes()[0]).toBeEnabled()
+  expect(boxes()[0]).not.toHaveAccessibleName(/Getting captions/)
+  await act(async () => arrive())
+  await waitFor(() => expect(screen.queryByText('Getting captions…')).not.toBeInTheDocument())
+})

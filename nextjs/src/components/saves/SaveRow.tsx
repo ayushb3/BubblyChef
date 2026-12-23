@@ -14,6 +14,7 @@ export function savedDate(savedAt: number | null): string | null {
 interface SaveRowProps {
   video: SavedVideo
   preview: VideoPreview | undefined
+  captionsPending?: boolean
   checked: boolean
   disabled: boolean
   alreadySaved: boolean
@@ -39,6 +40,7 @@ function stateText(state: RowState): string {
 export default function SaveRow({
   video,
   preview,
+  captionsPending,
   checked,
   disabled,
   alreadySaved,
@@ -69,10 +71,16 @@ export default function SaveRow({
           />
         </span>
         <span className={`min-w-0 flex-1 ${alreadySaved ? 'opacity-70' : ''}`}>
-          <span className="block text-sm font-bold break-words text-[var(--color-text)] line-clamp-3">
+          <span className="text-sm font-bold break-words text-[var(--color-text)] line-clamp-3">
             {title}
           </span>
           {meta && <span className="block text-xs break-words text-[var(--color-muted)]">{meta}</span>}
+          {captionsPending && (
+            // Hidden from screen readers: it would be read out on every row.
+            <span aria-hidden="true" className="block text-xs text-[var(--color-muted)]">
+              Getting captions…
+            </span>
+          )}
           {alreadySaved && !state && (
             <span className="block text-xs font-bold text-[var(--color-text)]">Already saved</span>
           )}

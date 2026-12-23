@@ -69,6 +69,7 @@ export default function ImportSaves() {
   const stopRef = useRef(false)
   const mountedRef = useRef(true)
   const readRef = useRef(0)
+  const readingRef = useRef(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const summaryRef = useRef<HTMLHeadingElement>(null)
 
@@ -117,17 +118,23 @@ export default function ImportSaves() {
   })
   const previews = new Map<string, VideoPreview>()
   for (const q of previewQueries) for (const p of q.data ?? []) previews.set(p.video_id, p)
+  /** One preview query per page, so a row's query is its page's. */
+  const captionsPending = (index: number) => previewQueries[Math.floor(index / PAGE_SIZE)]?.isPending
 
   const selected = picked.filter((id) => !inLibrary.has(id))
 
   const onFile = async (file: File | undefined) => {
     if (!file || runningRef.current) return
     const read = ++readRef.current
+    readingRef.current = true
     setReading(true)
     setProblem(null)
     const result = await readExportFile(file)
     if (read !== readRef.current) return
+    readingRef.current = false
     setReading(false)
+    // A run that began meanwhile keeps its list and its Stop key.
+    if (runningRef.current) return
     if (result.kind === 'problem') {
       setProblem(result.problem)
       return
@@ -148,8 +155,8 @@ export default function ImportSaves() {
   }
 
   const start = async () => {
-    // A ref, not state: a second tap lands before React has re-rendered.
-    if (runningRef.current || !videos) return
+    // Refs, not state: a tap can land before React has re-rendered.
+    if (runningRef.current || readingRef.current || !videos) return
     const items = videos.filter((v) => selected.includes(v.videoId))
     if (items.length === 0) return
     runningRef.current = true
@@ -326,7 +333,7 @@ export default function ImportSaves() {
             )}
 
             <ul className="flex flex-col gap-2">
-              {visible.map((video) => {
+              {visible.map((video, index) => {
                 const checked = selected.includes(video.videoId)
                 const alreadySaved = inLibrary.has(video.videoId)
                 return (
@@ -334,6 +341,7 @@ export default function ImportSaves() {
                     key={video.videoId}
                     video={video}
                     preview={previews.get(video.videoId)}
+                    captionsPending={captionsPending(index)}
                     checked={checked}
                     alreadySaved={alreadySaved}
                     disabled={running || alreadySaved || (!checked && selected.length >= MAX_PICKS)}
@@ -375,7 +383,7 @@ export default function ImportSaves() {
                   <SpringButton
                     fullWidth
                     variant="primary" className="px-4 py-2.5"
-                    disabled={library.isPending}
+                    disabled={library.isPending || reading}
                     onClick={() => void start()}
                   >
                     Import {selected.length} {selected.length === 1 ? 'recipe' : 'recipes'}
