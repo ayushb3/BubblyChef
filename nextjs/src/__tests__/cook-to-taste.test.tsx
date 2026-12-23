@@ -112,7 +112,7 @@ describe('to-taste seasoning line (#756)', () => {
           expiredDismissed
           onDismissExpired={jest.fn()}
         />
-        <CookDeductionSummary summary={summariseDeductions(proposal, {})} mode="confirm" />
+        <CookDeductionSummary summary={summariseDeductions(proposal, {})} />
       </>,
     )
 

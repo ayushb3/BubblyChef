@@ -152,8 +152,8 @@ export default function RecipeBook({
   // this can't resurrect an ended session — but that alone isn't enough to
   // avoid auto-opening the guided flow for a cook the user never guided:
   // only `startGuidedCookSession` (called from `handleOpenGuidedCook` below)
-  // ever arms this record, so a chat-started cook (which only calls
-  // `startCookSession`) never has one to find here (PR #475 code review).
+  // (and the `/recipes/[id]/cook` route) ever arms this record (PR #475 code
+  // review).
   useEffect(() => {
     if (resumeCheckedRef.current) return
     if (recipes.length === 0) return
