@@ -11,16 +11,32 @@ stored "Vegetarian"). See `workflows/recipe/nodes.py`'s
 this rule, and `workflows/chat/nodes.py`'s `format_dietary_context` for the
 prompt-text equivalent used in plain chat.
 
-A profile row that is missing, empty, or unreachable (DB error, RLS denial,
-etc.) degrades to "no stored preferences" and never raises — a dietary
-lookup failure must not break recipe generation or chat.
+`get_stored_dietary_preferences` never raises: a profile row that is missing,
+empty, or unreachable (DB error, RLS denial, etc.) degrades to "no stored
+preferences". A caller that has to tell an unreadable profile from an empty one
+uses `read_stored_profile`, which raises.
 """
 
 import logging
+from typing import Any
 
 from bubbly_chef.repository.supabase_repo import get_repository
 
 logger = logging.getLogger(__name__)
+
+
+async def read_stored_profile(user_id: str) -> dict[str, Any] | None:
+    """The user's profile row, or None when there is none. Raises if it can't be read."""
+    repo = await get_repository()
+    return await repo.get_profile(user_id)
+
+
+def dietary_preferences_from_profile(profile: dict[str, Any] | None) -> list[str]:
+    """`dietary_preferences` on an already-read profile row, or `[]` (no I/O)."""
+    prefs = profile.get("dietary_preferences") if profile else None
+    if not isinstance(prefs, list):
+        return []
+    return [str(p) for p in prefs if p]
 
 
 async def get_stored_dietary_preferences(user_id: str) -> list[str]:
@@ -32,16 +48,9 @@ async def get_stored_dietary_preferences(user_id: str) -> list[str]:
     if not user_id:
         return []
     try:
-        repo = await get_repository()
-        profile = await repo.get_profile(user_id)
+        profile = await read_stored_profile(user_id)
     except Exception as e:  # noqa: BLE001 — a profile lookup failure must degrade, not raise
         logger.warning("Could not fetch dietary preferences for %s: %s", user_id, e)
         return []
 
-    if not profile:
-        return []
-
-    prefs = profile.get("dietary_preferences")
-    if not isinstance(prefs, list):
-        return []
-    return [str(p) for p in prefs if p]
+    return dietary_preferences_from_profile(profile)
