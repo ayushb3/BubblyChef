@@ -67,7 +67,7 @@ const CONTROL_BASE =
 /** Issue #745 (signature): a dock control reads as a small keycap — ink edge,
  * 2px key shadow, sinks on press — inside its 44px hit area. */
 const KEY_FACE =
-  'inline-flex min-h-[32px] min-w-[32px] items-center justify-center rounded-full border-2 border-[color:var(--color-text)] bg-[var(--color-surface)] px-2.5 shadow-[0_2px_0_var(--color-text)] transition-transform duration-[60ms] group-active:translate-y-[1px] group-active:shadow-[0_1px_0_var(--color-text)] motion-reduce:transition-none motion-reduce:group-active:translate-y-0 motion-reduce:group-active:brightness-90'
+  'inline-flex min-h-[32px] min-w-[32px] items-center justify-center rounded-full border-2 border-[color:var(--color-outline)] bg-[var(--color-surface)] px-2.5 shadow-[0_2px_0_var(--color-outline)] transition-transform duration-[60ms] group-active:translate-y-[1px] group-active:shadow-[0_1px_0_var(--color-outline)] motion-reduce:transition-none motion-reduce:group-active:translate-y-0 motion-reduce:group-active:brightness-90'
 
 function TimerBadge({
   timer,
@@ -146,12 +146,12 @@ function TimerBadge({
         expanded
           ? 'flex items-center gap-2 rounded-full pl-3 pr-1 py-1 w-full min-w-0'
           : 'flex flex-shrink-0 items-center gap-2 rounded-full px-3 py-2'
-      } text-[color:var(--color-text)] ${
+      } ${isCompleted ? 'text-[color:var(--color-on-fill)]' : 'text-[color:var(--color-text)]'} ${
         isCompleted
-          ? 'border-2 border-solid border-[color:var(--color-text)] bg-[var(--color-primary)] shadow-[0_2px_0_var(--color-text)]'
+          ? 'border-2 border-solid border-[color:var(--color-outline)] bg-[var(--color-primary)] shadow-[0_2px_0_var(--color-outline)]'
           : isPaused
             ? HATCHED
-            : 'border-2 border-solid border-[color:var(--color-text)] bg-[var(--color-surface)] shadow-[0_2px_0_var(--color-text)]'
+            : 'border-2 border-solid border-[color:var(--color-outline)] bg-[var(--color-surface)] shadow-[0_2px_0_var(--color-outline)]'
       }`}
       // Not `role="status"` / a live region: the countdown text inside
       // changes every second, and a live region announces every change —
@@ -404,7 +404,7 @@ export default function TimerDock() {
             // shadow in the theme's primary-dark.
             style={{
               background: 'var(--color-bg)',
-              border: '2px solid var(--color-text)',
+              border: '2px solid var(--color-outline)',
               boxShadow: '3px 3px 0 var(--color-primary-dark)',
             }}
           >

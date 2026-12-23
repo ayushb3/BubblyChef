@@ -79,16 +79,13 @@ interface HeroHomeProps {
  */
 function Skeleton({
   className,
-  onColor = false,
 }: {
   className?: string
-  /** Sitting on top of a gradient card, where `--color-border` would disappear. */
-  onColor?: boolean
 }) {
   return (
     <span
       className={`block rounded animate-pulse motion-reduce:animate-none ${className ?? ''}`}
-      style={{ background: onColor ? 'rgb(255 255 255 / 0.45)' : 'var(--color-border)' }}
+      style={{ background: 'var(--color-border)' }}
       aria-hidden="true"
     />
   )
