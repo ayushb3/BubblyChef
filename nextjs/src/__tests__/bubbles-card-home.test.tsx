@@ -28,6 +28,16 @@ import { CATALOG } from '@/lib/kitchen/catalog'
 import type { ScanResult } from '@/types/scan'
 import type { Meal } from '@/types/meals'
 
+const track = jest.fn()
+jest.mock('@/lib/analytics/track', () => ({
+  track: (...a: unknown[]) => track(...a),
+  identifyUser: jest.fn(),
+  resetAnalyticsUser: jest.fn(),
+}))
+
+/** The `cook_finished` events sent so far, as their props. */
+const finishedCooks = () => track.mock.calls.filter(([e]) => e === 'cook_finished').map(([, props]) => props)
+
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ replace: jest.fn(), push: jest.fn(), refresh: jest.fn() }),
   useSearchParams: () => new URLSearchParams(''),
@@ -122,6 +132,7 @@ const originalFetch = global.fetch
 beforeEach(() => {
   window.localStorage.clear()
   window.sessionStorage.clear()
+  track.mockClear()
   fixClock(QUIET)
 })
 afterEach(() => {
@@ -159,6 +170,12 @@ describe('case 1: something in progress', () => {
     fireEvent.click(within(c).getByRole('button', { name: 'I finished it' }))
     await waitFor(() => expect(screen.queryByTestId('bubbles-card')).not.toBeInTheDocument())
     expect(getActiveCookSession()).toBeNull()
+    expect(finishedCooks()).toEqual([{ kind: 'recipe', target_id: 'r-lemon' }])
+    // No pantry write: nothing but reads left the page.
+    const writes = (global.fetch as jest.Mock).mock.calls.filter(
+      ([url, init]) => String(url).includes('/cook') && init?.method === 'POST',
+    )
+    expect(writes).toEqual([])
   })
 
   it('a meal cook-along picks up on the cook route and finishes with the meal session', async () => {
@@ -189,6 +206,7 @@ describe('case 1: something in progress', () => {
     )
     fireEvent.click(within(c).getByRole('button', { name: 'I finished it' }))
     await waitFor(() => expect(getActiveMealCookSession()).toBeNull())
+    expect(finishedCooks()).toEqual([{ kind: 'meal', target_id: 'm-1' }])
   })
 
   it('"I finished it" on a guided cook ends it in the scene too: the steam stops, no reload (#837)', async () => {
