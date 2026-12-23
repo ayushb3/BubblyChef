@@ -103,22 +103,22 @@ const renderToggle = () =>
       </ColorModeProvider>
     </ThemeProvider>,
   )
-const radio = (name: string) => screen.getByRole('radio', { name })
+const option = (name: string) => screen.getByRole('button', { name })
 
 describe('ColorModeProvider and ColorModeToggle', () => {
-  it('is a named group of three radios, Light checked by default', () => {
+  it('is a named group of three buttons, Light pressed by default', () => {
     osDark = true
     renderToggle()
     expect(screen.getByRole('group', { name: 'Light or dark mode' })).toBeInTheDocument()
-    expect(screen.getAllByRole('radio')).toHaveLength(3)
-    expect(radio('Light')).toBeChecked()
+    expect(screen.getAllByRole('button', { name: /^(Light|Dark|System)$/ })).toHaveLength(3)
+    expect(option('Light')).toHaveAttribute('aria-pressed', 'true')
     expect(html().getAttribute('data-mode')).toBe('light')
     expect(listeners.size).toBe(0)
   })
 
   it('applies and stores a choice, and restores it on the next mount', () => {
     const first = renderToggle()
-    fireEvent.click(radio('Dark'))
+    fireEvent.click(option('Dark'))
     expect(html().getAttribute('data-mode')).toBe('dark')
     expect(html().style.colorScheme).toBe('dark')
     expect(barColour()).toBe(darkThemeColors.sakura)
@@ -126,21 +126,21 @@ describe('ColorModeProvider and ColorModeToggle', () => {
 
     first.unmount()
     renderToggle()
-    expect(radio('Dark')).toBeChecked()
-    fireEvent.click(radio('Light'))
+    expect(option('Dark')).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(option('Light'))
     expect(html().getAttribute('data-mode')).toBe('light')
     expect(barColour()).toBe(pwaColors.themeColor)
   })
 
   it('follows the OS live only while System is chosen', () => {
     renderToggle()
-    fireEvent.click(radio('System'))
+    fireEvent.click(option('System'))
     setOs(true)
     expect(html().getAttribute('data-mode')).toBe('dark')
     setOs(false)
     expect(html().getAttribute('data-mode')).toBe('light')
 
-    fireEvent.click(radio('Dark'))
+    fireEvent.click(option('Dark'))
     expect(listeners.size).toBe(0)
     setOs(false)
     expect(html().getAttribute('data-mode')).toBe('dark')
@@ -148,7 +148,7 @@ describe('ColorModeProvider and ColorModeToggle', () => {
 
   it('updates the browser bar when the palette changes in dark', () => {
     renderToggle()
-    fireEvent.click(radio('Dark'))
+    fireEvent.click(option('Dark'))
     fireEvent.click(screen.getByRole('button', { name: 'bluebell' }))
     expect(barColour()).toBe(darkThemeColors.bluebell)
     expect(document.head.querySelectorAll('meta[name="theme-color"]')).toHaveLength(1)
@@ -159,8 +159,8 @@ describe('ColorModeProvider and ColorModeToggle', () => {
       throw new Error('full')
     })
     renderToggle()
-    fireEvent.click(radio('Dark'))
+    fireEvent.click(option('Dark'))
     expect(html().getAttribute('data-mode')).toBe('dark')
-    expect(radio('Dark')).toBeChecked()
+    expect(option('Dark')).toHaveAttribute('aria-pressed', 'true')
   })
 })

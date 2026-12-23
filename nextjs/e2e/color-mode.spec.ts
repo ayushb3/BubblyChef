@@ -17,10 +17,11 @@ const DARK_BG = 'rgb(31, 24, 32)'; // sakura dark --color-bg
 
 const bodyBg = (page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
 const mode = (page) => page.locator('html');
-const radio = (page, name) => page.getByRole('radio', { name });
-// The radio itself is visually hidden; a person taps its segment.
-const choose = (page, name) =>
-  page.locator('label').filter({ has: radio(page, name) }).click();
+const option = (page, name) =>
+  page.getByRole('group', { name: 'Light or dark mode' }).getByRole('button', { name });
+const expectChosen = (page, name) =>
+  expect(option(page, name)).toHaveAttribute('aria-pressed', 'true');
+const choose = (page, name) => option(page, name).click();
 
 test.describe('color mode: first paint', () => {
   test.use({ colorScheme: 'dark' });
@@ -56,13 +57,13 @@ for (const who of ['guest', 'signed-in user']) {
       await page.emulateMedia({ colorScheme: 'light' });
       await page.goto('/profile');
       await page.waitForLoadState('networkidle');
-      await expect(radio(page, 'Light')).toBeChecked();
+      await expectChosen(page, 'Light');
 
       await choose(page, 'Dark');
       await expect(mode(page)).toHaveAttribute('data-mode', 'dark');
       await page.reload();
       await page.waitForLoadState('networkidle');
-      await expect(radio(page, 'Dark')).toBeChecked();
+      await expectChosen(page, 'Dark');
       await expect.poll(() => bodyBg(page)).toBe(DARK_BG);
 
       // A chosen Light beats a dark OS.
@@ -70,7 +71,7 @@ for (const who of ['guest', 'signed-in user']) {
       await choose(page, 'Light');
       await page.reload();
       await page.waitForLoadState('networkidle');
-      await expect(radio(page, 'Light')).toBeChecked();
+      await expectChosen(page, 'Light');
       await expect.poll(() => bodyBg(page)).toBe(LIGHT_BG);
 
       await choose(page, 'System');
@@ -81,7 +82,7 @@ for (const who of ['guest', 'signed-in user']) {
       await expect(mode(page)).toHaveAttribute('data-mode', 'dark');
       await page.reload();
       await page.waitForLoadState('networkidle');
-      await expect(radio(page, 'System')).toBeChecked();
+      await expectChosen(page, 'System');
 
       expect(errors).toEqual([]);
     });
