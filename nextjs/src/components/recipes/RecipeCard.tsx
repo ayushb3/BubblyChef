@@ -69,6 +69,7 @@ export function compactPropsFromProposal(proposal: MealProposal): CompactCardPro
     dishes: proposal.dishes.map((dish) => dish.recipe.title ?? 'Untitled dish'),
     servings: proposal.servings,
     toBuy: proposal.missing_ingredients,
+    ...(proposal.allergies_unchecked ? { allergiesUnchecked: true } : {}),
   }
 }
 

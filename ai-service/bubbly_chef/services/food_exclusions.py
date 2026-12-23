@@ -9,9 +9,10 @@ Two profile fields with two very different strengths:
   a message that explicitly asks for one ("add cilantro on top") wins for that
   one reply (see `workflows/recipe/exclusions.py`).
 
-A profile row that is missing, unreachable, or has no such columns yet (the
-migration for them may not have run) degrades to "nothing stored" and never
-raises: an exclusions lookup failure must not break recipe generation or chat.
+A profile row that is missing or has no such columns yet (the migration for them
+may not have run) is "nothing stored". A profile that can't be read is also empty
+but `checked=False`, so the suggestion made without it says so. Neither raises: an
+exclusions lookup failure must not break recipe generation or chat.
 """
 
 import logging
@@ -31,6 +32,8 @@ class FoodExclusions:
 
     allergies: tuple[str, ...] = ()
     dislikes: tuple[str, ...] = ()
+    # False only when the profile read failed: empty then means unknown, not none.
+    checked: bool = True
 
 
 def _clean_list(raw: object) -> tuple[str, ...]:
@@ -54,9 +57,9 @@ def _clean_list(raw: object) -> tuple[str, ...]:
 async def get_stored_food_exclusions(user_id: str) -> FoodExclusions:
     """The user's saved allergies and dislikes, or an empty `FoodExclusions`.
 
-    Never raises. A failure (missing profile, unreachable DB, malformed or absent
-    column) is logged and treated as "the user has stored nothing". An entry that
-    is both an allergy and a dislike is an allergy only.
+    Never raises. A missing profile, or a malformed or absent column, is "the user
+    has stored nothing"; a failed read is logged and returns `checked=False`. An
+    entry that is both an allergy and a dislike is an allergy only.
     """
     if not user_id:
         return FoodExclusions()
@@ -65,7 +68,7 @@ async def get_stored_food_exclusions(user_id: str) -> FoodExclusions:
         profile = await repo.get_profile(user_id)
     except Exception as e:  # noqa: BLE001 — an exclusions lookup failure must degrade, not raise
         logger.warning("Could not fetch food exclusions for %s: %s", user_id, e)
-        return FoodExclusions()
+        return FoodExclusions(checked=False)
 
     return exclusions_from_profile(profile)
 

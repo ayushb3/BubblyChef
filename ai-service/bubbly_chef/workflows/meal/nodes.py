@@ -1081,9 +1081,8 @@ async def meal_options_stage(state: WorkflowState) -> WorkflowState:
     # Profile allergies and dislikes (#500) on every branch above, not just the one
     # that ran extraction: a fixed-main or follow-up turn builds its constraints
     # elsewhere. Idempotent where extraction already folded them in.
-    applied = apply_food_exclusions(
-        constraints, await get_stored_food_exclusions(user_id), input_text
-    )
+    stored_exclusions = await get_stored_food_exclusions(user_id)
+    applied = apply_food_exclusions(constraints, stored_exclusions, input_text)
     constraints = applied.constraints
     allergies = applied.allergies
     constraints_state = {
@@ -1370,7 +1369,8 @@ async def meal_options_stage(state: WorkflowState) -> WorkflowState:
         )
         assistant_message = f"Here's how I'd make {outline.name} a meal — pick your sides!"
     proposal = MealOptionsProposal(
-        options=options, servings=servings, constraints=constraints_echo, fixed_main=fixed_echo
+        options=options, servings=servings, constraints=constraints_echo, fixed_main=fixed_echo,
+        allergies_unchecked=not stored_exclusions.checked,
     )
     session_state = MealPlanSessionState(
         options=options,
@@ -1686,6 +1686,7 @@ async def meal_pick_stage(state: WorkflowState) -> WorkflowState:
         zip(option.dishes[first_generated:], expanded), start=first_generated
     ):
         recipe_card = _recipe_card_from_llm_result(llm_result, servings)
+        recipe_card.allergies_unchecked = not exclusions.checked
         meal_dishes.append(MealDish(role=dish_outline.role, position=position, recipe=recipe_card))
         dish_titles.append(recipe_card.title)
         if pantry_grounded:
@@ -1706,6 +1707,7 @@ async def meal_pick_stage(state: WorkflowState) -> WorkflowState:
         constraints=constraints_echo,
         dishes=meal_dishes,
         missing_ingredients=missing,
+        allergies_unchecked=not exclusions.checked,
     )
 
     # Names the dishes so the meal-ready pills have something concrete to
