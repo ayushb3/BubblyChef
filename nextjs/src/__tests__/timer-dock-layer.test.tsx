@@ -57,6 +57,7 @@ import GuidedCookFlow from '@/components/recipes/GuidedCookFlow'
 import TimerDock from '@/components/timers/TimerDock'
 import { TimerDockLayerProvider } from '@/components/timers/TimerDockLayer'
 import type { Recipe } from '@/components/recipes/RecipePage'
+import { setAskBubblesOpen } from '@/lib/ask-bubbles'
 import { CookingTimersProvider, useCookingTimers } from '@/lib/useCookingTimers'
 
 const RECIPE: Recipe = {
@@ -138,6 +139,17 @@ describe('TimerDock over guided cook (issue #657)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Back to step/i }))
     expect(screen.getByTestId('timer-dock')).toHaveAttribute('data-raised', 'true')
+  })
+
+  it('keeps the raised position over an open Ask Bubbles (#936)', () => {
+    render(<Harness />)
+    startTimer()
+    act(() => setAskBubblesOpen(true))
+    const dock = screen.getByTestId('timer-dock')
+    expect(dock.className).toContain('z-[9991]')
+    expect(dock.className).not.toContain('z-[61]')
+    expect(dock.style.bottom).toContain('96px')
+    act(() => setAskBubblesOpen(false))
   })
 
   it('drops back once guided cook unmounts', () => {

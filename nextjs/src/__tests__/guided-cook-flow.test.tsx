@@ -271,7 +271,7 @@ describe('GuidedCookFlow — done state', () => {
   })
 })
 
-describe('GuidedCookFlow — Ask Bubbly overlay', () => {
+describe('GuidedCookFlow — CookStepHelp', () => {
   it('"Ask Bubbly" button is present on a step card', () => {
     renderFlow()
     fireEvent.click(screen.getByTestId('guided-cook-next')) // skip prep → step 1

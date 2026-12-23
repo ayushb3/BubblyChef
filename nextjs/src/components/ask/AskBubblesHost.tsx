@@ -27,6 +27,7 @@ import { motion, useReducedMotion } from 'framer-motion'
 import { X } from '@phosphor-icons/react/dist/ssr'
 import ChatSurface from './ChatSurface'
 import { getFocusable } from '@/hooks/useModalFocusTrap'
+import { TIMER_DOCK_ID } from '@/components/timers/TimerDockLayer'
 import type { ChatLocation } from './chat-location'
 import {
   ASK_BUBBLES_PATH,
@@ -174,8 +175,8 @@ export default function AskBubblesHost() {
     return () => window.removeEventListener('click', onClick, true)
   }, [])
 
-  // Escape closes and Tab cycles inside the sheet (it is aria-modal, and the
-  // page under it is out of sight), unless a dialog inside the sheet (the
+  // Escape closes and Tab cycles the sheet's controls, then the timer dock's
+  // (it is aria-modal, and the page under it is out of sight), unless a dialog inside the sheet (the
   // cook sheet) is open: that one has its own trap and its own Escape. Not
   // `useModalFocusTrap`, whose document-level Escape would fire before the
   // nested sheet's and close both.
@@ -191,18 +192,26 @@ export default function AskBubblesHost() {
       }
       if (event.key !== 'Tab') return
       const focusables = getFocusable(panel)
+      const dock = document.getElementById(TIMER_DOCK_ID)
+      const dockControls = dock ? getFocusable(dock) : []
+      // With nothing to focus in the sheet, the sheet itself holds its place.
+      const sheet = focusables.length > 0 ? focusables : [panel]
+      const tail = dockControls.length > 0 ? dockControls : sheet
       const active = document.activeElement
-      if (focusables.length === 0) {
-        event.preventDefault()
-        panel.focus({ preventScroll: true })
-        return
+      const outside = !panel.contains(active) && !dock?.contains(active)
+      // Only the seams are moved by hand, whichever comes first in the DOM.
+      let next: HTMLElement | undefined
+      if (event.shiftKey) {
+        if (outside || active === sheet[0] || active === panel) next = tail[tail.length - 1]
+        else if (active === dockControls[0]) next = sheet[sheet.length - 1]
+      } else if (outside || active === tail[tail.length - 1]) {
+        next = sheet[0]
+      } else if (active === sheet[sheet.length - 1]) {
+        next = dockControls[0]
       }
-      const first = focusables[0]
-      const last = focusables[focusables.length - 1]
-      const outside = !panel.contains(active)
-      if (event.shiftKey ? active === first || active === panel || outside : active === last || outside) {
+      if (next) {
         event.preventDefault()
-        ;(event.shiftKey ? last : first).focus({ preventScroll: true })
+        next.focus({ preventScroll: true })
       }
     }
     window.addEventListener('keydown', onKey)
@@ -245,6 +254,9 @@ export default function AskBubblesHost() {
       role="dialog"
       aria-modal={open ? 'true' : undefined}
       aria-label="Ask Bubbles"
+      // The dock sits outside this element but is usable with it: own it, so
+      // aria-modal does not hide it from screen readers.
+      aria-owns={open ? TIMER_DOCK_ID : undefined}
       aria-hidden={open ? undefined : 'true'}
       tabIndex={-1}
       data-testid="ask-bubbles"
@@ -254,14 +266,20 @@ export default function AskBubblesHost() {
       onAnimationComplete={() => {
         if (!open) setClosing(false)
       }}
-      // Above the bottom nav (z-50) and the timer dock (z-40), and stopping at
-      // the dock's top so a running timer stays visible (issue #848).
-      className="fixed inset-x-0 top-0 z-[60] flex-col bg-[var(--color-bg)] outline-none"
+      // Full screen, above the bottom nav (z-50). While open, the timer dock
+      // moves to z-[61] at the bottom and the sheet pads its content clear of it
+      // (issues #848, #936). A nested dialog lifts the sheet over the dock, so
+      // the dock never covers the dialog's buttons.
+      className="fixed inset-x-0 top-0 z-[60] has-[[role=dialog]]:z-[62] flex-col bg-[var(--color-bg)] outline-none"
       // Shown while open and while the close animation plays; never takes a tap
       // once closing starts. React owns `display`, not the animation, so a closed
       // sheet can never sit invisible over the page and swallow its taps.
       style={{
-        bottom: 'var(--timer-dock-h, 0px)',
+        bottom: 0,
+        // The dock's height, plus the safe area it also sits above. min() keeps
+        // both at 0 with no timer (the dock is always taller than the inset).
+        paddingBottom:
+          'calc(var(--timer-dock-h, 0px) + min(var(--timer-dock-h, 0px), env(safe-area-inset-bottom, 0px)))',
         display: open || closing ? 'flex' : 'none',
         pointerEvents: open ? 'auto' : 'none',
       }}

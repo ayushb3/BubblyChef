@@ -49,7 +49,7 @@ export interface MealNowCardProps {
   onFinishRunning?: (step: StreamStep) => void
   disabled?: boolean
   /**
-   * Opens the per-dish Ask Bubbles overlay, pinned to this card's dish
+   * Opens the per-dish CookStepHelp, pinned to this card's dish
    * (issue #654 PR B). Rendered as a key on `active` and `upcoming` cards
    * only — `waiting` has no single dish to pin. Omitted entirely when this
    * prop is left out, so every existing render is unchanged.

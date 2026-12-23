@@ -1,5 +1,5 @@
 /**
- * Component tests for `AskBubblesOverlay` (issue #654 PR B, §4/§6 ui-ux of
+ * Component tests for `CookStepHelp` (issue #654 PR B, §4/§6 ui-ux of
  * `docs/plans/2026-09-29-issue-654-b-meal-amendments-contract.md`).
  *
  * Covers the pinned mode added in this PR:
@@ -33,7 +33,7 @@ jest.mock('framer-motion', () => ({
 }))
 
 import { useReducedMotion } from 'framer-motion'
-import AskBubblesOverlay, { type AskBubblesPin } from '@/components/cook/AskBubblesOverlay'
+import CookStepHelp, { type CookStepHelpPin } from '@/components/cook/CookStepHelp'
 import { streamChatMessage } from '@/lib/api/chat'
 
 const streamChatMessageMock = streamChatMessage as jest.Mock
@@ -83,17 +83,17 @@ function sendMessage(text: string) {
   fireEvent.click(screen.getByRole('button', { name: /send question/i }))
 }
 
-const PIN: AskBubblesPin = {
+const PIN: CookStepHelpPin = {
   recipe_id: 'dish-1',
   title: 'Creamy pasta',
   ingredients: ['200 g pasta', { name: 'cream', quantity: 150, unit: 'ml' }],
 }
 
-describe('AskBubblesOverlay — pinned mode', () => {
+describe('CookStepHelp — pinned mode', () => {
   it('sends context.cooking_recipe and a stable conversation_id across turns, reading the latest ingredients prop', async () => {
     queueResponse(baseResponse())
     const { rerender } = render(
-      <AskBubblesOverlay stepN={3} stepText='Stir in the cream' recipeTitle="Creamy pasta" onClose={jest.fn()} pinned={PIN} />,
+      <CookStepHelp stepN={3} stepText='Stir in the cream' recipeTitle="Creamy pasta" onClose={jest.fn()} pinned={PIN} />,
     )
 
     sendMessage('can I use yoghurt instead of cream?')
@@ -106,12 +106,12 @@ describe('AskBubblesOverlay — pinned mode', () => {
     const conversationId = firstRequest.conversation_id
 
     // Simulate the parent re-deriving `pinned.ingredients` after an amendment.
-    const updatedPin: AskBubblesPin = {
+    const updatedPin: CookStepHelpPin = {
       ...PIN,
       ingredients: [{ name: 'greek yoghurt', quantity: 150, unit: 'ml' }],
     }
     rerender(
-      <AskBubblesOverlay stepN={3} stepText='Stir in the cream' recipeTitle="Creamy pasta" onClose={jest.fn()} pinned={updatedPin} />,
+      <CookStepHelp stepN={3} stepText='Stir in the cream' recipeTitle="Creamy pasta" onClose={jest.fn()} pinned={updatedPin} />,
     )
 
     queueResponse(baseResponse())
@@ -124,7 +124,7 @@ describe('AskBubblesOverlay — pinned mode', () => {
 
   it('the header reads "Asking about ‹title›"', () => {
     render(
-      <AskBubblesOverlay stepN={1} stepText="text" recipeTitle="Creamy pasta" onClose={jest.fn()} pinned={PIN} />,
+      <CookStepHelp stepN={1} stepText="text" recipeTitle="Creamy pasta" onClose={jest.fn()} pinned={PIN} />,
     )
     expect(screen.getByText('Asking about Creamy pasta')).toBeInTheDocument()
   })
@@ -133,7 +133,7 @@ describe('AskBubblesOverlay — pinned mode', () => {
     const onApplyAmendment = jest.fn()
     queueResponse(baseResponse({ proposal: AMENDMENT_PROPOSAL, requires_review: true, next_action: 'review_proposal' }))
     render(
-      <AskBubblesOverlay
+      <CookStepHelp
         stepN={3}
         stepText="Stir in the cream"
         recipeTitle="Creamy pasta"
@@ -144,17 +144,17 @@ describe('AskBubblesOverlay — pinned mode', () => {
     )
     sendMessage('can I use yoghurt instead of cream?')
 
-    expect(screen.getByTestId('ask-bubbles-amendment-card')).toBeInTheDocument()
+    expect(screen.getByTestId('cook-step-help-amendment-card')).toBeInTheDocument()
     expect(screen.getByText('Swapped the cream for Greek yoghurt.')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByTestId('ask-bubbles-amendment-use'))
+    fireEvent.click(screen.getByTestId('cook-step-help-amendment-use'))
     expect(onApplyAmendment).toHaveBeenCalledTimes(1)
     expect(onApplyAmendment).toHaveBeenCalledWith({
       recipe_id: 'dish-1',
       ingredients: [{ name: 'greek yoghurt', quantity: 150, unit: 'ml', optional: false, notes: null }],
       change_summary: 'Swapped the cream for Greek yoghurt.',
     })
-    expect(screen.getByTestId('ask-bubbles-amendment-resolved')).toHaveTextContent(
+    expect(screen.getByTestId('cook-step-help-amendment-resolved')).toHaveTextContent(
       'Updated Creamy pasta. Your pantry update will use this.',
     )
   })
@@ -163,7 +163,7 @@ describe('AskBubblesOverlay — pinned mode', () => {
     const onApplyAmendment = jest.fn()
     queueResponse(baseResponse({ proposal: AMENDMENT_PROPOSAL, requires_review: true, next_action: 'review_proposal' }))
     render(
-      <AskBubblesOverlay
+      <CookStepHelp
         stepN={3}
         stepText="Stir in the cream"
         recipeTitle="Creamy pasta"
@@ -174,26 +174,26 @@ describe('AskBubblesOverlay — pinned mode', () => {
     )
     sendMessage('can I use yoghurt instead of cream?')
 
-    fireEvent.click(screen.getByTestId('ask-bubbles-amendment-keep'))
+    fireEvent.click(screen.getByTestId('cook-step-help-amendment-keep'))
     expect(onApplyAmendment).not.toHaveBeenCalled()
-    expect(screen.getByTestId('ask-bubbles-amendment-resolved')).toHaveTextContent('Kept the original ingredients.')
+    expect(screen.getByTestId('cook-step-help-amendment-resolved')).toHaveTextContent('Kept the original ingredients.')
   })
 
   it('only the latest amendment card is actionable', () => {
     queueResponse(baseResponse({ proposal: AMENDMENT_PROPOSAL, requires_review: true, next_action: 'review_proposal' }))
     render(
-      <AskBubblesOverlay stepN={3} stepText="Stir in the cream" recipeTitle="Creamy pasta" onClose={jest.fn()} pinned={PIN} />,
+      <CookStepHelp stepN={3} stepText="Stir in the cream" recipeTitle="Creamy pasta" onClose={jest.fn()} pinned={PIN} />,
     )
     sendMessage('can I use yoghurt instead of cream?')
-    expect(screen.getAllByTestId('ask-bubbles-amendment-card')).toHaveLength(1)
+    expect(screen.getAllByTestId('cook-step-help-amendment-card')).toHaveLength(1)
 
     const secondProposal = { ...AMENDMENT_PROPOSAL, change_summary: 'Halved the pasta.' }
     queueResponse(baseResponse({ proposal: secondProposal, requires_review: true, next_action: 'review_proposal' }))
     sendMessage('and can I use less pasta?')
 
     // Only one actionable card (the latest) — the older one's buttons are gone.
-    expect(screen.getAllByTestId('ask-bubbles-amendment-use')).toHaveLength(1)
-    expect(screen.getAllByTestId('ask-bubbles-amendment-keep')).toHaveLength(1)
+    expect(screen.getAllByTestId('cook-step-help-amendment-use')).toHaveLength(1)
+    expect(screen.getAllByTestId('cook-step-help-amendment-keep')).toHaveLength(1)
     // The older card's prompt text is still present, just with no buttons.
     expect(screen.getByText('Swapped the cream for Greek yoghurt.')).toBeInTheDocument()
     expect(screen.getByText('Halved the pasta.')).toBeInTheDocument()
@@ -215,7 +215,7 @@ describe('AskBubblesOverlay — pinned mode', () => {
       }),
     )
     render(
-      <AskBubblesOverlay
+      <CookStepHelp
         stepN={3}
         stepText="Stir in the cream"
         recipeTitle="Creamy pasta"
@@ -226,8 +226,8 @@ describe('AskBubblesOverlay — pinned mode', () => {
     )
     sendMessage('can I use yoghurt instead of cream?')
 
-    expect(screen.getByTestId('ask-bubbles-amendment-card')).toBeInTheDocument()
-    fireEvent.click(screen.getByTestId('ask-bubbles-amendment-use'))
+    expect(screen.getByTestId('cook-step-help-amendment-card')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('cook-step-help-amendment-use'))
     expect(onApplyAmendment).toHaveBeenCalledWith({
       recipe_id: 'dish-1',
       ingredients: [{ name: 'greek yoghurt', quantity: 150, unit: 'ml', optional: false, notes: null }],
@@ -247,48 +247,48 @@ describe('AskBubblesOverlay — pinned mode', () => {
       }),
     )
     render(
-      <AskBubblesOverlay stepN={3} stepText="Stir in the cream" recipeTitle="Creamy pasta" onClose={jest.fn()} pinned={PIN} />,
+      <CookStepHelp stepN={3} stepText="Stir in the cream" recipeTitle="Creamy pasta" onClose={jest.fn()} pinned={PIN} />,
     )
     sendMessage('can I use yoghurt instead of cream?')
 
-    expect(screen.queryByTestId('ask-bubbles-amendment-card')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('cook-step-help-amendment-card')).not.toBeInTheDocument()
   })
 
   it('disables the amendment card buttons while a later question is streaming', () => {
     queueResponse(baseResponse({ proposal: AMENDMENT_PROPOSAL, requires_review: true, next_action: 'review_proposal' }))
     render(
-      <AskBubblesOverlay stepN={3} stepText="Stir in the cream" recipeTitle="Creamy pasta" onClose={jest.fn()} pinned={PIN} />,
+      <CookStepHelp stepN={3} stepText="Stir in the cream" recipeTitle="Creamy pasta" onClose={jest.fn()} pinned={PIN} />,
     )
     sendMessage('can I use yoghurt instead of cream?')
-    expect(screen.getByTestId('ask-bubbles-amendment-use')).not.toBeDisabled()
+    expect(screen.getByTestId('cook-step-help-amendment-use')).not.toBeDisabled()
 
     // A second question that never resolves — still streaming.
     streamChatMessageMock.mockImplementationOnce(() => new Promise(() => {}))
     sendMessage('and what about the pasta amount?')
 
-    expect(screen.getByTestId('ask-bubbles-amendment-use')).toBeDisabled()
-    expect(screen.getByTestId('ask-bubbles-amendment-keep')).toBeDisabled()
+    expect(screen.getByTestId('cook-step-help-amendment-use')).toBeDisabled()
+    expect(screen.getByTestId('cook-step-help-amendment-keep')).toBeDisabled()
   })
 
   it('moves focus onto the resolved card, never dropping to body', () => {
     queueResponse(baseResponse({ proposal: AMENDMENT_PROPOSAL, requires_review: true, next_action: 'review_proposal' }))
     render(
-      <AskBubblesOverlay stepN={3} stepText="Stir in the cream" recipeTitle="Creamy pasta" onClose={jest.fn()} pinned={PIN} />,
+      <CookStepHelp stepN={3} stepText="Stir in the cream" recipeTitle="Creamy pasta" onClose={jest.fn()} pinned={PIN} />,
     )
     sendMessage('can I use yoghurt instead of cream?')
 
-    fireEvent.click(screen.getByTestId('ask-bubbles-amendment-use'))
-    expect(document.activeElement).toBe(screen.getByTestId('ask-bubbles-amendment-resolved'))
+    fireEvent.click(screen.getByTestId('cook-step-help-amendment-use'))
+    expect(document.activeElement).toBe(screen.getByTestId('cook-step-help-amendment-resolved'))
     expect(document.activeElement).not.toBe(document.body)
   })
 
   it('the amendment card is announced via role="status"', () => {
     queueResponse(baseResponse({ proposal: AMENDMENT_PROPOSAL, requires_review: true, next_action: 'review_proposal' }))
     render(
-      <AskBubblesOverlay stepN={3} stepText="Stir in the cream" recipeTitle="Creamy pasta" onClose={jest.fn()} pinned={PIN} />,
+      <CookStepHelp stepN={3} stepText="Stir in the cream" recipeTitle="Creamy pasta" onClose={jest.fn()} pinned={PIN} />,
     )
     sendMessage('can I use yoghurt instead of cream?')
-    expect(screen.getByTestId('ask-bubbles-amendment-card')).toHaveAttribute('role', 'status')
+    expect(screen.getByTestId('cook-step-help-amendment-card')).toHaveAttribute('role', 'status')
   })
 
   it('renders no card for a proposal whose recipe_id does not match the pin', () => {
@@ -300,16 +300,16 @@ describe('AskBubblesOverlay — pinned mode', () => {
       }),
     )
     render(
-      <AskBubblesOverlay stepN={3} stepText="Stir in the cream" recipeTitle="Creamy pasta" onClose={jest.fn()} pinned={PIN} />,
+      <CookStepHelp stepN={3} stepText="Stir in the cream" recipeTitle="Creamy pasta" onClose={jest.fn()} pinned={PIN} />,
     )
     sendMessage('can I use yoghurt instead of cream?')
 
-    expect(screen.queryByTestId('ask-bubbles-amendment-card')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('cook-step-help-amendment-card')).not.toBeInTheDocument()
   })
 })
 
 // Issue #672: a new turn scrolls the thread (only the thread) to the bottom.
-describe('AskBubblesOverlay — scrolls a new turn into view', () => {
+describe('CookStepHelp — scrolls a new turn into view', () => {
   interface ScrollCall {
     target: HTMLElement
     options: ScrollToOptions
@@ -343,7 +343,7 @@ describe('AskBubblesOverlay — scrolls a new turn into view', () => {
 
   function renderPinned() {
     render(
-      <AskBubblesOverlay stepN={3} stepText="Stir in the cream" recipeTitle="Creamy pasta" onClose={jest.fn()} pinned={PIN} />,
+      <CookStepHelp stepN={3} stepText="Stir in the cream" recipeTitle="Creamy pasta" onClose={jest.fn()} pinned={PIN} />,
     )
   }
 
@@ -355,7 +355,7 @@ describe('AskBubblesOverlay — scrolls a new turn into view', () => {
     expect(screen.getByText('Use this change')).toBeInTheDocument()
     expect(calls.length).toBeGreaterThan(0)
     const last = calls[calls.length - 1]
-    expect(last.target).toBe(screen.getByTestId('ask-bubbles-thread'))
+    expect(last.target).toBe(screen.getByTestId('cook-step-help-thread'))
     expect(last.options.behavior).toBe('smooth')
     expect(last.useThisChangeInDom).toBe(true)
   })
@@ -367,7 +367,7 @@ describe('AskBubblesOverlay — scrolls a new turn into view', () => {
     sendMessage('can I use yoghurt instead of cream?')
 
     const last = calls[calls.length - 1]
-    expect(last.target).toBe(screen.getByTestId('ask-bubbles-thread'))
+    expect(last.target).toBe(screen.getByTestId('cook-step-help-thread'))
     expect(last.options.behavior).toBe('auto')
   })
 
@@ -387,11 +387,11 @@ describe('AskBubblesOverlay — scrolls a new turn into view', () => {
   })
 })
 
-describe('AskBubblesOverlay — single-recipe cook context (#814)', () => {
+describe('CookStepHelp — single-recipe cook context (#814)', () => {
   it('cookContext + conversationId send the dish and the given id, with no amendment card', () => {
     queueResponse(baseResponse({ proposal: AMENDMENT_PROPOSAL, requires_review: true, next_action: 'review_proposal' }))
     render(
-      <AskBubblesOverlay
+      <CookStepHelp
         stepN={1}
         stepText="Boil the pasta"
         recipeTitle="Creamy pasta"
@@ -414,11 +414,11 @@ describe('AskBubblesOverlay — single-recipe cook context (#814)', () => {
     })
     expect(request.follow_up_chips).toBe(false)
     expect(screen.getByText('Asking about step 1')).toBeInTheDocument()
-    expect(screen.queryByTestId('ask-bubbles-amendment-card')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('cook-step-help-amendment-card')).not.toBeInTheDocument()
   })
 })
 
-describe('AskBubblesOverlay — meal constraints (#814)', () => {
+describe('CookStepHelp — meal constraints (#814)', () => {
   const CONSTRAINTS = {
     kitchen_limits: ['one pan'],
     exclusive_tags: ['pan'],
@@ -428,7 +428,7 @@ describe('AskBubblesOverlay — meal constraints (#814)', () => {
   it('sends the meal constraints as context.meal_constraints on every turn, next to the pin', () => {
     queueResponse(baseResponse())
     render(
-      <AskBubblesOverlay
+      <CookStepHelp
         stepN={1}
         stepText="text"
         recipeTitle="Creamy pasta"
@@ -452,18 +452,18 @@ describe('AskBubblesOverlay — meal constraints (#814)', () => {
   it('omits meal_constraints when none are given (a saved-recipe cook, or a meal planned without chat)', () => {
     queueResponse(baseResponse())
     render(
-      <AskBubblesOverlay stepN={1} stepText="text" recipeTitle="Creamy pasta" onClose={jest.fn()} pinned={PIN} />,
+      <CookStepHelp stepN={1} stepText="text" recipeTitle="Creamy pasta" onClose={jest.fn()} pinned={PIN} />,
     )
     sendMessage('can I use butter?')
     expect('meal_constraints' in streamChatMessageMock.mock.calls[0][0].context).toBe(false)
   })
 })
 
-describe('AskBubblesOverlay — unpinned mode (unchanged)', () => {
+describe('CookStepHelp — unpinned mode (unchanged)', () => {
   it('never mints a conversation id when unpinned', () => {
     const spy = jest.spyOn(crypto, 'randomUUID')
     queueResponse(baseResponse())
-    render(<AskBubblesOverlay stepN={1} stepText="Boil the pasta" recipeTitle="Creamy pasta" onClose={jest.fn()} />)
+    render(<CookStepHelp stepN={1} stepText="Boil the pasta" recipeTitle="Creamy pasta" onClose={jest.fn()} />)
     sendMessage('why al dente?')
     expect(spy).not.toHaveBeenCalled()
     spy.mockRestore()
@@ -471,7 +471,7 @@ describe('AskBubblesOverlay — unpinned mode (unchanged)', () => {
 
   it('sends conversation_id: null, no context, and follow_up_chips: false — no card ever renders', () => {
     queueResponse(baseResponse({ proposal: AMENDMENT_PROPOSAL, requires_review: true, next_action: 'review_proposal' }))
-    render(<AskBubblesOverlay stepN={1} stepText="Boil the pasta" recipeTitle="Creamy pasta" onClose={jest.fn()} />)
+    render(<CookStepHelp stepN={1} stepText="Boil the pasta" recipeTitle="Creamy pasta" onClose={jest.fn()} />)
     sendMessage('why al dente?')
 
     const request = streamChatMessageMock.mock.calls[0][0]
@@ -484,6 +484,6 @@ describe('AskBubblesOverlay — unpinned mode (unchanged)', () => {
     expect(screen.getByText('Asking about step 1')).toBeInTheDocument()
     // Even though the response carried a matching-shaped proposal, unpinned
     // mode never renders a card.
-    expect(screen.queryByTestId('ask-bubbles-amendment-card')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('cook-step-help-amendment-card')).not.toBeInTheDocument()
   })
 })
