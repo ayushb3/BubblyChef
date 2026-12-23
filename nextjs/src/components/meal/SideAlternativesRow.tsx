@@ -110,7 +110,7 @@ export default function SideAlternativesRow({
             type="button"
             onClick={onRetry}
             className="self-start min-h-[44px] px-4 rounded-full text-sm font-bold"
-            style={{ background: 'var(--color-primary)', color: 'var(--color-text)' }}
+            style={{ background: 'var(--color-primary)', color: 'var(--color-on-fill)' }}
           >
             Retry
           </button>

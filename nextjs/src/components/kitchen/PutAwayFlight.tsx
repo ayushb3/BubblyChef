@@ -167,7 +167,7 @@ export default function PutAwayFlight({ hops, onLanded, onDone }: PutAwayFlightP
             data-item-id={first.id}
             data-place={step.place}
             data-batch={batch ? 'true' : undefined}
-            className="pointer-events-none absolute top-0 left-0 flex h-7 w-7 items-center justify-center border-2 border-[color:var(--color-outline)] bg-[color:var(--color-surface)] text-[16px] leading-none shadow-[2px_2px_0_var(--color-text)]"
+            className="pointer-events-none absolute top-0 left-0 flex h-7 w-7 items-center justify-center border-2 border-[color:var(--color-outline)] bg-[color:var(--color-surface)] text-[16px] leading-none shadow-[2px_2px_0_var(--color-outline)]"
             initial={{ x: path.x[0] - half, y: path.y[0] - half }}
             animate={{
               x: path.x.map((v) => v - half),

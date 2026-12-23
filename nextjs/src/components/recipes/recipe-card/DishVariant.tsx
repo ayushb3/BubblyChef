@@ -112,12 +112,12 @@ export default function DishVariant({
       aria-label={`${title} — ${ROLE_LABEL[role]}`}
     >
       <div
-        className="flex items-center justify-between border-b-2 border-[var(--color-text)] px-3 py-2"
+        className="flex items-center justify-between border-b-2 border-[var(--color-outline)] px-3 py-2"
         style={{ background: dishPastel(role, sideIndex) }}
         data-testid="meal-dish-band"
       >
         <RoleTag role={role} testId="meal-dish-role" />
-        {minutes != null && minutes > 0 && <Minutes minutes={minutes} />}
+        {minutes != null && minutes > 0 && <Minutes minutes={minutes} className="text-[var(--color-on-fill)]" />}
       </div>
 
       <div className="flex flex-col gap-2 px-3 pt-2.5 pb-3">
@@ -188,7 +188,7 @@ export default function DishVariant({
                       <li key={i} className="flex items-start gap-3 text-sm">
                         <span
                           aria-hidden="true"
-                          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-[1.5px] border-[var(--color-text)] bg-[var(--color-surface)] text-xs font-extrabold"
+                          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-[1.5px] border-[var(--color-outline)] bg-[var(--color-surface)] text-xs font-extrabold"
                         >
                           {i + 1}
                         </span>

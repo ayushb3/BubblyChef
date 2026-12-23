@@ -47,7 +47,7 @@ export interface AnswerCardProps {
 
 const KEY = `${KEYCAP_LINK} cursor-pointer transition-transform duration-75 active:scale-[0.97] motion-reduce:transition-none`
 const ROW =
-  'flex w-full min-h-[64px] items-center gap-3 rounded-2xl border-2 border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2.5 text-left transition-transform duration-75 active:scale-[0.98] active:border-[var(--color-text)] motion-reduce:transition-none'
+  'flex w-full min-h-[64px] items-center gap-3 rounded-2xl border-2 border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2.5 text-left transition-transform duration-75 active:scale-[0.98] active:border-[var(--color-field-outline)] motion-reduce:transition-none'
 
 const KIND_EMOJI: Record<SuggestionPick['kind'], string> = {
   saved: '📖',
@@ -69,7 +69,7 @@ function PickBody({ pick, opening }: { pick: SuggestionPick; opening: boolean })
           </span>
           {pick.generated && (
             <span
-              className="shrink-0 rounded-full bg-[var(--color-accent)] px-2 py-0.5 text-[11px] leading-4 font-bold text-[color:var(--color-text)]"
+              className="shrink-0 rounded-full bg-[var(--color-accent)] px-2 py-0.5 text-[11px] leading-4 font-bold text-[color:var(--color-on-fill)]"
               data-testid="pick-generated-label"
             >
               New idea
@@ -174,7 +174,7 @@ export default function AnswerCard({
             <div className="flex flex-col gap-2">
               <button
                 type="button"
-                className={`${KEY} w-full bg-[var(--color-primary)]!`}
+                className={`${KEY} w-full bg-[var(--color-primary)]! text-[color:var(--color-on-fill)]!`}
                 onClick={onScan}
               >
                 📷 Scan a receipt

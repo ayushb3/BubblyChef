@@ -662,7 +662,7 @@ export default function MealDetailPage() {
         </p>
         <Link
           href="/recipes"
-          className="font-sans mt-2 px-6 py-2 rounded-full font-bold text-white text-sm"
+          className="font-sans mt-2 px-6 py-2 rounded-full font-bold text-[color:var(--color-on-primary)] text-sm"
           style={{ background: 'var(--color-primary)' }}
         >
           Back to Recipes
@@ -693,7 +693,8 @@ export default function MealDetailPage() {
 
             {meal.is_draft && (
               <SpringButton
-                className="px-4 py-2 rounded-full text-sm font-bold text-white active:scale-95 disabled:opacity-60"
+                ink="fill"
+                className="px-4 py-2 rounded-full text-sm font-bold active:scale-95 disabled:opacity-60"
                 style={{ background: 'var(--color-primary)' } as React.CSSProperties}
                 onClick={() => promoteMutation.mutate()}
                 disabled={promoteMutation.isPending || promoteMutation.isSuccess}
@@ -806,7 +807,8 @@ export default function MealDetailPage() {
           {!activeCookSession && (
             <div className="flex flex-col gap-2">
               <SpringButton
-                className="w-full py-3 rounded-full text-sm font-bold text-white active:scale-95 disabled:opacity-60"
+                ink="fill"
+                className="w-full py-3 rounded-full text-sm font-bold active:scale-95 disabled:opacity-60"
                 style={{ background: 'var(--color-primary)' } as React.CSSProperties}
                 onClick={handleStartCookingClick}
                 disabled={dishOpInFlight || stepsUpgrading}
@@ -836,7 +838,7 @@ export default function MealDetailPage() {
                     <button
                       type="button"
                       onClick={handleStartAnyway}
-                      className="min-h-[44px] px-4 rounded-full text-sm font-bold text-white"
+                      className="min-h-[44px] px-4 rounded-full text-sm font-bold text-[color:var(--color-on-primary)]"
                       style={{ background: 'var(--color-primary-dark)' }}
                     >
                       Start anyway
@@ -860,7 +862,7 @@ export default function MealDetailPage() {
                 type="button"
                 onClick={handleStartOverCooking}
                 className="min-h-[44px] px-4 rounded-full text-sm font-bold"
-                style={{ background: 'var(--color-primary)', color: 'var(--color-text)' }}
+                style={{ background: 'var(--color-primary)', color: 'var(--color-on-fill)' }}
               >
                 Start over
               </button>
@@ -880,7 +882,7 @@ export default function MealDetailPage() {
                   type="button"
                   onClick={handleResumeCooking}
                   className="min-h-[44px] px-4 rounded-full text-sm font-bold"
-                  style={{ background: 'var(--color-primary)', color: 'var(--color-text)' }}
+                  style={{ background: 'var(--color-primary)', color: 'var(--color-on-fill)' }}
                 >
                   Update pantry
                 </button>
@@ -909,7 +911,7 @@ export default function MealDetailPage() {
                   type="button"
                   onClick={handleResumeCooking}
                   className="min-h-[44px] px-4 rounded-full text-sm font-bold"
-                  style={{ background: 'var(--color-primary)', color: 'var(--color-text)' }}
+                  style={{ background: 'var(--color-primary)', color: 'var(--color-on-fill)' }}
                 >
                   Resume
                 </button>
@@ -1165,7 +1167,7 @@ function DishSection({
                   onClick={onConfirmRemove}
                   // controlsDisabled covers a pending remove and any swap/add in flight.
                   disabled={controlsDisabled}
-                  className="min-h-[44px] px-4 rounded-full text-xs font-bold text-white disabled:opacity-60"
+                  className="min-h-[44px] px-4 rounded-full text-xs font-bold text-[color:var(--color-on-primary)] disabled:opacity-60"
                   style={{ background: 'var(--color-coral)' }}
                 >
                   {removePending ? 'Removing…' : 'Remove'}
