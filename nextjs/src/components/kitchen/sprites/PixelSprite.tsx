@@ -6,19 +6,23 @@
  * Fills go through `style` because that is where a `var(--wall-ink)` works.
  */
 import { memo, useMemo } from 'react'
-import { rowsToPaths, type PixelPalette, type PixelRows } from '@/lib/kitchen/sprites/pixel'
+import { rimPath, rowsToPaths, type PixelPalette, type PixelRows } from '@/lib/kitchen/sprites/pixel'
 
 interface PixelSpriteProps {
   rows: PixelRows
   palette: PixelPalette
   x: number
   y: number
+  /** A light edge round the silhouette, shown in dark mode only (#921). */
+  rim?: boolean
 }
 
-function PixelSprite({ rows, palette, x, y }: PixelSpriteProps) {
+function PixelSprite({ rows, palette, x, y, rim = false }: PixelSpriteProps) {
   const paths = useMemo(() => rowsToPaths(rows, palette), [rows, palette])
+  const edge = useMemo(() => (rim ? rimPath(rows) : null), [rows, rim])
   return (
     <g transform={`translate(${x} ${y})`}>
+      {edge && <path data-wall-dark d={edge} style={{ fill: 'var(--wall-rim)' }} />}
       {paths.map((p) => (
         <path key={p.fill} d={p.d} style={{ fill: p.fill }} />
       ))}

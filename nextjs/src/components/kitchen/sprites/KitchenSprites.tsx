@@ -22,6 +22,13 @@ import { steppedTransition, useMotionConfig } from '@/lib/motion'
 import { WALL_H, WALL_W } from '@/lib/kitchen/slots'
 import type { PlacedSprite, PlacedTag } from '@/lib/kitchen/sprite-layout'
 
+/**
+ * Places whose sprites stand against the wall, where a dark outline vanishes at
+ * night and needs the light rim (#921). The fridge and freezer panels stay light
+ * enough on their own.
+ */
+export const RIMMED_PLACES: ReadonlySet<string> = new Set(['shelves', 'basket'])
+
 /** How faded a wilting item is once it has drooped. */
 export const WILT_OPACITY = 0.85
 
@@ -42,7 +49,13 @@ function WiltingSprite({ sprite, still }: { sprite: PlacedSprite; still: boolean
       animate={{ y: 0, opacity: WILT_OPACITY }}
       transition={reduced ? { duration: 0 } : steppedTransition(2, 360)}
     >
-      <PixelSprite rows={rows} palette={palette} x={sprite.x} y={sprite.y} />
+      <PixelSprite
+        rows={rows}
+        palette={palette}
+        x={sprite.x}
+        y={sprite.y}
+        rim={RIMMED_PLACES.has(sprite.place)}
+      />
     </motion.g>
   )
 }
@@ -66,7 +79,13 @@ export function KitchenSprites({
         const { rows, palette } = spriteArt(s.kind, false)
         return (
           <g key={s.key} data-testid="kitchen-sprite" data-place={s.place} data-kind={s.kind}>
-            <PixelSprite rows={rows} palette={palette} x={s.x} y={s.y} />
+            <PixelSprite
+              rows={rows}
+              palette={palette}
+              x={s.x}
+              y={s.y}
+              rim={RIMMED_PLACES.has(s.place)}
+            />
           </g>
         )
       })}
@@ -91,7 +110,7 @@ export function WiltTags({ tags }: { tags: readonly PlacedTag[] }) {
           data-item-id={t.id}
           aria-hidden="true"
           style={{ left: PCT(t.x, WALL_W), top: PCT(t.y, WALL_H) }}
-          className="font-pixel pointer-events-none absolute border-2 border-[color:var(--color-text)] bg-[#fff3c4] px-[5px] py-px text-[12px] leading-[15px] font-medium whitespace-nowrap text-[#7b5a00] shadow-[2px_2px_0_var(--color-text)]"
+          className="font-pixel pointer-events-none absolute border-2 border-[color:var(--color-outline)] bg-[color:var(--color-expiring)] px-[5px] py-px text-[12px] leading-[15px] font-medium whitespace-nowrap text-[color:var(--color-expiring-text)] shadow-[2px_2px_0_var(--color-outline)]"
         >
           {t.text}
         </span>
