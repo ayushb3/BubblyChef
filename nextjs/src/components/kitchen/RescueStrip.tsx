@@ -33,7 +33,7 @@ export default function RescueStrip({ items, focusItem, onUse }: RescueStripProp
             <li
               key={item.id}
               className="flex min-h-[52px] items-center gap-3 rounded-2xl border-2 bg-[var(--color-surface)] px-3 py-1.5"
-              style={{ borderColor: on ? 'var(--color-text)' : 'var(--color-border)' }}
+              style={{ borderColor: on ? 'var(--color-field-outline)' : 'var(--color-border)' }}
             >
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm leading-5 font-bold text-[color:var(--color-text)]">
@@ -53,8 +53,11 @@ export default function RescueStrip({ items, focusItem, onUse }: RescueStripProp
                 type="button"
                 aria-pressed={on}
                 aria-label={on ? `Show all picks, not just ${item.name}` : `Use the ${item.name}: show picks with it`}
-                className="min-h-11 shrink-0 cursor-pointer rounded-full border-2 border-[var(--color-text)] px-4 text-[13px] leading-[18px] font-extrabold text-[color:var(--color-text)] transition-transform duration-75 active:scale-[0.96] motion-reduce:transition-none"
-                style={{ background: on ? 'var(--color-primary)' : 'var(--color-surface)' }}
+                className="min-h-11 shrink-0 cursor-pointer rounded-full border-2 border-[var(--color-outline)] px-4 text-[13px] leading-[18px] font-extrabold text-[color:var(--color-text)] transition-transform duration-75 active:scale-[0.96] motion-reduce:transition-none"
+                style={{
+                  background: on ? 'var(--color-primary)' : 'var(--color-surface)',
+                  ...(on && { color: 'var(--color-on-fill)' }),
+                }}
                 onClick={() => onUse(on ? null : item)}
               >
                 {on ? 'Using' : 'Use this'}

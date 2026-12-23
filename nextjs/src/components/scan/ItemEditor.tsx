@@ -20,7 +20,7 @@ import { scanItemPlace, withScanPlace, type ScannedItemWithId } from '@/lib/scan
 import SpringButton from '@/components/ui/SpringButton'
 
 const FIELD =
-  'min-h-[44px] rounded-xl border-2 border-[color:var(--color-border)] bg-[var(--color-surface)] px-3 text-sm font-bold text-[color:var(--color-text)] transition-colors focus:border-[color:var(--color-text)] focus-visible:outline-none disabled:opacity-60'
+  'min-h-[44px] rounded-xl border-2 border-[color:var(--color-border)] bg-[var(--color-surface)] px-3 text-sm font-bold text-[color:var(--color-text)] transition-colors focus:border-[color:var(--color-outline)] focus-visible:outline-none disabled:opacity-60'
 
 export interface ItemEditorProps {
   item: ScannedItemWithId
@@ -95,10 +95,10 @@ export default function ItemEditor({
                 onChange(withScanPlace(item, p.key))
                 onPlaceChanged?.(p.key)
               }}
-              className={`min-h-[44px] rounded-full border-2 px-3.5 text-[13px] font-extrabold text-[color:var(--color-text)] transition-colors disabled:opacity-60 ${
+              className={`min-h-[44px] rounded-full border-2 px-3.5 text-[13px] font-extrabold transition-colors disabled:opacity-60 ${
                 on
-                  ? 'border-[color:var(--color-text)] bg-[var(--color-primary)]'
-                  : 'border-[color:var(--color-border)] bg-[var(--color-surface)]'
+                  ? 'border-[color:var(--color-outline)] bg-[var(--color-primary)] text-[color:var(--color-on-fill)]'
+                  : 'border-[color:var(--color-border)] bg-[var(--color-surface)] text-[color:var(--color-text)]'
               }`}
             >
               {p.label}

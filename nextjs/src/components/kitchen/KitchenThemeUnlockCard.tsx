@@ -43,7 +43,8 @@ export default function KitchenThemeUnlockCard({
           <div className="flex items-center gap-2 flex-shrink-0">
             <SpringButton
               onClick={onTryIt}
-              className="text-xs font-bold px-3 py-2 rounded-full text-white"
+              ink="fill"
+              className="text-xs font-bold px-3 py-2 rounded-full"
               style={{ background: 'var(--color-primary)' }}
             >
               Try it

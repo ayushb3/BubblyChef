@@ -81,7 +81,7 @@ export function ScanProcessingPanel({
         <img
           src={preview}
           alt="Receipt preview"
-          className="mb-4 max-h-48 w-full border-[3px] border-[var(--color-text)] bg-[var(--color-bg)] object-contain"
+          className="mb-4 max-h-48 w-full border-[3px] border-[var(--color-outline)] bg-[var(--color-bg)] object-contain"
         />
       )}
       <div className="flex justify-center mb-3">

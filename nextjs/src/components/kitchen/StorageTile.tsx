@@ -29,7 +29,7 @@ import { expiryTag, type ExpiryTag } from '@/lib/food-tag'
 import { formatAmount, titleCase } from '@/lib/format'
 import { matchRange, type StoredItem } from '@/lib/kitchen/places'
 
-const INK = 'var(--color-text)'
+const INK = 'var(--color-outline)'
 
 /** The pill's tag, only for food that needs using (expiring or expired). */
 function attentionTag(days: number | null): ExpiryTag | null {
@@ -245,8 +245,9 @@ export function StorageRow({
             aria-hidden="true"
             className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2"
             style={{
-              borderColor: INK,
+              borderColor: 'var(--color-field-outline)',
               background: select.selected ? 'var(--color-primary)' : 'var(--color-surface)',
+              ...(select.selected && { color: 'var(--color-on-fill)' }),
             }}
           >
             {select.selected && (

@@ -43,7 +43,7 @@ export interface BubblesCardProps {
 /** The options' look: outlined keys that fill the column, label to the left. */
 const OPTION_CLASS = `${KEYCAP_LINK} w-full justify-start! text-left whitespace-normal!`
 /** The primary: a link key in the theme's primary fill, label centred. */
-const PRIMARY_CLASS = `${KEYCAP_LINK} w-full bg-[var(--color-primary)]! whitespace-normal!`
+const PRIMARY_CLASS = `${KEYCAP_LINK} w-full bg-[var(--color-primary)]! text-[color:var(--color-on-fill)]! whitespace-normal!`
 
 function Key({
   action,

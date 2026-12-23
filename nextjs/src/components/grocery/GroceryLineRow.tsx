@@ -121,8 +121,9 @@ export default function GroceryLineRow({
           aria-hidden="true"
           className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2"
           style={{
-            borderColor: PIXEL_INK,
+            borderColor: 'var(--color-field-outline)',
             background: line.checked ? 'var(--color-primary)' : 'var(--color-surface)',
+            ...(line.checked && { color: 'var(--color-on-fill)' }),
           }}
         >
           {line.checked && (
@@ -212,7 +213,7 @@ export default function GroceryLineRow({
             aria-invalid={invalid || undefined}
             placeholder="Qty"
             className={`${FIELD} w-[84px] tabular-nums`}
-            style={{ borderColor: invalid ? 'var(--color-expired-text)' : PIXEL_INK }}
+            style={{ borderColor: invalid ? 'var(--color-expired-text)' : 'var(--color-field-outline)' }}
           />
           <input
             type="text"
@@ -223,17 +224,17 @@ export default function GroceryLineRow({
             placeholder="Unit"
             maxLength={20}
             className={`${FIELD} min-w-0 flex-1`}
-            style={{ borderColor: PIXEL_INK }}
+            style={{ borderColor: 'var(--color-field-outline)' }}
           />
           <button
             type="button"
             onClick={save}
             aria-label={`Save amount of ${name}`}
-            className={`flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-full border-2 font-extrabold shadow-[0_2px_0_var(--color-text)] active:translate-y-px ${FOCUS}`}
+            className={`flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-full border-2 font-extrabold shadow-[0_2px_0_var(--color-outline)] active:translate-y-px ${FOCUS}`}
             style={{
               borderColor: PIXEL_INK,
               background: 'var(--color-primary)',
-              color: 'var(--color-text)',
+              color: 'var(--color-on-fill)',
             }}
           >
             <span aria-hidden="true">✓</span>

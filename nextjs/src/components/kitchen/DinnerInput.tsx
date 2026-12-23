@@ -15,7 +15,6 @@
 
 import { useState, type FormEvent } from 'react'
 import SpringButton from '@/components/ui/SpringButton'
-import { PIXEL_INK } from '@/components/ui/PixelPanel'
 import { openAskBubbles } from '@/lib/ask-bubbles'
 
 const PROMPT = "What's for dinner?"
@@ -44,7 +43,7 @@ export default function DinnerInput() {
         enterKeyHint="send"
         autoComplete="off"
         className="min-h-[44px] min-w-0 flex-1 rounded-full border-2 bg-[var(--color-surface)] px-4 text-[14px] font-bold text-[color:var(--color-text)] placeholder:font-semibold placeholder:text-[color:var(--color-muted)]"
-        style={{ borderColor: PIXEL_INK }}
+        style={{ borderColor: 'var(--color-field-outline)' }}
       />
       <SpringButton
         type="submit"
