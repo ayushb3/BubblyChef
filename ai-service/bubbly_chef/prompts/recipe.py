@@ -83,6 +83,13 @@ ALLERGY_NEVER_TEMPLATE = (
     "one, leave it out and make the closest safe version."
 )
 
+# Stands in for the profile blocks when the saved profile can't be read (#964).
+DIETARY_UNCHECKED_TEMPLATE = (
+    "The user's saved allergies and diet could not be checked just now. If your reply "
+    "suggests or discusses food, say so in one short sentence and advise them to check "
+    "the ingredients against their allergies. Do not claim any dish is safe for them."
+)
+
 # Profile dislikes (issue #500). A preference: the user's message can override it.
 DISLIKES_TEMPLATE = (
     "The user dislikes: {dislikes}. Leave these out of what you suggest, unless "

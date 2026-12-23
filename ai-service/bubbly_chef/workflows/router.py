@@ -70,6 +70,7 @@ from bubbly_chef.workflows.chat.nodes import (
     cooking_help_response,
     detect_mode_suggestion,
     format_cooking_recipe_context,
+    format_dietary_context,
     format_history_context,
     general_chat_response,
     get_mode_prefix,
@@ -2621,6 +2622,8 @@ async def run_chat_workflow_streaming(
     history_context = format_history_context(classified_state)
     # Cook handoff — empty string unless a recipe is pinned for this conversation.
     recipe_context = format_cooking_recipe_context(classified_state)
+    # Saved allergies, diet and dislikes; never raises.
+    dietary_context = await format_dietary_context(classified_state)
 
     if intent == Intent.COOKING_HELP.value:
         system = (
@@ -2646,6 +2649,7 @@ async def run_chat_workflow_streaming(
         mode_prefix
         + system
         + pantry_context
+        + dietary_context
         + recipe_context
         + "\n\n"
         + history_context
