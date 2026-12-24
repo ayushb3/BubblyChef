@@ -248,3 +248,27 @@ describe('kitchen home toolbar (#748)', () => {
     expect(screen.queryByTestId('kitchen-meta-row')).not.toBeInTheDocument()
   })
 })
+
+describe('kitchen home has no chat box (#953)', () => {
+  const noChatBox = () =>
+    expect(screen.queryByRole('textbox', { name: "What's for dinner?" })).not.toBeInTheDocument()
+
+  it('while loading', () => {
+    global.fetch = jest.fn(() => new Promise<Response>(() => {})) as unknown as typeof fetch
+    renderHome()
+    noChatBox()
+  })
+
+  it.each([
+    ['with a stocked pantry', { items: [row('fridge')] }, 'ayush'],
+    ['with an empty pantry', { items: [] }, 'ayush'],
+    ['when the pantry fails to load', { pantryOk: false }, 'ayush'],
+    // A guest has no username or email, so the page passes its fallback name.
+    ['for a guest', { items: [] }, 'Bubbly'],
+  ])('%s', async (_state, mock, displayName) => {
+    mockFetch(mock)
+    render(wrap(<HeroHome displayName={displayName} />))
+    await screen.findByTestId('bubbles-card')
+    noChatBox()
+  })
+})
