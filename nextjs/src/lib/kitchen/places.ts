@@ -285,25 +285,20 @@ export interface StoredItem extends PlaceItem {
 export type ExpiryFacet = 'expiring' | 'expired'
 
 /**
- * The home address that opens the storage sheet (issue #750: the Pantry tab's
- * replacement). `/?place=fridge&view=list&expiry=expiring,expired` is the sheet
- * on the Fridge tab in List view with the expiry filter on; the page redirects
- * from the old `/pantry` addresses here, and in-app links into the pantry use it.
+ * The `/pantry` page's address (issue #952), optionally with its expiry filter on:
+ * `/pantry?expiry=expired`. For links that mean the whole pantry. A link that means
+ * one place still opens the kitchen's storage sheet: `/?place=fridge&view=list`
+ * (`HeroHome` reads it).
  */
-export function storageSheetHref({
-  place = 'fridge',
-  view = 'list',
-  expiry,
-}: {
-  place?: PlaceKey
-  view?: 'scene' | 'list'
-  /** Expiry facets to start with: `expiring`, `expired`. */
-  expiry?: readonly ExpiryFacet[]
-} = {}): string {
-  const params = new URLSearchParams({ place, view })
-  if (expiry && expiry.length > 0) params.set('expiry', expiry.join(','))
-  // `,` stays readable in the address bar.
-  return `/?${params.toString().replace(/%2C/g, ',')}`
+export function pantryHref({ expiry }: { expiry?: readonly ExpiryFacet[] } = {}): string {
+  return expiry && expiry.length > 0 ? `/pantry?expiry=${expiry.join(',')}` : '/pantry'
+}
+
+/** An `expiry` address param as facets; anything unknown is dropped. */
+export function parseExpiryParam(value: string | null | undefined): ExpiryFacet[] {
+  return (value ?? '')
+    .split(',')
+    .filter((v): v is ExpiryFacet => v === 'expiring' || v === 'expired')
 }
 
 /** The stored `pantry_items.location` a place saves: what "Add to the Freezer" writes. */

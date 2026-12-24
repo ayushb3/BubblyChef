@@ -6,7 +6,8 @@
  *  - Kitchen: the home, with the pixel kitchen.
  *  - Saved: the recipe library, imports and meals (renamed from Recipes,
  *    Decision 8; the address stays `/recipes`).
- *  - Pantry: the storage sheet's List over the kitchen (#750), unchanged.
+ *  - Pantry: every item, on its own page (`/pantry`, #952). Tapping a place in the
+ *    kitchen still opens the quick storage sheet there.
  *  - Ask Bubbles: the chat overlay over whatever page you are on. A button, not
  *    a link: it opens in place and resumes the last conversation.
  *
@@ -37,9 +38,6 @@ interface IconProps {
   weight?: 'fill' | 'regular' | 'bold'
   className?: string
 }
-
-/** Where the Pantry tab lands: the fridge's storage sheet, on its List (#750). */
-export const PANTRY_TAB_HREF = '/?place=fridge&view=list'
 
 const ITEM_CLASS =
   'relative flex min-h-[44px] flex-1 flex-col items-center justify-center gap-0.5 border-2 border-transparent py-1.5 text-xs font-bold text-[color:var(--color-text)]'
@@ -110,6 +108,8 @@ export default function BottomNav() {
   const kitchenActive = !askOpen && pathname === '/'
   const savedActive = !askOpen && (pathname.startsWith('/recipes') || pathname.startsWith('/meals'))
 
+  const pantryActive = !askOpen && pathname.startsWith('/pantry')
+
   return (
     <nav
       aria-label="Main"
@@ -122,8 +122,8 @@ export default function BottomNav() {
       <NavLink href="/recipes" active={savedActive} tourId="nav-recipes">
         <ItemFace icon={BookmarkSimple} label="Saved" active={savedActive} />
       </NavLink>
-      <NavLink href={PANTRY_TAB_HREF} active={false}>
-        <ItemFace icon={Package} label="Pantry" active={false} />
+      <NavLink href="/pantry" active={pantryActive}>
+        <ItemFace icon={Package} label="Pantry" active={pantryActive} />
       </NavLink>
       <button
         type="button"

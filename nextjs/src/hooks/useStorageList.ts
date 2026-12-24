@@ -54,6 +54,8 @@ export interface StorageNoticeState {
 export interface UseStorageListOptions<T extends StoredItem> {
   open?: boolean
   listShown: boolean
+  /** Only this place's rows are on screen (the page's place chip). A search still spans them all. */
+  place?: PlaceKey | null
   /** Every pantry row, in every place; `null` until loaded. */
   items: readonly T[] | null
   status: 'loading' | 'error' | 'ready'
@@ -74,6 +76,7 @@ export function plural(n: number, one: string, many: string): string {
 export function useStorageList<T extends StoredItem>({
   open = true,
   listShown,
+  place = null,
   items,
   status,
   today: todayProp,
@@ -136,6 +139,7 @@ export function useStorageList<T extends StoredItem>({
   const listRows = useMemo(
     () =>
       rows.filter((item) => {
+        if (place && placeForLocation(item.location) !== place) return false
         if (categoryFacet.length > 0 && !categoryFacet.includes(categoryHeading(item.category))) {
           return false
         }
@@ -145,7 +149,7 @@ export function useStorageList<T extends StoredItem>({
           expiryStatuses: expiryFacet as ('expiring' | 'expired')[],
         })
       }),
-    [rows, categoryFacet, expiryFacet, today],
+    [rows, place, categoryFacet, expiryFacet, today],
   )
   const filtersActive = categoryFacet.length > 0 || expiryFacet.length > 0
 

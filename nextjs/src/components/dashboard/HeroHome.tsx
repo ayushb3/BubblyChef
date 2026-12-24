@@ -7,6 +7,7 @@ import { kitchenEyebrow } from '@/lib/kitchen/eyebrow'
 import {
   PLACE_KEYS,
   kitchenStock,
+  parseExpiryParam,
   type ExpiryFacet,
   summarizePlaces,
   type PlaceKey,
@@ -212,7 +213,7 @@ export default function HeroHome({
   // the URL changes under a mounted home. `&expiry=expiring,expired` starts the
   // List with the expiry filter on (#750).
   // `?add=scan|type` opens the add sheet on that tab (#750: where the old
-  // /pantry?add= lands).
+  // /pantry?add= still lands).
   const searchParams = useSearchParams()
   const [sheet, setSheet] = useState<{
     place: PlaceKey
@@ -234,9 +235,7 @@ export default function HeroHome({
     setSheet({
       place: linkedPlace as PlaceKey,
       view: isStorageView(linkedView) ? linkedView : 'scene',
-      expiry: (linkedExpiry ?? '')
-        .split(',')
-        .filter((v): v is ExpiryFacet => v === 'expiring' || v === 'expired'),
+      expiry: parseExpiryParam(linkedExpiry),
     })
   }, [linkedPlace, linkedView, linkedExpiry])
   useEffect(() => {

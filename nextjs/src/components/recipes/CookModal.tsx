@@ -1,5 +1,6 @@
 'use client'
 
+import { notifyPantryChanged } from '@/lib/pantry-changed'
 import { openAskBubbles } from '@/lib/ask-bubbles'
 import React, { useState, useEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
@@ -235,7 +236,8 @@ export default function CookModal({
       const skippedNow = skippedDeductionNames(proposal, res?.deductions_skipped ?? [])
       queryClient.invalidateQueries({ queryKey: ['bubbles'] })
       // The deduction changed the pantry: refresh pantry-derived views (food tags, #784).
-      queryClient.invalidateQueries({ queryKey: ['pantry'] })
+      // Also tells the kitchen or pantry page under it (chat cooks from any screen).
+      notifyPantryChanged(queryClient)
       // #440 — the deduction just landed, so this cook session is over
       // regardless of which page/flow confirmed it. Recorded outside React
       // state because the non-draft branch below navigates to a fresh mount

@@ -10,6 +10,7 @@ import {
   type SetStateAction,
 } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { notifyPantryChanged } from '@/lib/pantry-changed'
 import { applyPantryProposal, rejectPantryProposal } from '@/lib/api/chat'
 import type {
   ChatMessage,
@@ -309,8 +310,9 @@ export function usePantryProposalCards(
         })
         // The apply route awards pantry_add bubbles server-side (#520).
         queryClient.invalidateQueries({ queryKey: ['bubbles'] })
-        // The approved proposal changed the pantry: refresh pantry-derived views (#784).
-        queryClient.invalidateQueries({ queryKey: ['pantry'] })
+        // The approved proposal changed the pantry: refresh pantry-derived views (#784),
+        // and the kitchen or pantry page the chat is open over, which keeps its own copy.
+        notifyPantryChanged(queryClient)
       } catch (err) {
         // Nothing is known to have applied: every pending row stays retryable.
         setProposalFailedNames((prev) => ({

@@ -8,10 +8,12 @@
  * (bulk edits, screen readers): one list item per food, one labelled button
  * (or checkbox) in it.
  *
- * Two exports, because the sheet fixes the toolbar above the scrolling body:
+ * Two parts, because the sheet fixes the toolbar above the scrolling body:
  *  - `StorageListToolbar`: the Category and Expiry filters and the Select key,
  *    or, in select mode, "3 selected", "Select all" and "Done";
- *  - `StorageListBody`: the sections, and the empty and no-match states.
+ *  - `StorageListBody`: the sections, and the empty and no-match states. The
+ *    `/pantry` page (issue #952) lays out the same pieces itself:
+ *    `StoragePlaceSection`, `StorageEmpty`, `StorageNoMatch`.
  *
  * Presentation only. The sheet owns the filters, the selection, and what a
  * resolve or a move does; this draws them. Rows are `StorageRow`.
@@ -27,6 +29,7 @@ import {
   categoryGroups,
   itemsInPlace,
   type KitchenStock,
+  type PlaceDef,
   type PlaceKey,
   type StoredItem,
 } from '@/lib/kitchen/places'
@@ -169,6 +172,130 @@ export function StorageListToolbar({
   )
 }
 
+/** No food anywhere. `action`: a key to add some, where the host has none in view. */
+export function StorageEmpty({ action }: { action?: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center gap-1 py-10 text-center text-[color:var(--color-text)]">
+      <div className="mb-2">
+        <BubblesMascot state="surprised" size={88} />
+      </div>
+      <p className="text-base font-bold">Your pantry is empty!</p>
+      <p className="text-sm font-semibold opacity-80">
+        Scan a receipt or add items to get started.
+      </p>
+      {action}
+    </div>
+  )
+}
+
+export function StorageNoMatch({ onClearFilters }: { onClearFilters: () => void }) {
+  return (
+    <div className="flex flex-col items-center gap-1 py-10 text-center text-[color:var(--color-text)]">
+      <p className="text-base font-bold">No items match your filters</p>
+      <p className="text-sm font-semibold opacity-80">Try different filters.</p>
+      <button
+        type="button"
+        onClick={onClearFilters}
+        className={`${pillButton} mt-3`}
+        style={{ borderColor: PIXEL_INK, background: 'var(--color-surface)' }}
+      >
+        Clear filters
+      </button>
+    </div>
+  )
+}
+
+export interface StoragePlaceSectionProps<T extends StoredItem> {
+  def: PlaceDef
+  /** The rows to list here. */
+  items: readonly T[]
+  /**
+   * Rows of this place the host shows in a block above instead (the `/pantry`
+   * page's "Use soon"). The heading counts them and says where they are.
+   */
+  liftedCount?: number
+  today: string
+  palette: WallPalette
+  stock?: KitchenStock | null
+  headingId: string
+  /** 3 inside a sheet (its title is the 2), 2 on a page. */
+  headingLevel?: 2 | 3
+  /** Where the heading sticks (a Tailwind `top-*` class). */
+  stickyTop?: string
+  sectionRef?: Ref<HTMLElement>
+  daysOf: (item: T) => number | null
+  rowProps: (item: T) => { select?: RowSelect; resolve?: RowResolve }
+  onOpen: (item: T) => void
+}
+
+/** One place: its sticky heading, then its items grouped by food category. */
+export function StoragePlaceSection<T extends StoredItem>({
+  def,
+  items,
+  liftedCount = 0,
+  today,
+  palette,
+  stock = null,
+  headingId,
+  headingLevel = 3,
+  stickyTop = 'top-0',
+  sectionRef,
+  daysOf,
+  rowProps,
+  onOpen,
+}: StoragePlaceSectionProps<T>) {
+  const groups = useMemo(() => categoryGroups(items, today), [items, today])
+  const PlaceHeading = headingLevel === 2 ? 'h2' : 'h3'
+  const GroupHeading = headingLevel === 2 ? 'h3' : 'h4'
+  return (
+    <section ref={sectionRef} aria-labelledby={headingId} data-place={def.key}>
+      <PlaceHeading
+        id={headingId}
+        className={`sticky ${stickyTop} z-[1] flex items-center gap-2 border-b-2 px-2 pt-2 pb-1.5 text-base leading-[22px] font-bold text-[color:var(--color-text)]`}
+        style={{ borderColor: PIXEL_INK, background: 'var(--color-bg)' }}
+      >
+        <span aria-hidden="true" className="flex h-6 w-6 shrink-0 items-center justify-center">
+          <PlaceSprite place={def.key} palette={palette} stock={stock} />
+        </span>
+        {def.label}{' '}
+        <span className="text-[13px] font-extrabold tabular-nums">{items.length + liftedCount}</span>
+        {liftedCount > 0 && items.length > 0 && (
+          <span className="ml-auto text-xs leading-4 font-bold tabular-nums">
+            <span className="sr-only">, </span>
+            {liftedCount} in Use soon
+          </span>
+        )}
+      </PlaceHeading>
+      {items.length === 0 ? (
+        <p className="px-2 py-3 text-sm font-semibold text-[color:var(--color-text)] opacity-80">
+          {liftedCount > 0
+            ? 'Everything here is in Use soon, above.'
+            : `Nothing in the ${def.label.toLowerCase()} yet.`}
+        </p>
+      ) : (
+        groups.map((g) => (
+          <div key={g.label}>
+            <GroupHeading className="px-2 pt-2.5 pb-1 text-xs leading-4 font-extrabold tracking-[0.04em] text-[color:var(--color-text)] uppercase">
+              {g.label} <span className="tabular-nums">{g.items.length}</span>
+            </GroupHeading>
+            <ul>
+              {g.items.map((item) => (
+                <StorageRow
+                  key={item.id}
+                  item={item}
+                  days={daysOf(item)}
+                  onOpen={() => onOpen(item)}
+                  {...rowProps(item)}
+                />
+              ))}
+            </ul>
+          </div>
+        ))
+      )}
+    </section>
+  )
+}
+
 export interface StorageListBodyProps<T extends StoredItem> {
   /** Every pantry row (for the empty state and the totals). */
   allItems: readonly T[]
@@ -203,45 +330,8 @@ export function StorageListBody<T extends StoredItem>({
   rowProps,
   onOpen,
 }: StorageListBodyProps<T>) {
-  const sections = useMemo(
-    () =>
-      PLACES.map((p) => {
-        const here = itemsInPlace(items, p.key)
-        return { def: p, count: here.length, groups: categoryGroups(here, today) }
-      }),
-    [items, today],
-  )
-
-  if (allItems.length === 0) {
-    return (
-      <div className="flex flex-col items-center gap-1 py-10 text-center text-[color:var(--color-text)]">
-        <div className="mb-2">
-          <BubblesMascot state="surprised" size={88} />
-        </div>
-        <p className="text-base font-bold">Your pantry is empty!</p>
-        <p className="text-sm font-semibold opacity-80">
-          Scan a receipt or add items to get started.
-        </p>
-      </div>
-    )
-  }
-
-  if (items.length === 0) {
-    return (
-      <div className="flex flex-col items-center gap-1 py-10 text-center text-[color:var(--color-text)]">
-        <p className="text-base font-bold">No items match your filters</p>
-        <p className="text-sm font-semibold opacity-80">Try different filters.</p>
-        <button
-          type="button"
-          onClick={onClearFilters}
-          className={`${pillButton} mt-3`}
-          style={{ borderColor: PIXEL_INK, background: 'var(--color-surface)' }}
-        >
-          Clear filters
-        </button>
-      </div>
-    )
-  }
+  if (allItems.length === 0) return <StorageEmpty />
+  if (items.length === 0) return <StorageNoMatch onClearFilters={onClearFilters} />
 
   return (
     <div className="flex flex-col">
@@ -251,52 +341,24 @@ export function StorageListBody<T extends StoredItem>({
           : `All ${allItems.length} items`}{' '}
         · soonest first in each group
       </p>
-      {sections.map(({ def, count, groups }) => {
+      {PLACES.map((def) => {
+        const here = itemsInPlace(items, def.key)
         // With a filter on, a place with nothing left would only be noise.
-        if (filtersActive && count === 0) return null
-        const headingId = `${idPrefix}-${def.key}`
+        if (filtersActive && here.length === 0) return null
         return (
-          <section
+          <StoragePlaceSection
             key={def.key}
-            ref={sectionRef(def.key)}
-            aria-labelledby={headingId}
-            data-place={def.key}
-          >
-            <h3
-              id={headingId}
-              className="sticky top-0 z-[1] flex items-center gap-2 border-b-2 px-2 pt-2 pb-1.5 text-base leading-[22px] font-bold text-[color:var(--color-text)]"
-              style={{ borderColor: PIXEL_INK, background: 'var(--color-bg)' }}
-            >
-              <span aria-hidden="true" className="flex h-6 w-6 shrink-0 items-center justify-center">
-                <PlaceSprite place={def.key} palette={palette} stock={stock} />
-              </span>
-              {def.label} <span className="text-[13px] font-extrabold tabular-nums">{count}</span>
-            </h3>
-            {count === 0 ? (
-              <p className="px-2 py-3 text-sm font-semibold text-[color:var(--color-text)] opacity-80">
-                Nothing in the {def.label.toLowerCase()} yet.
-              </p>
-            ) : (
-              groups.map((g) => (
-                <div key={g.label}>
-                  <h4 className="px-2 pt-2.5 pb-1 text-xs leading-4 font-extrabold tracking-[0.04em] text-[color:var(--color-text)] uppercase">
-                    {g.label} <span className="tabular-nums">{g.items.length}</span>
-                  </h4>
-                  <ul>
-                    {g.items.map((item) => (
-                      <StorageRow
-                        key={item.id}
-                        item={item}
-                        days={daysOf(item)}
-                        onOpen={() => onOpen(item)}
-                        {...rowProps(item)}
-                      />
-                    ))}
-                  </ul>
-                </div>
-              ))
-            )}
-          </section>
+            def={def}
+            items={here}
+            today={today}
+            palette={palette}
+            stock={stock}
+            headingId={`${idPrefix}-${def.key}`}
+            sectionRef={sectionRef(def.key)}
+            daysOf={daysOf}
+            rowProps={rowProps}
+            onOpen={onOpen}
+          />
         )
       })}
     </div>

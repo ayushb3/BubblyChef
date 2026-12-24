@@ -111,11 +111,11 @@ export function StorageSearchField({
   )
 }
 
-export function StorageLoading() {
+export function StorageLoading({ rows = 3 }: { rows?: number }) {
   return (
     <div role="status" className="flex flex-col gap-3 pt-2" aria-busy="true">
       <span className="sr-only">Loading your pantry</span>
-      {[0, 1, 2].map((n) => (
+      {Array.from({ length: rows }, (_, n) => (
         <span
           key={n}
           aria-hidden="true"
@@ -152,6 +152,7 @@ export function StorageSearchResults<T extends StoredItem>({
   palette,
   stock,
   idPrefix,
+  headingLevel = 3,
   daysOf,
   rowProps,
   onOpen,
@@ -161,10 +162,13 @@ export function StorageSearchResults<T extends StoredItem>({
   palette: WallPalette
   stock: KitchenStock | null
   idPrefix: string
+  /** 3 inside a sheet (its title is the 2), 2 on a page. */
+  headingLevel?: 2 | 3
   daysOf: (item: T) => number | null
   rowProps: (item: T) => { select?: RowSelect; resolve?: RowResolve }
   onOpen: (item: T) => void
 }) {
+  const PlaceHeading = headingLevel === 2 ? 'h2' : 'h3'
   const empty = results.groups.filter((g) => g.items.length === 0).map((g) => g.label)
   return (
     <div className="flex flex-col gap-2">
@@ -172,7 +176,7 @@ export function StorageSearchResults<T extends StoredItem>({
         .filter((g) => g.items.length > 0)
         .map((g) => (
           <section key={g.key} aria-labelledby={`${idPrefix}-${g.key}`}>
-            <h3
+            <PlaceHeading
               id={`${idPrefix}-${g.key}`}
               className="flex items-center gap-2 border-b-2 pt-2 pb-1.5 text-base leading-6 font-bold text-[color:var(--color-text)]"
               style={{ borderColor: PIXEL_INK }}
@@ -181,7 +185,7 @@ export function StorageSearchResults<T extends StoredItem>({
                 <PlaceSprite place={g.key} palette={palette} stock={stock} />
               </span>
               {g.label} <span className="tabular-nums">{g.items.length}</span>
-            </h3>
+            </PlaceHeading>
             <ul>
               {g.items.map((item) => (
                 <StorageRow

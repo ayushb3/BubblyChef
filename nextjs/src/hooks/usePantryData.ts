@@ -16,6 +16,7 @@
  *    failed read is "unknown", never "empty".
  *  - `reload()` re-reads behind what is on screen (no skeletons again);
  *    `pantryChanged()` does that and marks the caches that follow the pantry stale.
+ *    `retry()` is for a failed read: `status` is `loading` again until it answers.
  *  - `movePantry` / `resolvePantry` never throw: they say which ids went through.
  *    `setQuantity` rejects when it could not.
  *  - `alongside`: something the host reads together with the pantry on every load
@@ -62,12 +63,20 @@ export function usePantryData<X = never>({ alongside, onRead }: UsePantryDataOpt
   const [reloadTick, setReloadTick] = useState(0)
   const reload = useCallback(() => setReloadTick((n) => n + 1), [])
 
+  const retry = useCallback(() => {
+    setLoading(true)
+    reload()
+  }, [reload])
+
   const options = useRef({ alongside, onRead })
   useEffect(() => {
     options.current = { alongside, onRead }
   })
 
   useEffect(() => {
+    // Set once a newer read has started: this one's answer is older than what is on
+    // screen, and would bring back a row that was just used up or tossed.
+    let stale = false
     const fetchAll = async () => {
       try {
         const [pantryRes, extra] = await Promise.all([
@@ -76,6 +85,7 @@ export function usePantryData<X = never>({ alongside, onRead }: UsePantryDataOpt
         ])
         const pantryData = pantryRes.ok ? await pantryRes.json() : { items: [], total_count: 0 }
 
+        if (stale) return
         const allItems: EnrichedPantryItem[] = pantryData.items ?? []
         // #525 — Bubbles goes "worried" when there's expired food sitting
         // unused (still has quantity) rather than already used up or cleared.
@@ -91,11 +101,16 @@ export function usePantryData<X = never>({ alongside, onRead }: UsePantryDataOpt
       } catch {
         // silent
       } finally {
-        setLoading(false)
-        options.current.onRead?.()
+        if (!stale) {
+          setLoading(false)
+          options.current.onRead?.()
+        }
       }
     }
     fetchAll()
+    return () => {
+      stale = true
+    }
   }, [reloadTick])
 
   // "Used it" (#851): a row waiting out its undo window is hidden everywhere the
@@ -183,6 +198,7 @@ export function usePantryData<X = never>({ alongside, onRead }: UsePantryDataOpt
     loading,
     status,
     reload,
+    retry,
     pantryChanged,
     movePantry,
     resolvePantry,

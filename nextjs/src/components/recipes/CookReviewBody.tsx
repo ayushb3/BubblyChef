@@ -13,7 +13,7 @@
 
 import React from 'react'
 import { formatAmountText } from '@/lib/ingredient-amount'
-import { storageSheetHref } from '@/lib/kitchen/places'
+import { pantryHref } from '@/lib/kitchen/places'
 import type {
   CookProposal,
   CompoundSuggestion,
@@ -145,12 +145,12 @@ export function ExpiredIngredientsBanner({
         ))}
       </ul>
       <a
-        href={storageSheetHref({ expiry: ['expired'] })}
+        href={pantryHref({ expiry: ['expired'] })}
         className="text-[11px] font-bold underline"
         style={{ color: 'var(--color-primary-dark)' }}
-        aria-label="Go to your kitchen to clear expired items"
+        aria-label="Go to your pantry to clear expired items"
       >
-        Clear them in your kitchen →
+        Clear them in your pantry →
       </a>
     </div>
   )
