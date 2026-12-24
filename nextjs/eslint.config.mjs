@@ -11,8 +11,8 @@ const tokenGuard = require("./eslint-rules/token-guard.cjs");
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
-  // Issue #747 token guard: no inline `fontFamily` and no raw hex colour in
-  // components or routes. Faces come from the font classes (`font-sans`,
+  // Issue #747 token guard: no inline `fontFamily`, no raw hex colour and (issue
+  // #920) no light-only colour in components or routes. Faces come from the font classes (`font-sans`,
   // `font-pixel`), colours from the CSS variables in src/app/globals.css.
   {
     files: ["src/components/**/*.{ts,tsx}", "src/app/**/*.{ts,tsx}"],
@@ -20,6 +20,7 @@ const eslintConfig = defineConfig([
     rules: {
       "token-guard/no-inline-font-family": "error",
       "token-guard/no-raw-hex-colour": "error",
+      "token-guard/no-light-only-colour": "error",
     },
   },
   // The guard's allowlist. Keep it short and say why each entry is here.
@@ -40,6 +41,7 @@ const eslintConfig = defineConfig([
     rules: {
       "token-guard/no-inline-font-family": "off",
       "token-guard/no-raw-hex-colour": "off",
+      "token-guard/no-light-only-colour": "off",
     },
   },
   // Override default ignores of eslint-config-next.

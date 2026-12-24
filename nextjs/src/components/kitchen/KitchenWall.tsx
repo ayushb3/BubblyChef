@@ -153,6 +153,8 @@ function tagStyle(
 
 // Focus uses the app's global `:focus-visible` ring (ink, 2px, offset 2px). The
 // hover and pressed tints are the stepped feedback: no motion to turn off.
+// A translucent white flash reads on the day and the night wall alike.
+// eslint-disable-next-line token-guard/no-light-only-colour
 const HIT = 'absolute block cursor-pointer active:bg-white/25 hover:bg-white/15'
 
 /** The pixel-lettered tag: the world's own type (Pixelify), Nunito numerals. */

@@ -1,13 +1,19 @@
 /**
  * Token guard (issue #747, last ticket of Goal 3 / spec issue #739).
  *
- * Two rules that keep font faces and colours behind the design tokens in
+ * Three rules that keep font faces and colours behind the design tokens in
  * `src/app/globals.css`, so a new component can't quietly re-introduce the
  * ~136 inline `fontFamily` declarations and ~40 raw hex literals the token
  * sweep removed.
  *
  *   token-guard/no-inline-font-family   `fontFamily:` in a style object
  *   token-guard/no-raw-hex-colour       '#ffb5c5', 'text-[#ff9aa2]', 'var(--x, #fff)'
+ *   token-guard/no-light-only-colour  'bg-white', 'text-gray-500', 'rgba(0,0,0,.4)'
+ *
+ * The third (issue #920) keeps out colours that do not flip in dark mode. It
+ * reads string and template literals only, so comments are free. Not covered:
+ * the bare keywords `white` / `black` (SVG masks need them), `oklch()` and other
+ * colour functions, and class names assembled at runtime.
  *
  * Wired in `eslint.config.mjs`, scoped to `src/components` and `src/app`, with
  * the allowlist (tests, SVG sprite and brand art) written out there.
@@ -28,6 +34,35 @@ const HEX_COLOUR = /(?<![\w&/])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4}|
  */
 function isLikelyIssueReference(match, whole) {
   return /^#\d{3,4}$/.test(match) && whole.trim() !== match
+}
+
+// A Tailwind colour utility carrying white, black or a palette step. Variants
+// (`hover:`), opacity (`/60`) and `!` sit outside the match.
+const UTILITY =
+  '(?:bg|text|border(?:-[xytrblse])?|ring(?:-offset)?|outline|divide|from|via|to|fill|stroke|' +
+  'shadow|inset-shadow|inset-ring|drop-shadow|accent|caret|decoration|placeholder)'
+const PALETTE =
+  '(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|' +
+  'blue|indigo|violet|purple|fuchsia|pink|rose)'
+const LIGHT_ONLY_CLASS = new RegExp(
+  `(?<![A-Za-z0-9-])${UTILITY}-(?:(?:white|black|${PALETTE}-\\d{2,3})(?![\\w-])|\\[(?:white|black)\\])`,
+  'g',
+)
+
+// `_` may come before: it is the space in `shadow-[0_2px_0_rgba(0,0,0,0.2)]`.
+// `rgb(from var(--x) ...)` derives from a token, so it is left alone.
+const COLOUR_FUNCTION = /(?<![A-Za-z0-9-])(?:rgba?|hsla?)\((?!\s*from\s+var\()/g
+
+/** Calls `check(node, text)` for every string and template literal chunk. */
+function stringVisitors(check) {
+  return {
+    Literal(node) {
+      if (typeof node.value === 'string') check(node, node.value)
+    },
+    TemplateElement(node) {
+      check(node, node.value.cooked ?? node.value.raw)
+    },
+  }
 }
 
 function propertyName(node) {
@@ -83,14 +118,41 @@ const noRawHexColour = {
         context.report({ node, messageId: 'rawHex', data: { hex: found[0] } })
       }
     }
-    return {
-      Literal(node) {
-        if (typeof node.value === 'string') check(node, node.value)
-      },
-      TemplateElement(node) {
-        check(node, node.value.cooked ?? node.value.raw)
-      },
+    return stringVisitors(check)
+  },
+}
+
+const noLightOnlyColour = {
+  meta: {
+    type: 'problem',
+    docs: { description: 'Disallow colours that do not flip in dark mode; use the theme tokens.' },
+    schema: [],
+    messages: {
+      lightClass:
+        "'{{found}}' does not flip in dark mode. Use a token from globals.css, as in " +
+        '`bg-[var(--color-surface)]`: `--color-surface|paper` (cards, fields), ' +
+        '`--color-text|muted`, `--color-on-primary` (on a primary fill), `--color-on-fill` ' +
+        '(ink on a pastel fill), `--color-border|border-strong|field-outline|outline|hairline`, ' +
+        '`--color-backdrop`, or a signal set (`--color-error|success|warn|info|alert-*`).',
+      colourFunction:
+        "Literal '{{found}}...)' does not flip in dark mode. Use a token from globals.css: " +
+        '`var(--color-outline|hairline|backdrop|surface|text)`, `var(--shadow-soft|pop)`, or ' +
+        '`color-mix(in srgb, var(--color-...) 40%, transparent)`. A new colour is a new ' +
+        'token there, with a dark value.',
+    },
+  },
+  create(context) {
+    function check(node, text) {
+      for (const [messageId, pattern] of [
+        ['lightClass', LIGHT_ONLY_CLASS],
+        ['colourFunction', COLOUR_FUNCTION],
+      ]) {
+        for (const found of text.matchAll(pattern)) {
+          context.report({ node, messageId, data: { found: found[0] } })
+        }
+      }
     }
+    return stringVisitors(check)
   },
 }
 
@@ -99,5 +161,6 @@ module.exports = {
   rules: {
     'no-inline-font-family': noInlineFontFamily,
     'no-raw-hex-colour': noRawHexColour,
+    'no-light-only-colour': noLightOnlyColour,
   },
 }

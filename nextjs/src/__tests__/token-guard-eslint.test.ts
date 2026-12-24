@@ -81,6 +81,61 @@ ruleTester.run('token-guard/no-raw-hex-colour', guard.rules['no-raw-hex-colour']
   ],
 })
 
+const cls = (found: string) => ({ messageId: 'lightClass', data: { found } })
+const fn = (found: string) => ({ messageId: 'colourFunction', data: { found } })
+
+ruleTester.run('token-guard/no-light-only-colour', guard.rules['no-light-only-colour'], {
+  valid: [
+    { code: `const a = <p className="bg-[var(--color-surface)] text-[var(--color-on-fill)]/60" />` },
+    { code: `const a = <p className="bg-transparent text-current border-inherit fill-none" />` },
+    { code: `const a = <p className="whitespace-nowrap text-white-space bg-blackboard" />` },
+    { code: `const a = 'black beans, white rice and red-100 onions'` },
+    { code: `const a = <p style={{ color: 'currentColor', background: 'transparent' }} />` },
+    { code: `const a = 'color-mix(in srgb, var(--color-coral) 12%, transparent)'` },
+    { code: `const a = 'rgb(from var(--color-text) r g b / 40%)'` },
+    { code: `const a = 'toRgb(value) argb(1)'` },
+    // SVG mask paint is an attribute value, not a class.
+    { code: `const a = <rect fill="white" stroke="black" />` },
+    { code: `// bg-white rgba(0,0,0,0.4)\nconst a = <p>{/* text-black */}</p>` },
+  ],
+  invalid: [
+    { code: `const a = <p className="bg-white text-black" />`, errors: [cls('bg-white'), cls('text-black')] },
+    {
+      code: `const a = 'hover:bg-white/15 active:text-black dark:border-white'`,
+      errors: [cls('bg-white'), cls('text-black'), cls('border-white')],
+    },
+    { code: `const a = '!bg-white text-black!'`, errors: [cls('bg-white'), cls('text-black')] },
+    {
+      code: `const a = 'text-gray-500 bg-red-50/80 border-t-slate-200 ring-offset-rose-300'`,
+      errors: [
+        cls('text-gray-500'),
+        cls('bg-red-50'),
+        cls('border-t-slate-200'),
+        cls('ring-offset-rose-300'),
+      ],
+    },
+    {
+      code: `const a = 'border-x-white border-y-white border-r-white border-b-white border-l-white'`,
+      errors: 5,
+    },
+    {
+      code: `const a = 'ring-white outline-white divide-white from-white via-white to-black'`,
+      errors: 6,
+    },
+    {
+      code: `const a = 'fill-white stroke-black shadow-black/10 accent-white caret-black decoration-white placeholder-white'`,
+      errors: 7,
+    },
+    { code: "const a = `p-2 bg-white ${x}`", errors: [cls('bg-white')] },
+    { code: `const a = 'bg-[white]'`, errors: [cls('bg-[white]')] },
+    { code: `const a = 'bg-[rgba(0,0,0,0.4)]'`, errors: [fn('rgba(')] },
+    { code: `const a = 'shadow-[0_2px_0_rgb(0_0_0/0.2)]'`, errors: [fn('rgb(')] },
+    { code: `const a = <p style={{ background: 'rgb(255 255 255 / .45)' }} />`, errors: [fn('rgb(')] },
+    { code: `const a = <p style={{ color: 'hsl(0 0% 100%)' }} />`, errors: [fn('hsl(')] },
+    { code: "const a = `0 1px hsla(${h}, 0%, 0%, .2)`", errors: [fn('hsla(')] },
+  ],
+})
+
 // ---------------------------------------------------------------------------
 // The real config: which files the guard covers, and the allowlist.
 //
@@ -94,7 +149,13 @@ const ROOT = path.join(__dirname, '..', '..')
 const BAD_FONT = `export const FONT = { fontFamily: 'Nunito, sans-serif' }\n`
 const BAD_HEX = `export const COLOUR = { color: '#ff9aa2' }\n`
 
+const BAD_LIGHT = `export const CARD = 'bg-white shadow-[0_1px_rgba(0,0,0,0.2)]'\n`
+
 const PROBES: Record<string, string> = {
+  'src/components/ui/ProbeLight.tsx': BAD_LIGHT,
+  'src/app/probe-light/page.tsx': BAD_LIGHT,
+  'src/__tests__/probe-light.test.tsx': BAD_LIGHT,
+  'src/components/kitchen/LightSprite.tsx': BAD_LIGHT,
   'src/components/ui/Probe.tsx': BAD_FONT,
   'src/components/ui/ProbeHex.tsx': BAD_HEX,
   'src/app/probe/page.tsx': BAD_FONT + BAD_HEX,
@@ -102,7 +163,7 @@ const PROBES: Record<string, string> = {
   'src/components/ui/Probe.test.tsx': BAD_FONT + BAD_HEX,
   'src/components/kitchen/sprites/Pan.tsx': BAD_FONT + BAD_HEX,
   'src/components/kitchen/PanSprite.tsx': BAD_FONT + BAD_HEX,
-  'src/components/auth/GoogleGlyph.tsx': BAD_FONT + BAD_HEX,
+  'src/components/auth/GoogleGlyph.tsx': BAD_FONT + BAD_HEX + BAD_LIGHT.replace('CARD', 'GLYPH'),
   'src/lib/design-tokens.ts': BAD_FONT + BAD_HEX,
 }
 
@@ -148,6 +209,20 @@ describe('eslint.config.mjs wires the token guard (#747)', () => {
       'token-guard/no-inline-font-family',
       'token-guard/no-raw-hex-colour',
     ])
+  })
+
+  it('fails a light-only colour in components and routes', () => {
+    const twice = ['token-guard/no-light-only-colour', 'token-guard/no-light-only-colour']
+    expect(ids('src/components/ui/ProbeLight.tsx')).toEqual(twice)
+    expect(ids('src/app/probe-light/page.tsx')).toEqual(twice)
+    for (const hit of results['src/components/ui/ProbeLight.tsx']) {
+      expect(hit.message).toMatch(/var\(--color-/)
+    }
+  })
+
+  it('keeps the same allowlist for light-only colours', () => {
+    expect(ids('src/__tests__/probe-light.test.tsx')).toEqual([])
+    expect(ids('src/components/kitchen/LightSprite.tsx')).toEqual([])
   })
 
   it('tells the author what to use instead', () => {
