@@ -118,12 +118,24 @@ export const EXPORT_FILE = JSON.stringify({
   },
 });
 
-/** The answer to a CRUD route (`/api/...` on the app's own origin). */
-export function apiAnswer(url: URL, method: string): { status?: number; body: unknown } {
+/** The answer to a CRUD route (`/api/...` on the app's own origin); null for a write with no stub. */
+export function apiAnswer(url: URL, method: string, sent: string | null): { status?: number; body: unknown } | null {
   const p = url.pathname;
   if (p === '/api/pantry/expiring') return { body: { items: PANTRY.filter((i) => i.days_until_expiry <= 3), count: 4 } };
   if (p === '/api/pantry/bulk') return { status: 201, body: { count: 3, items: PANTRY.slice(0, 3) } };
   if (p.startsWith('/api/pantry/')) return { body: PANTRY[1] };
+  // The recipe page's ingredient tags: one of each, so all three are drawn.
+  if (p === '/api/ai/pantry/match-ingredients') {
+    const { ingredients } = JSON.parse(sent ?? '{}') as { ingredients: (string | { name: string })[] };
+    return {
+      body: {
+        matches: ingredients.map((line, i) => ({
+          name: typeof line === 'string' ? line : line.name,
+          status: ['have', 'low', 'missing'][i % 3], pantry_qty_available: 1, shortfall: 1,
+        })),
+      },
+    };
+  }
   if (p === '/api/pantry') return { body: { items: PANTRY, total_count: PANTRY.length, expiring_soon_count: 3, expired_count: 1 } };
   if (p === '/api/recipes/import/preview') {
     return { body: { previews: VIDEO_IDS.map((video_id) => ({ video_id, caption: 'Crispy rice with egg', author: 'made_up' })) } };
@@ -152,7 +164,7 @@ export function apiAnswer(url: URL, method: string): { status?: number; body: un
   if (p.endsWith('/steps/ensure')) return { body: { steps: R1.steps } };
   if (p.endsWith('meal-to-buy')) return { body: { items: ['cream'], meal_to_buy: ['cream'] } };
   if (p.startsWith('/api/ai/workflows/apply')) return { body: { success: true, applied_count: 2, failed_count: 0, errors: [] } };
-  return method === 'GET' ? { status: 404, body: {} } : { body: {} };
+  return method === 'GET' ? { status: 404, body: {} } : null;
 }
 
 // ── chat ────────────────────────────────────────────────────────────────────

@@ -9,9 +9,11 @@
  * colour-contrast rule (plus a placeholder check, which axe does not do) then
  * runs under all five app palettes and with no palette set.
  *
- * All data is made up (support/dark-audit-data.ts): CRUD routes, the AI service
- * and Supabase writes are answered in the browser, so no model is called and
- * nothing is changed on the shared test user. Only the session itself is real.
+ * All data is made up (support/dark-audit-data.ts): the app's API and the AI
+ * service are answered in the browser. It fails closed: an AI-service request or
+ * a write that no stub handles is aborted and fails the test, so no model is
+ * called and nothing is changed on the shared test user. Only the session itself
+ * and Supabase reads are real.
  *
  * AUDIT_SHOTS=<dir> also saves a screenshot per screen and axe's "incomplete"
  * list (text over images and gradients, which it cannot judge) for review.
@@ -33,10 +35,45 @@ const json = (body, status = 200) => ({
   body: JSON.stringify(body),
 });
 
+const AI_ORIGIN = new URL(process.env.AI_SERVICE_URL || `http://127.0.0.1:${process.env.AI_PORT || '8888'}`).origin;
+const isAi = (url) =>
+  url.origin === AI_ORIGIN || url.pathname === '/health/ai' || (url.pathname.startsWith('/v1/') && !url.hostname.endsWith('supabase.co'));
+
+// Per test (a worker runs one test at a time).
+let held = []; // stubbed chat streams left open
+let blocked = []; // requests no stub handled: method and path only
+let ending = false;
+
+// A service worker's own requests would slip past the routes.
+test.use({ serviceWorkers: 'block' });
+
+test.beforeEach(async ({ context }) => {
+  held = [];
+  blocked = [];
+  ending = false;
+  // Backstop behind every page stub. It is on the context, so it also outlives
+  // the fixture's page.unrouteAll() at teardown.
+  await context.route('**/*', (route) => {
+    const url = new URL(route.request().url());
+    const method = route.request().method();
+    if (!isAi(url) && ['GET', 'HEAD', 'OPTIONS'].includes(method)) return route.fallback();
+    blocked.push(`${method} ${url.pathname}`);
+    return route.abort();
+  });
+});
+
+test.afterEach(async () => {
+  // Abort held streams while the page is open: a request still pending when its
+  // handler is removed goes on to the network.
+  ending = true;
+  await Promise.all(held.map((route) => route.abort()));
+  expect(blocked, 'requests no stub handles (aborted)').toEqual([]);
+});
+
 async function stub(page, opts) {
   await page.route((u) => u.pathname.startsWith('/api/') && u.pathname !== '/api/health', (route) => {
-    const answer = apiAnswer(new URL(route.request().url()), route.request().method());
-    return route.fulfill(json(answer.body, answer.status));
+    const answer = apiAnswer(new URL(route.request().url()), route.request().method(), route.request().postData());
+    return answer ? route.fulfill(json(answer.body, answer.status)) : route.fallback();
   });
   // The AI service, on its own origin.
   await page.route((u) => u.pathname.startsWith('/v1/') && !u.hostname.endsWith('supabase.co'), (route) => {
@@ -47,19 +84,16 @@ async function stub(page, opts) {
     if (p === '/v1/chat/sessions') return route.fulfill(json({ sessions: [] }));
     if (p === '/v1/chat/stream') {
       // No reply configured: leave the request open, so the thread stays "thinking".
-      if (!opts.reply) return new Promise(() => {});
+      if (!opts.reply) return ending ? route.abort() : void held.push(route);
       const { conversation_id } = JSON.parse(request.postData() ?? '{}');
       return route.fulfill({ status: 200, contentType: 'text/event-stream', headers: { 'access-control-allow-origin': '*' }, body: replyStream(opts.reply, conversation_id ?? 'c1') });
     }
-    return route.fulfill(json({ success: true }));
+    return route.fallback();
   });
   await page.route('**/health/ai', (route) => route.fulfill(json({ ai_available: true, providers: [] })));
-  // Supabase: reads and the session are real, writes are swallowed.
-  await page.route((u) => u.hostname.endsWith('supabase.co') && u.pathname.startsWith('/rest/'), (route) =>
-    ['GET', 'HEAD', 'OPTIONS'].includes(route.request().method()) ? route.fallback() : route.fulfill(json({})),
-  );
+  // Supabase: reads and the session are real; a write reaches the backstop.
   await page.route('**/auth/v1/user**', async (route) => {
-    if (route.request().method() !== 'GET') return route.fulfill(json({}));
+    if (route.request().method() !== 'GET') return route.fallback();
     const response = await route.fetch();
     const user = await response.json().catch(() => null);
     if (!user?.id) return route.fulfill({ response });
@@ -103,16 +137,24 @@ async function scan(page) {
       if (ratio < 4.5) placeholders.push({ target: `placeholder "${el.placeholder}"`, why: ratio.toFixed(2) });
     }
     // axe gives no verdict on text near an overlap or a gradient ("incomplete"),
-    // which is a lot of a phone screen. Judge the text on screen a second way:
-    // its colour against the background colours of it and its ancestors.
+    // which is a lot of a phone screen. Judge the text a second way: its colour
+    // against the background colours of it and its ancestors. Text off screen is
+    // scrolled into view first, and the scroll positions put back afterwards.
+    const scrolled = new Map();
     const opaqueText = [];
     for (const el of root.querySelectorAll('*')) {
       const own = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent.trim()).join(' ').trim();
       if (!/[\p{L}\p{N}]/u.test(own) || el.closest('svg, :disabled, [aria-disabled="true"], .sr-only')) continue;
-      const box = el.getBoundingClientRect();
+      let box = el.getBoundingClientRect();
+      if (box.width < 2 || box.height < 2) continue;
+      if (box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight) {
+        for (let e = el.parentElement; e; e = e.parentElement) if (!scrolled.has(e)) scrolled.set(e, [e.scrollLeft, e.scrollTop]);
+        el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+        box = el.getBoundingClientRect();
+      }
       const x = box.left + box.width / 2;
       const y = box.top + box.height / 2;
-      if (box.width < 2 || box.height < 2 || x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
+      if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
       const hit = document.elementFromPoint(x, y);
       if (!hit || !(el.contains(hit) || hit.contains(el))) continue;
       const layers = [];
@@ -137,6 +179,7 @@ async function scan(page) {
       const large = size >= 24 || (size >= 18.66 && Number(style.fontWeight) >= 700);
       if (ratio < (large ? 3 : 4.5)) opaqueText.push({ target: `"${own.slice(0, 40)}"`, why: `${ratio.toFixed(2)}:1 (computed)` });
     }
+    for (const [e, [left, top]] of scrolled) e.scrollTo({ left, top, behavior: 'instant' });
 
     return { violations: [...nodes(result.violations), ...placeholders, ...opaqueText], incomplete: nodes(result.incomplete) };
   });
