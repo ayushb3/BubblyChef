@@ -5,8 +5,6 @@ export async function POST(request: Request) {
   // Forward the multipart form data directly to the AI service
   const formData = await request.formData()
   const file = formData.get('file')
-  const preprocess = formData.get('preprocess') ?? 'true'
-  const preprocessMode = formData.get('preprocess_mode') ?? 'auto'
 
   if (!file || !(file instanceof File)) {
     return NextResponse.json({ error: 'No file provided' }, { status: 400 })
@@ -16,10 +14,14 @@ export async function POST(request: Request) {
   const aiForm = new FormData()
   aiForm.append('file', file)
 
-  const params = new URLSearchParams({
-    preprocess: String(preprocess),
-    preprocess_mode: String(preprocessMode),
-  })
+  // Pass on only what the caller sent. The defaults belong to the AI service,
+  // which reads the photo as taken unless asked to preprocess it (issue #965).
+  const params = new URLSearchParams()
+  for (const name of ['preprocess', 'preprocess_mode']) {
+    const value = formData.get(name)
+    if (value !== null) params.set(name, String(value))
+  }
+  const query = params.size > 0 ? `?${params}` : ''
 
   // The upstream call can throw (AI service down, connection refused, DNS)
   // before any response exists. Hand the client a known code rather than
@@ -27,7 +29,7 @@ export async function POST(request: Request) {
   // message can name hosts and providers, so it is never forwarded.
   let res: Response
   try {
-    res = await aiProxyFetch(`/v1/scan/receipt?${params}`, {
+    res = await aiProxyFetch(`/v1/scan/receipt${query}`, {
       method: 'POST',
       body: aiForm,
       // Don't set Content-Type — fetch sets it with the boundary for FormData
