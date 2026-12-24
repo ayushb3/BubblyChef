@@ -9,7 +9,7 @@
       // The app's light / dark choice (lib/color-mode.ts). This page is static,
       // so it reads the same key itself; offline-page.test.ts keeps DEFAULT in step.
       ;(function () {
-        var DEFAULT = 'light'
+        var DEFAULT = 'system'
         var mode = null
         try { mode = localStorage.getItem('bubbly-color-mode') } catch (e) {}
         if (mode !== 'light' && mode !== 'dark' && mode !== 'system') mode = DEFAULT

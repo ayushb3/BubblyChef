@@ -168,9 +168,9 @@ re-drawing.
 
 1. **Product call, recorded as decided unless you object:** dark follows the
    system by default. Rejected: default light (would not fix the complaint).
-   Until the app surfaces and the kitchen are migrated (#920, #921) the shipped
-   default is Light, set by one constant in `nextjs/src/lib/color-mode.ts`. The
-   #922 change switches it to System, and #919 stays open until it does.
+   The default is System since #922, set by one constant in
+   `nextjs/src/lib/color-mode.ts` (repeated in `public/offline.html`). It is never
+   written to storage: only a choice made in Profile is kept.
 2. **Should dark be one palette or tinted per palette?** Plan says tinted per
    palette (five dark variants, one neutral base). Rejected: a single neutral
    dark, which would make the palette picker do nothing in dark. Costs about

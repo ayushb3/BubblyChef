@@ -24,8 +24,7 @@ function load(stored: string | null, osDark: boolean, storageThrows = false): st
 }
 
 describe('offline page colour mode', () => {
-  const fallback = (osDark: boolean) =>
-    DEFAULT_COLOR_MODE === 'system' ? (osDark ? 'dark' : 'light') : DEFAULT_COLOR_MODE
+  const fallback = (osDark: boolean) => (osDark ? 'dark' : 'light')
 
   it('follows a stored choice over the OS', () => {
     expect(load('dark', false)).toBe('dark')
@@ -35,6 +34,7 @@ describe('offline page colour mode', () => {
   })
 
   it('falls back to the app default with nothing, junk or no storage', () => {
+    expect(DEFAULT_COLOR_MODE).toBe('system')
     for (const osDark of [true, false]) {
       expect(load(null, osDark)).toBe(fallback(osDark))
       expect(load('neon', osDark)).toBe(fallback(osDark))

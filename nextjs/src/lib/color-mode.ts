@@ -13,10 +13,10 @@ export type ResolvedColorMode = 'light' | 'dark'
 export const COLOR_MODE_STORAGE_KEY = 'bubbly-color-mode'
 
 /**
- * Used when nothing valid is stored. `light` while dark mode is unfinished;
- * issue #922 changes this one line to `system`.
+ * Used when nothing valid is stored: follow the OS. Never written to storage, so
+ * only a choice made in Profile is kept. `public/offline.html` repeats it.
  */
-export const DEFAULT_COLOR_MODE: ColorMode = 'light'
+export const DEFAULT_COLOR_MODE: ColorMode = 'system'
 
 export const DARK_SCHEME_QUERY = '(prefers-color-scheme: dark)'
 
