@@ -17,6 +17,7 @@
 // declarations in this repo yet (issue #149). Do NOT fix here.
 import { test, expect } from './fixtures/auth';
 import { isAiServiceRoute } from './support/ai-routes';
+import { replyStream } from './support/dark-audit-data';
 
 const turns = Array.from({ length: 12 }, (_, i) => ({
   role: i % 2 === 0 ? 'user' : 'assistant',
@@ -285,4 +286,79 @@ test('an hours-long timer and two more still leave New Chat, the bell and X clea
     const newChat = await page.getByRole('button', { name: 'New Chat' }).boundingBox();
     expect(pill.x + pill.width, `at ${width}px`).toBeLessThanOrEqual(newChat.x);
   }
+});
+
+const replyWith = (page, key) =>
+  page.route('**/v1/chat/stream', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'text/event-stream',
+      body: replyStream(key, route.request().postDataJSON().conversation_id),
+    }),
+  );
+
+test('a recipe opened from the chat takes its place: Back returns to the page underneath', async ({ page }) => {
+  await setup(page);
+  const envelope = {
+    request_id: 'req-951',
+    workflow_id: '',
+    conversation_id: 'e2e-951',
+    intent: 'saved_recipe_lookup',
+    assistant_message: 'You have this saved.',
+    proposal: null,
+    confidence: { overall: 0.9 },
+    requires_review: false,
+    next_action: 'none',
+    metadata: { follow_ups_pending: false, saved_recipe_matches: [{ id: 'r1', title: 'Miso soup' }] },
+  };
+  await page.route('**/v1/chat/stream', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'text/event-stream',
+      body: `event: envelope\ndata: ${JSON.stringify({ type: 'envelope', data: envelope })}\n\n`,
+    }),
+  );
+  await page.goto('/profile');
+  await page.goto('/');
+  await openChat(page);
+  await box(page).fill('what have I saved');
+  await box(page).press('Enter');
+  await sheet(page).getByRole('link', { name: 'Open recipe' }).click();
+  await expect(page).toHaveURL(/\/recipes\/r\d/);
+  await expect(sheet(page)).toBeHidden();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/profile$/);
+});
+
+test('the cook sheet covers the tabs, and Back closes it with the chat', async ({ page }) => {
+  await setup(page);
+  await replyWith(page, 'card');
+  await page.route('**/api/recipes', (route) =>
+    route.request().method() === 'POST'
+      ? route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ id: 'r-951', title: 'x' }) })
+      : route.fallback(),
+  );
+  await page.route('**/api/ai/recipes/cook**', () => {}); // never answers: the sheet stays on its first stage
+  await page.goto('/');
+  await openChat(page);
+  await box(page).fill('a salad');
+  await box(page).press('Enter');
+  await sheet(page).getByRole('button', { name: 'I already made this' }).click();
+  const cook = sheet(page).getByRole('dialog');
+  await expect(cook).toBeVisible();
+  await settle(page);
+  // Nothing of the nav can be tapped through it.
+  const onTop = await page.evaluate(() => {
+    const b = document.querySelector('nav[aria-label="Main"]').getBoundingClientRect();
+    return Boolean(document.elementFromPoint(b.left + 40, b.top + 40).closest('nav[aria-label="Main"]'));
+  });
+  expect(onTop).toBe(false);
+
+  await page.goBack();
+  await expect(sheet(page)).toBeHidden();
+  await nav(page).getByRole('button', { name: 'Ask Bubbles' }).click();
+  await expect(sheet(page)).toBeVisible();
+  await expect(cook).toHaveCount(0);
 });

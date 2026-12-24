@@ -190,7 +190,7 @@ export default function AskBubblesHost() {
       if (!toChat) {
         const nav = document.getElementById(BOTTOM_NAV_ID)
         const ours = dialogRef.current?.contains(link.anchor) || nav?.contains(link.anchor)
-        if (!open || !ours) return
+        if (!open || !ours || link.anchor.getAttribute('aria-disabled') === 'true') return
       }
       // preventDefault only: the link's own onClick still runs (the bell
       // closes its dropdown, the storage sheet steps aside), and Next's Link
