@@ -233,6 +233,59 @@ class CookConfirmRequest(BaseModel):
     deductions: list[DeductionItem] = Field(
         description="Pantry deductions the user approved"
     )
+    cook_ref: str | None = Field(
+        default=None,
+        pattern=r"^[A-Za-z0-9-]{1,64}$",
+        description=(
+            "Made once per cook by the client and sent again on every retry of it, so a "
+            "repeat changes nothing (#966). Absent from older clients: applied every time."
+        ),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Exactly-once recipe cook (#966): what one confirm will do, written down before
+# it does it, so a retry can finish it instead of starting over.
+# ---------------------------------------------------------------------------
+
+RowChangeOutcome = Literal["done", "gone", "changed"]
+
+
+class PlannedDeduction(BaseModel):
+    """One pantry item the user approved a deduction from."""
+
+    pantry_item_id: str
+    expiry_date: str | None = Field(default=None, description="As it was when cooked")
+    refused: bool = Field(description="The item was gone, or its amount has no usable unit")
+
+
+class PlannedRowChange(BaseModel):
+    """What one pantry row will read afterwards, and the version it was planned from."""
+
+    pantry_item_id: str
+    seen_updated_at: str | None
+    quantity: float
+    quantity_base: float
+    unit_base: str | None
+    outcome: RowChangeOutcome | None = Field(default=None, description="None until attempted")
+
+
+class CookPlan(BaseModel):
+    deductions: list[PlannedDeduction]
+    changes: list[PlannedRowChange]
+
+
+class CookJournal(CookPlan):
+    """A recipe cook's entry in the operation ledger."""
+
+    status: Literal["claimed", "applied"] = "claimed"
+    cooked_at: datetime
+    leased_at: datetime | None = Field(
+        description="When the worker holding this last made progress; None once it gave up"
+    )
+    times_cooked_before: int | None = Field(
+        default=None, description="Written just before the recipe is counted"
+    )
 
 
 # ---------------------------------------------------------------------------

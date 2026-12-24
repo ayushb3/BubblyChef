@@ -7,11 +7,13 @@ Replaces SQLiteRepository. Uses supabase-py with the service_role key
 import logging
 import re
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from typing import Any, Literal, cast
 from uuid import UUID
 
+from postgrest.exceptions import APIError
 from postgrest.types import JSON
 from supabase import Client, create_client
 
@@ -25,7 +27,13 @@ from bubbly_chef.domain.normalizer import (
     normalize_to_base_unit,
     normalize_unit,
 )
-from bubbly_chef.models.cook import MealCookClaim
+from bubbly_chef.models.cook import (
+    CookPlan,
+    MealCookClaim,
+    PlannedDeduction,
+    PlannedRowChange,
+    RowChangeOutcome,
+)
 from bubbly_chef.models.pantry import FoodCategory, PantryItem, StorageLocation
 from bubbly_chef.models.recipe import RecipeCard
 from bubbly_chef.models.session import (
@@ -34,6 +42,7 @@ from bubbly_chef.models.session import (
     SessionContext,
     SessionMode,
 )
+from bubbly_chef.repository.operations import Operation, operation_id
 from bubbly_chef.services.concurrent_reads import gather_reads
 from bubbly_chef.tools.expiry import get_expiry_heuristics
 
@@ -209,6 +218,76 @@ def _as_rows(value: list[JSON]) -> list[dict[str, Any]]:
 _USED_UP_BASE_EPSILON = 1e-3
 # A base-unit remainder below this is float noise, not stock left to carry (#356).
 _LOT_EPSILON = 1e-6
+
+
+# Decimal places `pantry_items` keeps (00001, 00003). A planned value is rounded to
+# them first, so it can be compared with what the database hands back.
+_QUANTITY_PLACES = 2
+_QUANTITY_BASE_PLACES = 4
+# Postgres `unique_violation`: here, always "this id was already inserted".
+_UNIQUE_VIOLATION = "23505"
+# The operation ledger's name for a meal cook that a later one replaced (#966).
+_MEAL_COOK_INTENT = "meal_cook"
+_MEAL_CLAIM_ATTEMPTS = 5
+
+
+@dataclass(frozen=True)
+class _RowSpend:
+    """What taking an amount off one pantry row does to it."""
+
+    update: dict[str, Any]
+    overflow: float
+    food: str
+    base_unit: str | None
+
+
+def _spend_from_row(row: dict[str, Any], deduct_qty: float) -> _RowSpend | None:
+    """Take `deduct_qty` (base unit) off `row`, flooring at zero. Pure.
+
+    `None` when the row records no base quantity and none can be derived, so the
+    unit `deduct_qty` is in is unknown. See `SupabaseRepository._deduct_from_row`.
+    """
+    name = str(row.get("name") or "")
+    current_base = float(row["quantity_base"]) if row.get("quantity_base") is not None else None
+    current_qty = float(row["quantity"])
+
+    derived_unit_base: str | None = None
+    if current_base is None:
+        derived_base, derived_unit = normalize_to_base_unit(
+            # Normalized the same way cook_matcher normalizes a pantry name
+            # before calling this function. A raw name resolves to a
+            # different density than its normalized form, so deducting on
+            # the raw name would apply deduct_qty against a different base
+            # than the one it was computed from.
+            name=normalize_food_name(name).lower().strip(),
+            quantity=current_qty,
+            # A size the name states ("tomatoes 28 oz" as "1 can") is part of
+            # the unit, exactly as lots.lot_base reads it, so the deduction is
+            # in the same base the matcher worked out.
+            unit=effective_unit(name, str(row.get("unit") or "")),
+        )
+        if derived_base is None or derived_unit is None:
+            return None
+        # Persist the derived values alongside the deduction so the row
+        # stops needing this fallback on every subsequent cook.
+        current_base = derived_base
+        derived_unit_base = derived_unit
+
+    new_base = max(0.0, current_base - deduct_qty)
+    # Proportionally scale display quantity
+    ratio = new_base / current_base if current_base > 0 else 0.0
+    update: dict[str, Any] = {
+        "quantity": round(current_qty * ratio, 4),
+        "quantity_base": new_base,
+    }
+    if derived_unit_base is not None:
+        update["unit_base"] = derived_unit_base
+    return _RowSpend(
+        update=update,
+        overflow=max(0.0, deduct_qty - current_base),
+        food=lot_food_key(name),
+        base_unit=derived_unit_base or row.get("unit_base"),
+    )
 
 
 @dataclass(frozen=True)
@@ -1380,18 +1459,7 @@ class SupabaseRepository:
         """Spend `remainder` (in `base_unit`) on the other lots of `food`, fresh lots
         soonest-expiry first, expired lots only after them (#756)."""
         result = self.client.table("pantry_items").select("*").eq("user_id", user_id).execute()
-        lots: list[tuple[PantryItem, float]] = []
-        for row in _as_rows(result.data):
-            if not row.get("id") or str(row["id"]) == item_id:
-                continue
-            item = self._row_to_pantry_item(row)
-            if item.quantity <= 0 or lot_food_key(item.name) != food:
-                continue
-            qty, unit = lot_base(item)
-            if qty is None or qty <= 0 or unit != base_unit:
-                continue
-            lots.append((item, qty))
-        lots.sort(key=lambda lot: fresh_first_key(lot[0]))
+        lots = self._other_lots(_as_rows(result.data), item_id, food, base_unit)
         for item, qty in lots:
             if remainder <= _LOT_EPSILON:
                 return
@@ -1406,6 +1474,24 @@ class SupabaseRepository:
                 f"deduct_pantry_item: {remainder:g} {base_unit} of {food!r} asked for "
                 "beyond what all its lots hold; floored at zero"
             )
+
+    def _other_lots(
+        self, rows: Iterable[dict[str, Any]], item_id: str, food: str, base_unit: str
+    ) -> list[tuple[PantryItem, float]]:
+        """The other stocked lots of `food` in `base_unit`, in the order they are spent (#756)."""
+        lots: list[tuple[PantryItem, float]] = []
+        for row in rows:
+            if not row.get("id") or str(row["id"]) == item_id:
+                continue
+            item = self._row_to_pantry_item(row)
+            if item.quantity <= 0 or lot_food_key(item.name) != food:
+                continue
+            qty, unit = lot_base(item)
+            if qty is None or qty <= 0 or unit != base_unit:
+                continue
+            lots.append((item, qty))
+        lots.sort(key=lambda lot: fresh_first_key(lot[0]))
+        return lots
 
     async def _deduct_from_row(
         self, user_id: str, item_id: str, deduct_qty: float
@@ -1450,54 +1536,8 @@ class SupabaseRepository:
             return False, 0.0, "", None
 
         row = rows[0]
-        current_base = float(row["quantity_base"]) if row.get("quantity_base") is not None else None
-        current_qty = float(row["quantity"])
-
-        derived_unit_base: str | None = None
-        if current_base is None:
-            derived_base, derived_unit = normalize_to_base_unit(
-                # Normalized the same way cook_matcher normalizes a pantry name
-                # before calling this function. A raw name resolves to a
-                # different density than its normalized form, so deducting on
-                # the raw name would apply deduct_qty against a different base
-                # than the one it was computed from.
-                name=normalize_food_name(str(row.get("name") or "")).lower().strip(),
-                quantity=current_qty,
-                # A size the name states ("tomatoes 28 oz" as "1 can") is part of
-                # the unit, exactly as lots.lot_base reads it, so the deduction is
-                # in the same base the matcher worked out.
-                unit=effective_unit(str(row.get("name") or ""), str(row.get("unit") or "")),
-            )
-            if derived_base is not None and derived_unit is not None:
-                # Persist the derived values alongside the deduction so the row
-                # stops needing this fallback on every subsequent cook.
-                current_base = derived_base
-                derived_unit_base = derived_unit
-
-        if current_base is not None:
-            new_base = max(0.0, current_base - deduct_qty)
-            # Proportionally scale display quantity
-            ratio = new_base / current_base if current_base > 0 else 0.0
-            new_qty = round(current_qty * ratio, 4)
-            update: dict[str, Any] = {"quantity": new_qty, "quantity_base": new_base}
-            if derived_unit_base is not None:
-                update["unit_base"] = derived_unit_base
-            update_result = (
-                self.client.table("pantry_items")
-                .update(update)
-                .eq("id", item_id)
-                .eq("user_id", user_id)
-                .execute()
-            )
-            # An update that matched no row (the row was deleted between the
-            # read and the write) is a skip, not an applied deduction (#676).
-            return (
-                bool(_as_rows(update_result.data)),
-                max(0.0, deduct_qty - current_base),
-                lot_food_key(str(row.get("name") or "")),
-                derived_unit_base or row.get("unit_base"),
-            )
-        else:
+        spend = _spend_from_row(row, deduct_qty)
+        if spend is None:
             # Base units are neither recorded nor derivable for this row, so the
             # unit `deduct_qty` is expressed in is unknown. Deducting it from the
             # display quantity would only be correct if the two units happened to
@@ -1505,10 +1545,233 @@ class SupabaseRepository:
             # instead — an unchanged row is recoverable, a zeroed one is not.
             logger.warning(
                 f"deduct_pantry_item: skipping item {item_id} "
-                f"({row.get('name')!r} {current_qty} {row.get('unit')!r}) — "
+                f"({row.get('name')!r} {row.get('quantity')} {row.get('unit')!r}) — "
                 "no base unit recorded and none derivable, so the deduction unit is ambiguous"
             )
             return False, 0.0, "", None
+
+        update_result = (
+            self.client.table("pantry_items")
+            .update(spend.update)
+            .eq("id", item_id)
+            .eq("user_id", user_id)
+            .execute()
+        )
+        # An update that matched no row (the row was deleted between the
+        # read and the write) is a skip, not an applied deduction (#676).
+        return (
+            bool(_as_rows(update_result.data)),
+            spend.overflow,
+            spend.food,
+            spend.base_unit,
+        )
+
+    # =========================================================================
+    # Exactly-once cook confirm (#966): plan every row change first, write the
+    # plan down, then make each change only if the row is still as it was read.
+    # Driven by services/cook_confirm.py.
+    # =========================================================================
+
+    async def plan_pantry_deductions(self, user_id: str, totals: dict[str, float]) -> CookPlan:
+        """Work out what `deduct_pantry_item` would do for `totals`, writing nothing.
+
+        `totals` is one base-unit amount per pantry item. The result has at most
+        one change per row, however many deductions reach it.
+        """
+        result = self.client.table("pantry_items").select("*").eq("user_id", user_id).execute()
+        original = {str(r["id"]): r for r in _as_rows(result.data) if r.get("id")}
+        working = {row_id: dict(row) for row_id, row in original.items()}
+        touched: list[str] = []
+
+        def spend(row_id: str, qty: float) -> _RowSpend | None:
+            taken = _spend_from_row(working[row_id], qty)
+            if taken is not None:
+                working[row_id].update(
+                    taken.update,
+                    quantity=round(taken.update["quantity"], _QUANTITY_PLACES),
+                    quantity_base=round(taken.update["quantity_base"], _QUANTITY_BASE_PLACES),
+                )
+                if row_id not in touched:
+                    touched.append(row_id)
+            return taken
+
+        deductions: list[PlannedDeduction] = []
+        for item_id, qty in totals.items():
+            taken = spend(item_id, qty) if item_id in working else None
+            deductions.append(
+                PlannedDeduction(
+                    pantry_item_id=item_id,
+                    expiry_date=original.get(item_id, {}).get("expiry_date"),
+                    refused=taken is None,
+                )
+            )
+            if taken is None or taken.base_unit is None or taken.overflow <= _LOT_EPSILON:
+                continue
+            remainder = taken.overflow
+            for lot, held in self._other_lots(
+                working.values(), item_id, taken.food, taken.base_unit
+            ):
+                if remainder <= _LOT_EPSILON:
+                    break
+                take = min(remainder, held)
+                spend(str(lot.id), take)
+                remainder -= take
+
+        return CookPlan(
+            deductions=deductions,
+            changes=[
+                PlannedRowChange(
+                    pantry_item_id=row_id,
+                    seen_updated_at=original[row_id].get("updated_at"),
+                    quantity=float(working[row_id]["quantity"]),
+                    quantity_base=float(working[row_id]["quantity_base"]),
+                    unit_base=working[row_id].get("unit_base"),
+                )
+                for row_id in touched
+            ],
+        )
+
+    async def apply_planned_change(self, user_id: str, change: PlannedRowChange) -> RowChangeOutcome:
+        """Make one planned row change, at most once however often this is called.
+
+        The write only matches the row version the plan was made from
+        (`updated_at`, which a trigger moves on every update). When it matches
+        nothing the row is read again: already at the planned amounts means an
+        earlier attempt did it; anything else means someone changed the row in
+        between, and it is left alone rather than guessed at.
+        """
+        update_result = (
+            self.client.table("pantry_items")
+            .update(
+                {
+                    "quantity": change.quantity,
+                    "quantity_base": change.quantity_base,
+                    "unit_base": change.unit_base,
+                }
+            )
+            .eq("id", change.pantry_item_id)
+            .eq("user_id", user_id)
+            .eq("updated_at", change.seen_updated_at)
+            .execute()
+        )
+        if update_result.data:
+            return "done"
+        read_result = (
+            self.client.table("pantry_items")
+            .select("quantity, quantity_base")
+            .eq("id", change.pantry_item_id)
+            .eq("user_id", user_id)
+            .limit(1)
+            .execute()
+        )
+        rows = _as_rows(read_result.data)
+        if not rows:
+            return "gone"
+        now_base = rows[0].get("quantity_base")
+        landed = (
+            now_base is not None
+            and abs(float(now_base) - change.quantity_base) < _LOT_EPSILON
+            and abs(float(rows[0]["quantity"]) - change.quantity) < _LOT_EPSILON
+        )
+        return "done" if landed else "changed"
+
+    async def get_recipe_cook_count(
+        self, user_id: str, recipe_id: str
+    ) -> tuple[int, datetime | None] | None:
+        """`(times_cooked, last_cooked_at)`, or `None` when the recipe is gone."""
+        result = (
+            self.client.table("recipes")
+            .select("times_cooked, last_cooked_at")
+            .eq("id", recipe_id)
+            .eq("user_id", user_id)
+            .limit(1)
+            .execute()
+        )
+        rows = _as_rows(result.data)
+        if not rows:
+            return None
+        return (
+            int(rows[0].get("times_cooked") or 0),
+            _parse_meal_cook_timestamp(rows[0].get("last_cooked_at")),
+        )
+
+    async def count_recipe_cook(
+        self, user_id: str, recipe_id: str, times_cooked: int, cooked_at: datetime
+    ) -> bool:
+        """Add one to a recipe still at `times_cooked`; False when it has moved on."""
+        result = (
+            self.client.table("recipes")
+            .update({"times_cooked": times_cooked + 1, "last_cooked_at": cooked_at.isoformat()})
+            .eq("id", recipe_id)
+            .eq("user_id", user_id)
+            .eq("times_cooked", times_cooked)
+            .execute()
+        )
+        return bool(result.data)
+
+    # =========================================================================
+    # Operation ledger (#966), kept in ingestion_logs. See repository/operations.py.
+    # =========================================================================
+
+    async def create_operation(
+        self,
+        user_id: str,
+        op_id: str,
+        intent: str,
+        lease: str,
+        input_payload: dict[str, Any],
+        journal: dict[str, Any],
+    ) -> bool:
+        """Claim an operation. False when it was already claimed: the primary key decides."""
+        try:
+            self.client.table("ingestion_logs").insert(
+                {
+                    "id": op_id,
+                    "user_id": user_id,
+                    "request_id": lease,
+                    "intent": intent,
+                    "input_payload": input_payload,
+                    "proposal": journal,
+                }
+            ).execute()
+        except APIError as e:
+            if e.code == _UNIQUE_VIOLATION:
+                return False
+            raise
+        return True
+
+    async def get_operation(self, user_id: str, op_id: str) -> Operation | None:
+        result = (
+            self.client.table("ingestion_logs")
+            .select("request_id, proposal")
+            .eq("id", op_id)
+            .eq("user_id", user_id)
+            .limit(1)
+            .execute()
+        )
+        rows = _as_rows(result.data)
+        if not rows:
+            return None
+        return Operation(lease=str(rows[0]["request_id"]), journal=rows[0].get("proposal") or {})
+
+    async def save_operation(
+        self,
+        user_id: str,
+        op_id: str,
+        lease: str,
+        journal: dict[str, Any],
+        new_lease: str | None = None,
+    ) -> bool:
+        """Write the journal back. False when `lease` is no longer the holder's."""
+        result = (
+            self.client.table("ingestion_logs")
+            .update({"proposal": journal, "request_id": new_lease or lease})
+            .eq("id", op_id)
+            .eq("user_id", user_id)
+            .eq("request_id", lease)
+            .execute()
+        )
+        return bool(result.data)
 
     # =========================================================================
     # Conversation history
@@ -2032,6 +2295,9 @@ class SupabaseRepository:
         - `replay_claimed`: same as above but `last_cooked_at` is 30s or
           older -- a confirm that claimed but never finished. No write.
 
+        The three replay outcomes also cover a ref that is no longer the meal's
+        last one, because another cook came after it (#966).
+
         A null `last_cook_status` with a matching `last_cook_ref` is treated
         as `'claimed'` (a row written by an older, pre-#654 code path could
         have a ref with no status at all -- never happens once this ships,
@@ -2048,47 +2314,92 @@ class SupabaseRepository:
             return None
         row = _as_row(read_result.data[0])
 
-        existing_ref = row.get("last_cook_ref")
-        if existing_ref == cook_ref:
-            return self._classify_meal_cook_replay(row)
+        # Only the current ref lives on the meal row; the ones it replaced are in the
+        # operation ledger (#966), put there before they are replaced. Reading the meal
+        # row, then the ledger, then updating only if the row still holds the ref that
+        # was read means this ref cannot have come and gone unnoticed in between.
+        for _ in range(_MEAL_CLAIM_ATTEMPTS):
+            existing_ref = row.get("last_cook_ref")
+            if existing_ref == cook_ref:
+                return self._classify_meal_cook_replay(row)
+            replaced = await self.get_replaced_meal_cook(user_id, meal_id, cook_ref)
+            if replaced is not None:
+                return replaced
+            if existing_ref is not None:
+                self._keep_replaced_meal_cook(user_id, meal_id, row)
 
-        now = datetime.now(UTC)
-        update_result = (
-            self.client.table("meals")
-            .update(
-                {
-                    "times_cooked": int(row.get("times_cooked") or 0) + 1,
-                    "last_cooked_at": now.isoformat(),
-                    "last_cook_ref": cook_ref,
-                    "last_cook_status": "claimed",
-                }
+            now = datetime.now(UTC)
+            update = (
+                self.client.table("meals")
+                .update(
+                    {
+                        "times_cooked": int(row.get("times_cooked") or 0) + 1,
+                        "last_cooked_at": now.isoformat(),
+                        "last_cook_ref": cook_ref,
+                        "last_cook_status": "claimed",
+                    }
+                )
+                .eq("id", meal_id)
+                .eq("user_id", user_id)
+                .or_(f"last_cook_ref.is.null,last_cook_ref.neq.{cook_ref}")
             )
-            .eq("id", meal_id)
-            .eq("user_id", user_id)
-            .or_(f"last_cook_ref.is.null,last_cook_ref.neq.{cook_ref}")
-            .execute()
-        )
-        if update_result.data:
-            updated = _as_row(update_result.data[0])
-            return MealCookClaim(
-                outcome="claimed",
-                times_cooked=int(updated.get("times_cooked") or 0),
-                cooked_on=now.date(),
-                cooked_at=now,
-            )
+            update_result = (
+                update.is_("last_cook_ref", None)
+                if existing_ref is None
+                else update.eq("last_cook_ref", existing_ref)
+            ).execute()
+            if update_result.data:
+                updated = _as_row(update_result.data[0])
+                return MealCookClaim(
+                    outcome="claimed",
+                    times_cooked=int(updated.get("times_cooked") or 0),
+                    cooked_on=now.date(),
+                    cooked_at=now,
+                )
 
-        # Zero rows updated: either a racing post with the SAME ref just won
-        # the update (re-read and classify the replay), or the meal is gone.
-        reread_result = (
-            self.client.table("meals")
-            .select("times_cooked,last_cook_ref,last_cook_status,last_cooked_at")
-            .eq("id", meal_id)
-            .eq("user_id", user_id)
-            .execute()
+            # Zero rows updated: another post won the update (with this ref, a
+            # replay; with another, try again behind it), or the meal is gone.
+            reread_result = (
+                self.client.table("meals")
+                .select("times_cooked,last_cook_ref,last_cook_status,last_cooked_at")
+                .eq("id", meal_id)
+                .eq("user_id", user_id)
+                .execute()
+            )
+            if not reread_result.data:
+                return None
+            row = _as_row(reread_result.data[0])
+        raise RuntimeError(f"last_cook_ref kept changing for meal {meal_id}")
+
+    async def get_replaced_meal_cook(
+        self, user_id: str, meal_id: str, cook_ref: str
+    ) -> MealCookClaim | None:
+        """Classify a cook that a later cook of the same meal has replaced (#966).
+
+        `None` when `cook_ref` was never replaced: it is new, or still the current one.
+        """
+        operation = await self.get_operation(
+            user_id, operation_id(user_id, _MEAL_COOK_INTENT, meal_id, cook_ref)
         )
-        if not reread_result.data:
-            return None
-        return self._classify_meal_cook_replay(_as_row(reread_result.data[0]))
+        return self._classify_meal_cook_replay(operation.journal) if operation else None
+
+    def _keep_replaced_meal_cook(self, user_id: str, meal_id: str, row: dict[str, Any]) -> None:
+        """Copy the meal's current ref into the ledger before a new cook overwrites it."""
+        op_id = operation_id(user_id, _MEAL_COOK_INTENT, meal_id, str(row["last_cook_ref"]))
+        self.client.table("ingestion_logs").upsert(
+            {
+                "id": op_id,
+                "user_id": user_id,
+                "request_id": op_id,
+                "intent": _MEAL_COOK_INTENT,
+                "input_payload": {"meal_id": meal_id, "cook_ref": row["last_cook_ref"]},
+                "proposal": {
+                    key: row.get(key)
+                    for key in ("times_cooked", "last_cook_status", "last_cooked_at")
+                },
+            },
+            on_conflict="id",
+        ).execute()
 
     def _classify_meal_cook_replay(self, row: dict[str, Any]) -> MealCookClaim:
         """Classify a meal row whose `last_cook_ref` already matches the
@@ -2126,9 +2437,9 @@ class SupabaseRepository:
         this can never stamp a NEWER cook's claim -- if a second cook of this
         meal claimed a different ref between this confirm's claim and this
         call, that ref's own row stays `'claimed'` until its own confirm
-        stamps it.
+        stamps it. This cook is then in the ledger, and is stamped there (#966).
         """
-        (
+        result = (
             self.client.table("meals")
             .update({"last_cook_status": "applied"})
             .eq("id", meal_id)
@@ -2136,6 +2447,17 @@ class SupabaseRepository:
             .eq("last_cook_ref", cook_ref)
             .execute()
         )
+        if result.data:
+            return
+        op_id = operation_id(user_id, _MEAL_COOK_INTENT, meal_id, cook_ref)
+        operation = await self.get_operation(user_id, op_id)
+        if operation is not None:
+            await self.save_operation(
+                user_id,
+                op_id,
+                operation.lease,
+                {**operation.journal, "last_cook_status": "applied"},
+            )
 
 
 # Singleton

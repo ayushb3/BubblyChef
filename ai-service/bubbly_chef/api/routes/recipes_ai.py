@@ -18,6 +18,11 @@ from bubbly_chef.api.rate_limit import ai_rate_limit
 from bubbly_chef.models.cook import CookConfirmRequest, CookProposal, MealCookIngredient
 from bubbly_chef.repository.supabase_repo import get_repository
 from bubbly_chef.services.allergen_guard import AllergenViolation, allergen_refusal_message
+from bubbly_chef.services.cook_confirm import (
+    CookInProgressError,
+    CookRecipeNotFoundError,
+    confirm_recipe_cook,
+)
 from bubbly_chef.services.expiry_priority import get_stored_expiry_priority
 from bubbly_chef.services.food_exclusions import get_stored_food_exclusions
 from bubbly_chef.services.meal_cook import (
@@ -388,13 +393,17 @@ async def ensure_recipe_steps(
         200: {"description": "Deductions applied and recipe marked as cooked"},
         401: {"description": "Missing or invalid JWT"},
         404: {"description": "Recipe not found"},
+        409: {"description": "This cook_ref is being applied right now"},
     },
 )
 async def cook_confirm(
     request: CookConfirmRequest,
     user_id: str = Depends(get_current_user_id),
 ) -> dict[str, Any]:
-    """Apply user-approved deductions and increment times_cooked on the recipe."""
+    """Apply user-approved deductions and increment times_cooked on the recipe.
+
+    With a `cook_ref`, once however often it is sent (#966); without, on every call.
+    """
     logger.info(
         f"Cook confirm: user={user_id}, recipe={request.recipe_id}, "
         f"deductions={len(request.deductions)}"
@@ -402,6 +411,9 @@ async def cook_confirm(
 
     try:
         repo = await get_repository()
+
+        if request.cook_ref is not None:
+            return await confirm_recipe_cook(repo, user_id, request, request.cook_ref)
 
         # Verify recipe exists and belongs to this user
         recipe_data = await repo.get_recipe(user_id, str(request.recipe_id))
@@ -428,6 +440,16 @@ async def cook_confirm(
 
     except HTTPException:
         raise
+    except CookRecipeNotFoundError as e:
+        raise HTTPException(status_code=404, detail="Recipe not found") from e
+    except CookInProgressError as e:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "error_kind": "confirm_in_progress",
+                "message": "This cook is still being saved.",
+            },
+        ) from e
     except Exception as e:
         logger.error(f"Cook confirm failed: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Cook confirm failed: {str(e)}") from e

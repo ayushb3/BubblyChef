@@ -65,6 +65,20 @@ class _FakeQuery:
 _NO_RACE = object()
 
 
+class _EmptyLedger:
+    """`ingestion_logs` with no entry in it (#966): nothing here was ever replaced.
+
+    The replaced-ref cases run against a stateful fake in
+    `test_issue_966_confirm_once.py`.
+    """
+
+    def __getattr__(self, _name: str) -> Any:
+        return lambda *_args, **_kwargs: self
+
+    def execute(self) -> _Result:
+        return _Result([])
+
+
 class _FakeMealsStore:
     def __init__(self, row: dict[str, Any] | None, race_row: Any = _NO_RACE) -> None:
         self.row = row
@@ -75,7 +89,9 @@ class _FakeMealsStore:
         self.update_calls: list[dict[str, Any]] = []
         self.execute_count = 0
 
-    def table(self, name: str) -> _FakeQuery:
+    def table(self, name: str) -> Any:
+        if name == "ingestion_logs":
+            return _EmptyLedger()
         assert name == "meals"
         return _FakeQuery(self)
 

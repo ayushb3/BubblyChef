@@ -321,13 +321,19 @@ async def meal_cook_confirm(
         # A replay of THIS SAME ref skips the membership check (contract §2c
         # S3) -- the claim below classifies it. Otherwise a dish swapped
         # after a successful confirm would turn a harmless replay into a
-        # dish_mismatch.
-        is_own_replay = meal_row.get("last_cook_ref") == request.cook_ref
-        if not is_own_replay:
-            member_ids = _member_recipe_ids(meal_data["dishes"])
-            for recipe_id in request.recipe_ids:
-                if str(recipe_id) not in member_ids:
-                    raise _dish_mismatch(recipe_id)
+        # dish_mismatch. The ref may already have been replaced by a later cook
+        # of this meal (#966).
+        member_ids = _member_recipe_ids(meal_data["dishes"])
+        not_a_dish = next((r for r in request.recipe_ids if str(r) not in member_ids), None)
+        if (
+            not_a_dish is not None
+            and meal_row.get("last_cook_ref") != request.cook_ref
+            and await repo.get_replaced_meal_cook(
+                user_id, str(request.meal_id), request.cook_ref
+            )
+            is None
+        ):
+            raise _dish_mismatch(not_a_dish)
 
         claim = await repo.claim_meal_cook(user_id, str(request.meal_id), request.cook_ref)
         if claim is None:
@@ -365,19 +371,13 @@ async def meal_cook_confirm(
                 },
             )
 
-        # claim.outcome == "claimed", but the FIRST read's last_cook_ref
-        # looked like our own ref (is_own_replay), so the membership check
-        # above was skipped. The claim not classifying this as a replay
-        # means another device already moved last_cook_ref on between our
-        # two reads -- this is actually a fresh claim over that newer state,
-        # not a replay, so the membership check we skipped still has to run,
-        # against the `meal_data` we already read, before any deduction
-        # write (issue #654, code review N1).
-        if is_own_replay:
-            member_ids = _member_recipe_ids(meal_data["dishes"])
-            for recipe_id in request.recipe_ids:
-                if str(recipe_id) not in member_ids:
-                    raise _dish_mismatch(recipe_id)
+        # claim.outcome == "claimed", but the membership check above was skipped
+        # because this looked like a replay. The claim not classifying it as one
+        # means another device moved last_cook_ref on between our two reads, so
+        # the check still has to run, before any deduction write (issue #654,
+        # code review N1).
+        if not_a_dish is not None:
+            raise _dish_mismatch(not_a_dish)
 
         # claim.outcome == "claimed": apply the writes. A failure here leaves
         # the meal row's status at 'claimed' -- a retry within 30s of the
