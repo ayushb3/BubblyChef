@@ -5,7 +5,25 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#ffb5c5" />
     <title>BubblyChef · offline</title>
+    <script>
+      // The app's light / dark choice (lib/color-mode.ts). This page is static,
+      // so it reads the same key itself; offline-page.test.ts keeps DEFAULT in step.
+      ;(function () {
+        var DEFAULT = 'light'
+        var mode = null
+        try { mode = localStorage.getItem('bubbly-color-mode') } catch (e) {}
+        if (mode !== 'light' && mode !== 'dark' && mode !== 'system') mode = DEFAULT
+        if (mode === 'system') {
+          mode = 'light'
+          try { if (window.matchMedia('(prefers-color-scheme: dark)').matches) mode = 'dark' } catch (e) {}
+        }
+        document.documentElement.setAttribute('data-mode', mode)
+        if (mode === 'dark') document.querySelector('meta[name="theme-color"]').content = '#1F1820'
+      })()
+    </script>
     <style>
+      :root { color-scheme: light; }
+      :root[data-mode="dark"] { color-scheme: dark; }
       body {
         margin: 0;
         min-height: 100vh;
@@ -34,6 +52,9 @@
         font: inherit;
         font-weight: 700;
       }
+      /* Sakura's dark tokens (globals.css). */
+      :root[data-mode="dark"] body { background: #1f1820; color: #efe2e7; }
+      :root[data-mode="dark"] button { background: #c88498; color: #1f1820; }
     </style>
   </head>
   <body>

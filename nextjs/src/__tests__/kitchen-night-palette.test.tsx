@@ -50,6 +50,10 @@ describe('night palettes', () => {
     }
   })
 
+  it.each(KITCHEN_THEMES)('gives a copy of the $key day wall the same night wall', (t) => {
+    expect(wallPaletteVars({ ...t.wall })).toEqual(wallPaletteVars(t.wall))
+  })
+
   it('swaps every night var in under data-mode="dark"', () => {
     for (const key of NIGHT_KEYS) {
       expect(css).toContain(`--wall-${kebab(key)}: var(--wall-dark-${kebab(key)}) !important;`)
@@ -115,10 +119,14 @@ describe('contrast in dark, default theme', () => {
     return (hi + 0.05) / (lo + 0.05)
   }
 
-  /** The brightest the lamp makes the wall: all three cone shapes over each other. */
-  const glow = WALL_PAINT.find(([fill, , , mode]) => mode === 'dark' && fill.startsWith('rgba'))![0]
-  const [r, g, b, alpha] = glow.match(/[\d.]+/g)!.map(Number)
-  const lit = (c: Rgb) => [0, 1, 2].reduce((acc) => mix([r, g, b], acc, alpha), c)
+  /** The brightest the lamp makes the wall: every one of its shapes over each other. */
+  const lamp = WALL_PAINT.filter(([fill]) => fill === 'rgba(255, 184, 90, 0.065)')
+  const [r, g, b, alpha] = lamp[0][0].match(/[\d.]+/g)!.map(Number)
+  const lit = (c: Rgb) => lamp.reduce((acc) => mix([r, g, b], acc, alpha), c)
+
+  it('counts all five lamp shapes', () => {
+    expect(lamp).toHaveLength(5)
+  })
 
   it.each(['sakura', 'mint', 'lavender', 'yuzu', 'bluebell'])('%s', (palette) => {
     const tokens = rule(`[data-mode="dark"][data-theme="${palette}"]`)

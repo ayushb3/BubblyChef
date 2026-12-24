@@ -79,12 +79,14 @@ export default function BrainstormOptions({
           ].join(' ')}
         >
           {/* Header strip — ChatRecipeCard's shape in the assistant's colour.
-              Measured, not eyeballed. White on accent is 1.28–1.67:1 across the
-              six themes, so the title and the affordance both use --color-text.
-              Accent at /55 over --color-surface gives 5.59:1 (mint) to 8.74:1
-              (lavender); solid accent would drop mint to 4.47:1, just under AA.
+              Measured, not eyeballed. The band is --color-accent-band and the title
+              and affordance are --color-on-fill. Light: accent at 55% over the
+              surface with --color-text ink, 5.59:1 (mint) to 8.74:1 (lavender);
+              solid accent would drop mint to 4.47:1, and white on accent is under
+              2:1. Dark: solid accent with dark ink, because light ink on the 55%
+              mix falls under 4.5:1 (dark-mode-contrast.test pins it).
               The affordance is full-opacity for the same reason — at /80 it fell
-              to 3.87:1 in mint — and separates by size and weight instead. */}
+              to 3.87:1 in light mint — and separates by size and weight instead. */}
           <div className="bg-[var(--color-accent-band)] px-4 py-2.5 flex items-center justify-between gap-3">
             <h4 className="text-[color:var(--color-on-fill)] font-bold text-sm leading-snug flex-1">
               {idea}

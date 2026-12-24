@@ -76,7 +76,7 @@ export interface NightPalette extends WallPalette {
 
 /** The night values that are the same in every theme. */
 export const NIGHT_FIXTURES: Omit<NightPalette, keyof WallPalette> = {
-  rim: '#cfc4e4',
+  rim: '#d7ceea',
   frame: '#a398bc',
   bulb: '#fff0b8',
   door: '#8b91b8',

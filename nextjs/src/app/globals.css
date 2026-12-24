@@ -63,6 +63,9 @@
     /* Chat card header band, and a link sitting on a faint accent tint. */
     --color-accent-band: color-mix(in srgb, var(--color-accent) 55%, transparent);
     --color-link-on-tint: var(--color-primary);
+    /* The typed text marked in a storage search result. */
+    --color-mark-bg: color-mix(in srgb, var(--color-primary) 60%, transparent);
+    --color-mark-text: var(--color-text);
     --color-field-outline: var(--color-text);  /* ink edge of inputs, checkboxes, switches, segmented controls */
     --color-paper: #FFFFFF;                    /* white cards and fields */
     --color-hairline: rgba(0, 0, 0, 0.08);     /* theme swatch edge */
@@ -277,7 +280,11 @@
 
     /* 55% accent leaves light text under 4.5:1 on lavender: solid, with dark ink. */
     --color-accent-band: var(--color-accent);
-    --color-link-on-tint: var(--color-primary);
+    /* Plain primary is only 4.5:1 on the guest banner's tint: this has room. */
+    --color-link-on-tint: color-mix(in srgb, var(--color-primary) 80%, var(--color-text));
+    /* A see-through mark over a ticked row leaves light text at 3.4:1: solid, with dark ink. */
+    --color-mark-bg: var(--color-primary);
+    --color-mark-text: var(--color-on-fill);
 
     --color-dish-main: #CC8799;
     --color-dish-side-1: #7FB5A0;
@@ -343,7 +350,6 @@
     --color-accent-dark: #62C3AB;
     --color-border-strong: #8B6B8E;
     --color-outline: #0F0A0F;
-    --color-link-on-tint: #CB899D; /* primary, nudged to 4.5:1 on the guest banner */
   }
 
   [data-mode="dark"][data-theme="mint"] {
