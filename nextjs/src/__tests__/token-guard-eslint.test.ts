@@ -126,6 +126,21 @@ ruleTester.run('token-guard/no-light-only-colour', guard.rules['no-light-only-co
       code: `const a = 'fill-white stroke-black shadow-black/10 accent-white caret-black decoration-white placeholder-white'`,
       errors: 7,
     },
+    {
+      code: `const a = 'bg-mauve-50 text-olive-500 border-mist-200 ring-taupe-900'`,
+      errors: [cls('bg-mauve-50'), cls('text-olive-500'), cls('border-mist-200'), cls('ring-taupe-900')],
+    },
+    {
+      code: `const a = 'text-shadow-white mask-from-black mask-via-white mask-t-to-black border-bs-white border-be-gray-200'`,
+      errors: [
+        cls('text-shadow-white'),
+        cls('mask-from-black'),
+        cls('mask-via-white'),
+        cls('mask-t-to-black'),
+        cls('border-bs-white'),
+        cls('border-be-gray-200'),
+      ],
+    },
     { code: "const a = `p-2 bg-white ${x}`", errors: [cls('bg-white')] },
     { code: `const a = 'bg-[white]'`, errors: [cls('bg-[white]')] },
     { code: `const a = 'bg-[rgba(0,0,0,0.4)]'`, errors: [fn('rgba(')] },

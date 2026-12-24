@@ -39,11 +39,12 @@ function isLikelyIssueReference(match, whole) {
 // A Tailwind colour utility carrying white, black or a palette step. Variants
 // (`hover:`), opacity (`/60`) and `!` sit outside the match.
 const UTILITY =
-  '(?:bg|text|border(?:-[xytrblse])?|ring(?:-offset)?|outline|divide|from|via|to|fill|stroke|' +
+  '(?:bg|text|border(?:-(?:bs|be|[xytrblse]))?|ring(?:-offset)?|outline|divide|from|via|to|fill|stroke|' +
+  'text-shadow|mask-(?:(?:[xytrbl]|linear|radial|conic)-)?(?:from|via|to)|' +
   'shadow|inset-shadow|inset-ring|drop-shadow|accent|caret|decoration|placeholder)'
 const PALETTE =
   '(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|' +
-  'blue|indigo|violet|purple|fuchsia|pink|rose)'
+  'blue|indigo|violet|purple|fuchsia|pink|rose|mauve|olive|mist|taupe)'
 const LIGHT_ONLY_CLASS = new RegExp(
   `(?<![A-Za-z0-9-])${UTILITY}-(?:(?:white|black|${PALETTE}-\\d{2,3})(?![\\w-])|\\[(?:white|black)\\])`,
   'g',
