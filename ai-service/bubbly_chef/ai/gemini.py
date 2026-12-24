@@ -138,6 +138,10 @@ _AVAILABILITY_TIMEOUT_SECONDS = 5.0
 _MIN_VISION_ATTEMPT_SECONDS = 5.0
 
 
+# batchEmbedContents takes at most 100 texts per request.
+_EMBED_BATCH_SIZE = 100
+
+
 class GeminiProvider(AIProvider):
     """Google Gemini API provider."""
 
@@ -316,6 +320,52 @@ Return ONLY the JSON, no markdown formatting or extra text."""
     @property
     def supports_tool_calling(self) -> bool:
         return True
+
+    @property
+    def supports_embeddings(self) -> bool:
+        return True
+
+    async def embed(self, texts: list[str], *, model: str, dimensions: int) -> list[list[float]]:
+        """Embed texts with `model` (not this provider's own chat model), in batches."""
+        vectors: list[list[float]] = []
+        for start in range(0, len(texts), _EMBED_BATCH_SIZE):
+            batch = texts[start : start + _EMBED_BATCH_SIZE]
+            payload = {
+                "requests": [
+                    {
+                        "model": f"models/{model}",
+                        "content": {"parts": [{"text": text}]},
+                        "outputDimensionality": dimensions,
+                    }
+                    for text in batch
+                ]
+            }
+            try:
+                response = await self._client.post(
+                    f"{self.BASE_URL}/models/{model}:batchEmbedContents",
+                    json=payload,
+                    headers=self._auth_headers,
+                )
+                response.raise_for_status()
+            except httpx.HTTPStatusError as e:
+                status = e.response.status_code
+                raise ProviderUnavailableError(
+                    f"Gemini [{model}] embedding error {status}: {e.response.text[:500]}",
+                    kind=_classify_http_error(status, e.response.text),
+                    status_code=status,
+                ) from e
+            except httpx.RequestError as e:
+                raise ProviderUnavailableError(
+                    f"Gemini [{model}] connection error: {type(e).__name__}: {e}",
+                    kind="timeout" if isinstance(e, httpx.TimeoutException) else "network",
+                ) from e
+            got = [item.get("values") or [] for item in response.json().get("embeddings", [])]
+            if len(got) != len(batch) or any(len(v) != dimensions for v in got):
+                raise ProviderUnavailableError(
+                    f"Gemini [{model}] returned an unexpected embedding shape", kind="unknown"
+                )
+            vectors += got
+        return vectors
 
     def _build_gemini_tools(self, tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Translate provider-neutral tool schemas to Gemini functionDeclarations format."""

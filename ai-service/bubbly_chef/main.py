@@ -31,6 +31,7 @@ from bubbly_chef.api.routes import (
     recipes_ai,
     scan,
     suggestions,
+    taste,
     workflows,
 )
 from bubbly_chef.config import settings
@@ -144,6 +145,7 @@ def create_app() -> FastAPI:
     app.include_router(grocery.router)
     app.include_router(suggestions.router)
     app.include_router(feedback.router)
+    app.include_router(taste.router)
     app.include_router(import_recipe.router)
 
     return app

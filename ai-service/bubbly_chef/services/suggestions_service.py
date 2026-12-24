@@ -46,6 +46,7 @@ from bubbly_chef.models.suggestions import (
 )
 from bubbly_chef.prompts.suggestions import IDEA_PROMPT, MEAL_WORDS, MUST_USE_RULE
 from bubbly_chef.repository.supabase_repo import SupabaseRepository
+from bubbly_chef.repository.taste_repo import TasteRepository
 from bubbly_chef.services.allergen_guard import card_allergens
 from bubbly_chef.services.food_exclusions import (
     FoodExclusions,
@@ -61,6 +62,7 @@ from bubbly_chef.services.suggestions_ranking import (
     rotate_for_variant,
     why_for,
 )
+from bubbly_chef.services.taste_service import load_taste, schedule_embedding
 
 logger = logging.getLogger(__name__)
 
@@ -90,6 +92,12 @@ def _cache_put(key: _CacheKey, value: SuggestionsResponse) -> None:
     _cache.move_to_end(key)
     while len(_cache) > _CACHE_MAX_SIZE:
         _cache.popitem(last=False)
+
+
+def forget_suggestions(user_id: str) -> None:
+    """Drop one user's cached picks, so a taste edit shows on the next load."""
+    for key in [k for k in _cache if k[0] == user_id]:
+        del _cache[key]
 
 
 def clear_suggestions_cache() -> None:
@@ -299,6 +307,10 @@ async def get_suggestions(
         exclusions = FoodExclusions(checked=False)
     priority = coerce_expiry_priority((profile or {}).get("expiry_priority"))
 
+    taste_repo = TasteRepository(repo.client)
+    taste = await load_taste(user_id, recipes, taste_repo, today=local_now.date())
+    schedule_embedding(user_id, recipes, taste.embeddings, taste_repo, ai_manager)
+
     ranked = rank_saved_recipes(
         recipes,
         pantry_items,
@@ -307,6 +319,8 @@ async def get_suggestions(
         expiry_priority=priority,
         weight_pantry=settings.suggestion_weight_pantry,
         weight_expiry=settings.suggestion_weight_expiry,
+        weight_taste=settings.suggestion_weight_taste,
+        taste=taste.profile.scores,
         today=local_now.date(),
     )
     if focus is not None:

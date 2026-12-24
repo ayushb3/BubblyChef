@@ -232,6 +232,17 @@ class AIProvider(ABC):
         return False
 
     @property
+    def supports_embeddings(self) -> bool:
+        """Whether this provider can embed text with a caller-named model."""
+        return False
+
+    async def embed(self, texts: list[str], *, model: str, dimensions: int) -> list[list[float]]:
+        """One vector per text, in order. Callers check supports_embeddings first."""
+        raise ProviderUnavailableError(
+            f"{self.name} does not support embeddings", kind="bad_request"
+        )
+
+    @property
     def supports_tool_calling(self) -> bool:
         """Whether this provider supports tool-calling (function calling).
 

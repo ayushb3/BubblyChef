@@ -359,6 +359,32 @@ class AIManager:
             configured=bool(self.providers),
         )
 
+    async def embed(self, texts: list[str], *, model: str, dimensions: int) -> list[list[float]]:
+        """Embed texts with one named model, trying each embedding-capable provider.
+
+        Falling back means another key for the *same* model, never another model:
+        vectors from different models can't be compared.
+
+        Raises:
+            NoProviderAvailableError: If no embedding-capable provider succeeds.
+        """
+        errors: list[str] = []
+        failure_kinds: list[str] = []
+        for provider in self.providers:
+            if not provider.supports_embeddings or self._gated_out(provider, failure_kinds):
+                continue
+            try:
+                return await provider.embed(texts, model=model, dimensions=dimensions)
+            except ProviderUnavailableError as e:
+                errors.append(self._record_failure(provider, e))
+                failure_kinds.append(e.kind)
+        # Not `_finalize_failure`: /health/ai reports on chat, and embeddings are optional.
+        raise NoProviderAvailableError(
+            f"No provider could embed. Errors: {errors}",
+            kind=_aggregate_kind(failure_kinds),
+            configured=bool(self.providers),
+        )
+
     async def vision_complete(
         self,
         prompt: str,

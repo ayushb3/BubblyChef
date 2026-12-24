@@ -11,6 +11,7 @@ import {
   type ExpiryPriority,
 } from '@/lib/expiry-priority'
 import SetUpStaplesButton from '@/components/profile/SetUpStaplesButton'
+import TasteProfile from '@/components/profile/TasteProfile'
 import { BubblesGuideButton } from '@/components/kitchen/BubblesGuide'
 import TakeTourButton from '@/components/profile/TakeTourButton'
 import TimerSoundToggle from '@/components/profile/TimerSoundToggle'
@@ -120,6 +121,14 @@ export default async function ProfilePage() {
               initialDislikes={initialDislikes}
             />
           </div>
+        </section>
+
+        {/* Taste profile (Kitchen Answers PRD): inferred, shown and editable */}
+        <section>
+          <p className="text-xs font-semibold uppercase tracking-wider text-[var(--color-muted)] mb-3">
+            Bubbles Thinks You Like
+          </p>
+          <TasteProfile />
         </section>
 
         {/* Expiry priority (#502) — how hard suggestions push food that's about to expire */}

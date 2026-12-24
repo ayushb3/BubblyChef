@@ -146,10 +146,16 @@ class Settings(BaseSettings):
     suggestion_window_lunch_start: str = "10:30"
     suggestion_window_dinner_start: str = "15:00"
     suggestion_window_late_snack_start: str = "21:30"
-    # score = w_pantry*pantry_fit + w_expiry*expiry_urgency (weeks 1-2). The
-    # taste term joins in week 3 (PRD "Ranking": roughly 0.4/0.4/0.2).
-    suggestion_weight_pantry: float = 0.6
-    suggestion_weight_expiry: float = 0.4
+    # score = w_pantry*pantry_fit + w_taste*taste + w_expiry*expiry_urgency
+    # (PRD "Ranking"); tune against the pick rate.
+    suggestion_weight_pantry: float = 0.4
+    suggestion_weight_taste: float = 0.4
+    suggestion_weight_expiry: float = 0.2
+
+    # Recipe embeddings for the taste profile. Changing the model re-embeds every
+    # recipe; changing the dimensions also needs a migration (00023 fixes 768).
+    embedding_model: str = "gemini-embedding-2"
+    embedding_dimensions: int = 768
 
     @property
     def auto_apply_confidence_threshold(self) -> float:
