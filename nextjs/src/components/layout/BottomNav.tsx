@@ -145,7 +145,7 @@ export default function BottomNav() {
       inert={away}
       // z-[61] is just over the Ask Bubbles sheet (60). `invisible` waits for the
       // slide to end, and keeps a tab nobody can see from being found.
-      className={`fixed bottom-0 left-0 right-0 flex gap-1.5 border-t-[3px] px-3 pt-2 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] transition-[translate,visibility] duration-200 ease-out motion-reduce:transition-none ${askOpen ? 'z-[61]' : 'z-50'} ${away ? 'invisible translate-y-full' : ''}`}
+      className={`fixed bottom-0 left-0 right-0 flex gap-1 border-t-[3px] px-2 pt-2 min-[360px]:gap-1.5 min-[360px]:px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] transition-[translate,visibility] duration-200 ease-out motion-reduce:transition-none ${askOpen ? 'z-[61]' : 'z-50'} ${away ? 'invisible translate-y-full' : ''}`}
       style={{
         background: 'var(--color-surface)',
         borderColor: askOpen ? 'var(--color-surface)' : 'var(--color-outline)',

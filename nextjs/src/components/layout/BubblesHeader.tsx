@@ -66,7 +66,9 @@ export default function BubblesHeader({
   }
 
   return (
-    <div className="p-4 pb-3 flex items-center gap-2 flex-shrink-0 border-b border-[var(--color-border)]">
+    <div
+      className={`p-4 pb-3 flex items-center gap-2 flex-shrink-0 border-b border-[var(--color-border)] ${titleSlot ? 'max-[389px]:gap-1 max-[389px]:px-3' : ''}`}
+    >
       {/* 44 px target around the 40 px mascot; the negative margins keep the
           header exactly as tall as it was with a bare mascot. */}
       <button
@@ -98,7 +100,9 @@ export default function BubblesHeader({
           <p className="text-xs text-[var(--color-muted)]">Your AI kitchen assistant</p>
         )}
       </div>
-      <div className="flex-shrink-0 flex items-center gap-2">
+      <div
+        className={`flex-shrink-0 flex items-center gap-2 ${titleSlot ? 'max-[389px]:gap-1' : ''}`}
+      >
         {/*
           Notification bell (#496) lives here, in the header itself, rather
           than being threaded through every page's `rightSlot` prop — this

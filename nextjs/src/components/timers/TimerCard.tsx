@@ -34,7 +34,7 @@ export default function TimerCard() {
       id={TIMER_CARD_ID}
       aria-label="Timers"
       data-testid="chat-timer-card"
-      className="mx-4 mt-3 max-h-[28dvh] shrink-0 overflow-y-auto rounded-2xl border-2 border-[var(--color-border)] bg-[var(--color-surface)] py-1 pl-4 pr-1"
+      className="mx-4 my-3 max-h-[28dvh] shrink-0 overflow-y-auto rounded-2xl border-2 border-[var(--color-border)] bg-[var(--color-surface)] py-1 pl-4 pr-1"
     >
       <ul>
         {byUrgency(timers).map((timer) => {

@@ -317,7 +317,13 @@ export default function AskBubblesHost() {
       // sheet can never sit invisible over the page and swallow its taps.
       style={{
         ...(freeArea
-          ? { top: freeArea.top, height: freeArea.height, bottom: 'auto' }
+          ? {
+              top: freeArea.top,
+              height: freeArea.height,
+              bottom: 'auto',
+              // Keeps the page behind out of sight while the keyboard moves.
+              boxShadow: '0 0 0 100vmax var(--color-bg)',
+            }
           : { top: 0, height: 'auto', bottom: 0 }),
         display: open || closing ? 'flex' : 'none',
         pointerEvents: open ? 'auto' : 'none',

@@ -274,3 +274,15 @@ for (const width of [375, 360, 320]) {
     await expect(card).toBeHidden();
   });
 }
+
+test('an hours-long timer and two more still leave New Chat, the bell and X clear', async ({ page }) => {
+  await setup(page, { timers: [timer('a', 'Braise', 7500), timer('b', 'Stock', 8000), timer('c', 'Bread', 9000)] });
+  await page.goto('/');
+  await openChat(page);
+  for (const width of [320, 360, 375, 390]) {
+    await page.setViewportSize({ width, height: 740 });
+    const pill = await page.getByTestId('chat-timer-pill').locator('span').first().boundingBox();
+    const newChat = await page.getByRole('button', { name: 'New Chat' }).boundingBox();
+    expect(pill.x + pill.width, `at ${width}px`).toBeLessThanOrEqual(newChat.x);
+  }
+});

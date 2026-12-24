@@ -238,11 +238,25 @@ export function useChatScroll({
         if (Math.abs(m.c.scrollTop - target) > 1) scrollContainerTo(m.c, target, 'auto')
       }
     }
+    const target = m ? m.anchorTop - ANCHOR_OFFSET_PX : 0
+    const gliding = performance.now() < settleUntilRef.current
     const c = scrollRef.current
     const before = listRef.current
-    // A height of 0 on either side is the overlay being hidden or shown again.
-    if (c && action === 'none' && before.atEnd && before.height > 0 && c.clientHeight > 0) {
-      if (c.clientHeight !== before.height) c.scrollTop = c.scrollHeight
+    if (m && gliding && !m.turn.userScrolled && !m.turn.following) {
+      // The browser cuts a glide short when there is, for a frame, less room to
+      // scroll (the list grew as the tabs slid away, the typing dots went before
+      // the reply came). Send it on to the sent message again.
+      if (Math.abs(m.c.scrollTop - target) > 1) scrollContainerTo(m.c, target, motionBehavior())
+    } else if (
+      // A height of 0 on either side is the overlay being hidden or shown again.
+      c &&
+      action === 'none' &&
+      before.atEnd &&
+      before.height > 0 &&
+      c.clientHeight > 0 &&
+      c.clientHeight !== before.height
+    ) {
+      c.scrollTop = c.scrollHeight
     }
     noteList()
     refreshJump()
