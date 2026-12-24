@@ -18,7 +18,7 @@ import type {
 } from '@/types/meals'
 import type { ChatRecipeData } from '@/types/chat'
 import { clientTimeZone } from '@/lib/date'
-import { uncheckedFlags, type UncheckedFlags } from '@/lib/unchecked'
+import { uncheckedFlags } from '@/lib/unchecked'
 
 /**
  * One side-alternatives outline — the shape both `POST /v1/meals/
@@ -190,7 +190,9 @@ export async function fetchSideAlternatives(request: {
   if (!res.ok) throw new Error(await aiErrorMessage(res, 'Failed to fetch side alternatives'))
   const data = (await res.json()) as {
     alternatives?: SideAlternativeOutline[]
-  } & UncheckedFlags
+    allergies_unchecked?: boolean
+    diet_unchecked?: boolean
+  }
   const alternatives = data.alternatives ?? []
   // The flags are for the whole set; they travel on each outline to the row that draws it.
   const flags = uncheckedFlags(data)
