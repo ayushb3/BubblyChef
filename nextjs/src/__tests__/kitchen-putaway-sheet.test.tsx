@@ -561,6 +561,34 @@ describe('a failed write', () => {
     expect(onPutAway).toHaveBeenCalledWith(9, expect.any(Array))
   })
 
+  it('every try names the same put-away and lines, across a reload and an added line (#966)', async () => {
+    mockBulkAdd.mockRejectedValue(new Error('Failed to fetch'))
+    const { unmount } = renderSheet()
+    fireEvent.click(screen.getByRole('button', { name: 'Put away 9 items' }))
+    const alert = await screen.findByRole('alert')
+    // It may have gone through, so it can't claim that nothing was added.
+    expect(alert).not.toHaveTextContent(/nothing was added/i)
+    expect(alert).toHaveTextContent(/try again/i)
+    unmount()
+
+    // A reload: only what is in storage is left.
+    const client = new QueryClient()
+    render(
+      <QueryClientProvider client={client}>
+        <Harness />
+      </QueryClientProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /^Yes.*Green peppers/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Put away 10 items' }))
+    await screen.findByRole('alert')
+
+    const [first, second] = mockBulkAdd.mock.calls.map((call) => call[1])
+    expect(second.operationId).toBe(first.operationId)
+    expect(new Set(first.itemRefs).size).toBe(9)
+    expect(second.itemRefs).toHaveLength(10)
+    expect(second.itemRefs).toEqual(expect.arrayContaining(first.itemRefs))
+  })
+
   it('a second failure wiggles again', async () => {
     mockBulkAdd.mockRejectedValue(new Error('nope'))
     renderSheet()

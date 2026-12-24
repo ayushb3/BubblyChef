@@ -56,6 +56,24 @@ function memoryStorage(): Storage {
   }
 }
 
+describe('the put-away name (#966)', () => {
+  it('is new for every scan, even of the same receipt', () => {
+    expect(pendingFromScan(SCAN, NOW).operationId).not.toBe(pendingFromScan(SCAN, NOW).operationId)
+  })
+
+  it('a record saved before it existed gets one that every read agrees on, kept on save', () => {
+    const storage = memoryStorage()
+    const { operationId: _none, ...old } = pendingFromScan(SCAN, NOW)
+    storage.setItem(PENDING_PUTAWAY_KEY, JSON.stringify(old))
+    const read = readPendingPutAway(storage)!
+    expect(read.ready).toHaveLength(3)
+    expect(read.operationId).toBeTruthy()
+    expect(readPendingPutAway(storage)!.operationId).toBe(read.operationId)
+    savePendingPutAway(read, storage)
+    expect(JSON.parse(storage.getItem(PENDING_PUTAWAY_KEY)!).operationId).toBe(read.operationId)
+  })
+})
+
 describe('pendingFromScan', () => {
   it('keeps the three tiers, stamps each item with an id and carries the warnings', () => {
     const rec = pendingFromScan(SCAN, NOW)

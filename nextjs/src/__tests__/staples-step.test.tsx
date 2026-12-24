@@ -240,6 +240,12 @@ describe('completing the step', () => {
 
     await user.click(screen.getByRole('button', { name: 'Stock my kitchen (1)' }))
     await waitFor(() => expect(bulkAddMock).toHaveBeenCalledTimes(2))
+    // The retry names the same add and line, so the server can tell it is one (#966).
+    expect(bulkAddMock.mock.calls[0][1]).toEqual({
+      operationId: expect.any(String),
+      itemRefs: ['flour'],
+    })
+    expect(bulkAddMock.mock.calls[1][1]).toEqual(bulkAddMock.mock.calls[0][1])
     await waitFor(() => expect(screen.getByTestId('staples-open').textContent).toBe('false'))
   })
 })

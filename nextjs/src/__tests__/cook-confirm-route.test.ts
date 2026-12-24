@@ -328,3 +328,53 @@ describe('cook/confirm excludes refused rows from the rescue bonus (#671)', () =
     expect(await res.text()).toBe(upstream)
   })
 })
+
+describe('cook/confirm awards on a repeated confirm (#966)', () => {
+  afterEach(() => {
+    jest.clearAllMocks()
+    jest.useRealTimers()
+  })
+
+  it('a retry the next day, from a rebuilt sheet, asks for exactly the first awards', async () => {
+    // What the AI service answers for one cook_ref, however often it is asked. The
+    // cook was at 22:30 in Los Angeles, already the next day in UTC.
+    aiProxyJsonMock.mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({
+            success: true,
+            deductions_skipped: ['item-9'],
+            cooked_at: '2026-09-24T05:30:00+00:00',
+            deducted: [
+              { pantry_item_id: 'item-1', expiry_date: '2026-09-24' },
+              { pantry_item_id: 'item-2', expiry_date: null },
+            ],
+          }),
+          { status: 200 },
+        ),
+    )
+    const la = userInZone('America/Los_Angeles')
+    const firstBody = {
+      recipe_id: 'recipe-1',
+      cook_ref: 'cook-1',
+      deductions: [{ pantry_item_id: 'item-1', deduct_qty: 1 }],
+    }
+
+    jest.useFakeTimers().setSystemTime(new Date('2026-09-24T05:30:01.000Z'))
+    mockRequireAuth.mockResolvedValue([makeSupabase([{ id: 'item-1', expiry_date: '2026-09-24' }]), la])
+    await POST(makeRequest(firstBody))
+    const first = awardBubblesMock.mock.calls.map((call) => call as unknown[])
+    awardBubblesMock.mockClear()
+
+    // Next morning: item-1 is gone from the pantry, another expiring row is matched.
+    jest.setSystemTime(new Date('2026-09-24T16:00:00.000Z'))
+    mockRequireAuth.mockResolvedValue([makeSupabase([{ id: 'item-3', expiry_date: '2026-09-24' }]), la])
+    await POST(makeRequest({ ...firstBody, deductions: [{ pantry_item_id: 'item-3', deduct_qty: 1 }] }))
+
+    expect(first).toEqual([
+      ['user-1', 'cook_confirm', 'recipe-1:2026-09-23'],
+      ['user-1', 'rescue', 'item-1:2026-09-23'],
+    ])
+    expect(awardBubblesMock.mock.calls).toEqual(first)
+  })
+})

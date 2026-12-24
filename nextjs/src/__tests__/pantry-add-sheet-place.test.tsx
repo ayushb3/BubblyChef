@@ -75,3 +75,55 @@ it('with no place, behaves as before: no location is sent for a typed item', asy
   expect(mockBulkAdd.mock.calls[0][0][0]).not.toHaveProperty('storage_location')
   expect(screen.getByRole('dialog')).not.toHaveTextContent(/adding to the/i)
 })
+
+describe('trying again after a failed add (#966)', () => {
+  const nameField = () => screen.getByPlaceholderText('Item name (e.g. Milk, Eggs...)')
+  const tap = async () => fireEvent.click(await screen.findByRole('button', { name: /Add 1 Item/i }))
+  const named = () => mockBulkAdd.mock.calls.map((call) => call[1])
+
+  it('names the same add and row, and says so without the raw error', async () => {
+    mockBulkAdd.mockRejectedValueOnce(new Error('Failed to fetch'))
+    renderSheet({})
+    await addMilk()
+    expect(await screen.findByText(/nothing gets added twice/i)).toBeInTheDocument()
+    expect(screen.queryByText(/failed to fetch/i)).not.toBeInTheDocument()
+    await tap()
+    await waitFor(() => expect(mockBulkAdd).toHaveBeenCalledTimes(2))
+    expect(named()[0]).toEqual({ operationId: expect.any(String), itemRefs: [expect.any(String)] })
+    expect(named()[1]).toEqual(named()[0])
+    // The row's name goes beside the items, not into them.
+    expect(mockBulkAdd.mock.calls[0][0][0]).not.toHaveProperty('rowId')
+  })
+
+  it('a row retyped as another food is a new line, not a repeat', async () => {
+    mockBulkAdd.mockRejectedValueOnce(new Error('Failed to fetch'))
+    renderSheet({})
+    await addMilk()
+    await screen.findByText(/nothing gets added twice/i)
+    fireEvent.change(nameField(), { target: { value: 'Corn' } })
+    await tap()
+    await waitFor(() => expect(mockBulkAdd).toHaveBeenCalledTimes(2))
+    expect(named()[1].itemRefs).not.toEqual(named()[0].itemRefs)
+  })
+
+  it('opening the sheet again starts another add', async () => {
+    const sheet = (isOpen: boolean) => (
+      <QueryClientProvider client={client}>
+        <PantryAddSheet isOpen={isOpen} onClose={jest.fn()} initialTab="type" onItemsAdded={jest.fn()} />
+      </QueryClientProvider>
+    )
+    const client = new QueryClient()
+    const { rerender } = render(sheet(true))
+    await addMilk()
+    await waitFor(() => expect(mockBulkAdd).toHaveBeenCalledTimes(1))
+    rerender(sheet(false))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    rerender(sheet(true))
+    fireEvent.change(await screen.findByPlaceholderText('Item name (e.g. Milk, Eggs...)'), {
+      target: { value: 'Peas' },
+    })
+    await tap()
+    await waitFor(() => expect(mockBulkAdd).toHaveBeenCalledTimes(2))
+    expect(named()[1].operationId).not.toBe(named()[0].operationId)
+  })
+})
