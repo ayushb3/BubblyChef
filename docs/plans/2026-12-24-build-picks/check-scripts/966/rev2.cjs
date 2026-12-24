@@ -1,0 +1,2 @@
+const { user } = require('/home/user/harness/lib.cjs'); const { add, show, id } = require('./api.cjs');
+(async () => { const u = await user(), op = id(), L = [['a', 'Milk'], ['b', 'Milk'], ['c', 'Eggs']]; const l = process.argv[2]; await show(l + ' first', await add(u, op, L), u); await show(l + ' retry', await add(u, op, L), u); await show(l + ' other shop', await add(u, id(), L), u); const c = await Promise.all([1,2,3,4].map(() => add(u, op, L))); await show(l + ' 4 more at once', c[0], u); })();

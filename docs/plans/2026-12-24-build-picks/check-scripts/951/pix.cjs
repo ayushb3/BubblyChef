@@ -1,0 +1,9 @@
+const {chromium,WEB,user,seed,open,setup,st,nav,say,SHOT,timer}=require('./k.cjs');const fs=require('fs');
+const tag=process.argv[2];(async()=>{const br=await chromium.launch();const u=await user();await seed(u);
+const r=await u.db('POST','recipes',[{user_id:u.id,title:'Miso soup',ingredients:['1 egg'],instructions:['Boil water','Simmer for 5 minutes']}]);
+const paths={home:'/',saved:'/recipes',recipe:'/recipes/'+r[0].id,meals:'/recipes?tab=meals',meal404:'/meals/none',profile:'/profile',grocery:'/grocery',scan:'/scan',pantry:'/?place=fridge&view=list',cook:'/recipes/'+r[0].id+'/cook',share:'/share',login:'/login'};
+fs.mkdirSync('px',{recursive:true});
+for(const [m,dark,vp,tm] of [[true,false,{width:375,height:812},0],[true,true,{width:320,height:640},1],[false,false,{width:1280,height:900},0]]){const p=await open(br,u,{mobile:m,dark,reducedMotion:'reduce'});await setup(p,{timers:tm?[timer('a','Pasta',5000,{status:'paused',endAt:null,frozenRemaining:300})]:[]});if(vp.width!=375)await p.setViewportSize(vp);
+for(const [n,q] of Object.entries(paths)){ if(n=='login')await p.context().clearCookies();await p.goto(WEB+q);await p.waitForTimeout(1300);await p.evaluate(()=>{const s=document.createElement('style');s.textContent='*{animation:none!important;transition:none!important;caret-color:transparent!important}';document.head.append(s);scrollTo(0,1e6)});await p.waitForTimeout(200);await p.screenshot({path:`px/${n}-${vp.width}-${tag}.png`});
+const b=await p.evaluate(()=>{const n=document.querySelector('nav[aria-label=Main]');if(!n)return null;const b=n.getBoundingClientRect();return [b.top,b.height,innerHeight,getComputedStyle(n).borderTopWidth,getComputedStyle(n).borderTopColor,[...n.children].map(c=>Math.round(c.getBoundingClientRect().width)).join()]});if(tag=='new'||vp.width==320)say(tag+' '+n+' '+vp.width,b)}await p.context().close()}
+await br.close()})();
