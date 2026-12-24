@@ -18,7 +18,7 @@ import type {
 } from '@/types/meals'
 import type { ChatRecipeData } from '@/types/chat'
 import { clientTimeZone } from '@/lib/date'
-import { uncheckedFlags, type UncheckedFlags } from '@/lib/unchecked'
+import { uncheckedFlags } from '@/lib/unchecked'
 
 /**
  * One side-alternatives outline — the shape both `POST /v1/meals/
