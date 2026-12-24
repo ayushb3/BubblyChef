@@ -25,6 +25,7 @@ import GuidedCookFlow from '@/components/recipes/GuidedCookFlow'
 import CookModal from '@/components/recipes/CookModal'
 import CookFeedbackStep from '@/components/cook/CookFeedbackStep'
 import CookPantryCheck from '@/components/cook/CookPantryCheck'
+import UncheckedNote from '@/components/recipes/UncheckedNote'
 import { clearActiveCookSession, getAmendedIngredients } from '@/lib/cook-session'
 import { toRecipeIngredients } from '@/lib/cook-amendment'
 import { submitFeedback } from '@/lib/api/feedback'
@@ -119,7 +120,12 @@ export default function RecipeCookAlong({
         recipe={cookRecipe}
         initialStep={initialStep}
         onStepsResolved={onStepsResolved}
-        prep={<CookPantryCheck recipeId={recipe.id} amendedIngredients={amended} />}
+        prep={
+          <>
+            <UncheckedNote saved flags={recipe} className="mb-3" />
+            <CookPantryCheck recipeId={recipe.id} amendedIngredients={amended} />
+          </>
+        }
         onExit={abandon}
         onAbandon={abandon}
         onFinish={() => setPhase('deducting')}

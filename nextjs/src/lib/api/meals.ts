@@ -18,6 +18,7 @@ import type {
 } from '@/types/meals'
 import type { ChatRecipeData } from '@/types/chat'
 import { clientTimeZone } from '@/lib/date'
+import { uncheckedFlags, type UncheckedFlags } from '@/lib/unchecked'
 
 /**
  * One side-alternatives outline — the shape both `POST /v1/meals/
@@ -252,6 +253,8 @@ export function toNewDishRecipePayload(
     cook_time_minutes: recipe.cook_time_minutes ?? null,
     total_time_minutes: recipe.total_time_minutes ?? null,
     servings: recipe.servings ?? null,
+    // What it was made without stays with the saved dish (#976).
+    ...uncheckedFlags(recipe),
   }
 }
 

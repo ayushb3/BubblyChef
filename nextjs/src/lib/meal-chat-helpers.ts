@@ -4,6 +4,7 @@
  * same rationale as `lib/chat-chips.ts`.
  */
 
+import { uncheckedFlags } from '@/lib/unchecked'
 import type {
   ChatRecipeData,
   MealFixedMainContext,
@@ -97,6 +98,9 @@ export function buildCreateMealPayload(
         cook_time_minutes: dish.recipe.cook_time_minutes,
         total_time_minutes: dish.recipe.total_time_minutes,
         servings: dish.recipe.servings ?? proposal.servings,
+        // What it was made without stays with the saved dish (#976). A copied main may not
+        // carry its own flag, so it takes the meal's too.
+        ...uncheckedFlags(dish.recipe, dish.role === 'main' ? proposal : null),
       },
     }
   })

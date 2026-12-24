@@ -117,8 +117,10 @@ export interface ChatRecipeData {
   meal_type?: string | null
   dietary_tags?: string[]
   ingredient_availability?: IngredientAvailability[]
-  /** The saved allergies couldn't be read for this recipe (issue #968). Never saved. */
+  /** The saved allergies couldn't be read for this recipe (issue #968). */
   allergies_unchecked?: boolean
+  /** Likewise the saved diet (issue #976). */
+  diet_unchecked?: boolean
 }
 
 /**
@@ -163,6 +165,8 @@ export interface MealProposalConstraints {
   kitchen_limits: string[]
   exclusive_tags: string[]
   recipe_constraints: Record<string, unknown>
+  /** The saved diet couldn't be read for these; a later side swap reads it again (issue #976). */
+  diet_unchecked?: boolean
 }
 
 export interface MealOptionDish {
@@ -208,6 +212,8 @@ export interface MealOptionsProposal {
   fixed_main?: { recipe_id: string | null; title: string } | null
   /** The saved allergies couldn't be read for these options (issue #968). */
   allergies_unchecked?: boolean
+  /** Likewise the saved diet (issue #976). */
+  diet_unchecked?: boolean
 }
 
 export interface MealProposalDish {
@@ -234,6 +240,8 @@ export interface MealProposal {
   missing_ingredients: string[]
   /** The saved allergies couldn't be read for these dishes (issue #968). */
   allergies_unchecked?: boolean
+  /** Likewise the saved diet (issue #976). */
+  diet_unchecked?: boolean
 }
 
 export function isMealOptionsProposal(

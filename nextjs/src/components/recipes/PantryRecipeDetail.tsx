@@ -8,9 +8,16 @@
  */
 
 import RecipeDetail, { type Recipe } from './RecipePage'
+import UncheckedNote from './UncheckedNote'
 import { useIngredientMatches } from '@/hooks/useIngredientMatches'
 
 export default function PantryRecipeDetail({ recipe }: { recipe: Recipe }) {
   const rowMatches = useIngredientMatches(recipe.ingredients)
-  return <RecipeDetail recipe={recipe} rowMatches={rowMatches} />
+  return (
+    <>
+      {/* Saved from a suggestion made while the profile couldn't be read (#976) */}
+      <UncheckedNote saved flags={recipe} className="mx-5 mt-3" />
+      <RecipeDetail recipe={recipe} rowMatches={rowMatches} />
+    </>
+  )
 }

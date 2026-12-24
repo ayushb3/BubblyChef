@@ -12,6 +12,7 @@ from datetime import UTC, date, datetime
 from typing import Any, Literal, cast
 from uuid import UUID
 
+from postgrest.exceptions import APIError
 from postgrest.types import JSON
 from supabase import Client, create_client
 
@@ -193,6 +194,17 @@ def _as_row(value: JSON) -> dict[str, Any]:
     downstream `row["..."]` / `row.get(...)` access type-checked.
     """
     return cast("dict[str, Any]", value)
+
+
+def _lacks_unchecked_columns(error: APIError) -> bool:
+    """True only when `recipes` has no `*_unchecked` columns yet (migration 00024, #976).
+
+    `PGRST204` is PostgREST's answer to a write naming an unknown column, `42703`
+    Postgres's own. Any other error, or another column, is a real failure.
+    """
+    return error.code in ("PGRST204", "42703") and bool(
+        re.search(r"\b(allergies|diet)_unchecked\b", error.message or "")
+    )
 
 
 def _as_rows(value: list[JSON]) -> list[dict[str, Any]]:
@@ -992,14 +1004,29 @@ class SupabaseRepository:
             "cook_time_minutes": recipe.cook_time_minutes,
             "total_time_minutes": recipe.total_time_minutes,
             "servings": recipe.servings,
-            "tags": recipe.tags or [],
+            "tags": recipe.dietary_tags or [],
             "difficulty": recipe.difficulty,
             "cuisine": recipe.cuisine,
             "meal_type": recipe.meal_type,
             "source_type": recipe.source_type or "chat",
             "is_draft": recipe.is_draft if hasattr(recipe, "is_draft") else False,
         }
-        self.client.table("recipes").insert(data).execute()
+        # Kept with the recipe (#976); left out when unset, as the columns default to false.
+        flags = {
+            name: True
+            for name, unchecked in (
+                ("allergies_unchecked", recipe.allergies_unchecked),
+                ("diet_unchecked", recipe.diet_unchecked),
+            )
+            if unchecked
+        }
+        try:
+            self.client.table("recipes").insert({**data, **flags}).execute()
+        except APIError as e:
+            if not flags or not _lacks_unchecked_columns(e):
+                raise
+            logger.warning("recipes has no unchecked columns yet (00024): saved without them")
+            self.client.table("recipes").insert(data).execute()
         return recipe  # Return as-is; ID comes from Supabase
 
     async def get_user_recipes(

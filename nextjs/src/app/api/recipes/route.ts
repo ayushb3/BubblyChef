@@ -4,6 +4,7 @@ import { requireAuth, errorResponse } from '@/lib/response-helpers'
 import { mergeTags, sanitizeSteps } from '@/lib/recipe-helpers'
 import { awardBubbles } from '@/lib/bubbles'
 import { withMealTitles } from '@/lib/meal-helpers'
+import { newRecipeFlags, withUncheckedFlags } from '@/lib/supabase/unchecked-columns'
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!
 const SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!
@@ -138,35 +139,38 @@ export async function POST(request: Request) {
     if (proxied) thumbnailUrl = proxied
   }
 
-  const { data, error } = await supabase
-    .from('recipes')
-    .insert({
-      user_id: user.id,
-      title: body.title,
-      description: body.description,
-      ingredients: body.ingredients || [],
-      instructions: body.instructions || [],
-      // Structured steps (issue #648) — `steps` is nullable and absence means
-      // "not yet structured", same as omitting it entirely, so this is not
-      // defaulted to `[]` the way `ingredients`/`instructions` are.
-      steps: sanitizeSteps(body.steps, body.instructions),
-      prep_time_minutes: body.prep_time_minutes,
-      cook_time_minutes: body.cook_time_minutes,
-      total_time_minutes: body.total_time_minutes,
-      servings: body.servings,
-      source_url: body.source_url,
-      source_platform: body.source_platform,
-      tags: mergeTags(body.tags, body.dietary_tags),
-      difficulty: body.difficulty,
-      source_type: body.source_type || 'chat',
-      source_title: body.source_title,
-      thumbnail_url: thumbnailUrl,
-      is_draft: body.is_draft || false,
-      cuisine: body.cuisine,
-      meal_type: body.meal_type,
-    })
-    .select()
-    .single()
+  const { data, error } = await withUncheckedFlags(newRecipeFlags(body), (flags) =>
+    supabase
+      .from('recipes')
+      .insert({
+        user_id: user.id,
+        title: body.title,
+        description: body.description,
+        ingredients: body.ingredients || [],
+        instructions: body.instructions || [],
+        // Structured steps (issue #648) — `steps` is nullable and absence means
+        // "not yet structured", same as omitting it entirely, so this is not
+        // defaulted to `[]` the way `ingredients`/`instructions` are.
+        steps: sanitizeSteps(body.steps, body.instructions),
+        prep_time_minutes: body.prep_time_minutes,
+        cook_time_minutes: body.cook_time_minutes,
+        total_time_minutes: body.total_time_minutes,
+        servings: body.servings,
+        source_url: body.source_url,
+        source_platform: body.source_platform,
+        tags: mergeTags(body.tags, body.dietary_tags),
+        difficulty: body.difficulty,
+        source_type: body.source_type || 'chat',
+        source_title: body.source_title,
+        thumbnail_url: thumbnailUrl,
+        is_draft: body.is_draft || false,
+        cuisine: body.cuisine,
+        meal_type: body.meal_type,
+        ...flags,
+      })
+      .select()
+      .single(),
+  )
 
   if (error) return errorResponse(error.message)
 

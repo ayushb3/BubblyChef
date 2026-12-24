@@ -312,8 +312,13 @@ class RecipeCard(BaseModel):
     allergies_unchecked: bool = Field(
         default=False,
         description=(
-            "The saved allergies could not be read when this card was made (issue #968); "
-            "never saved to the recipes table"
+            "The saved allergies could not be read when this card was made (issue #968)"
+        ),
+    )
+    diet_unchecked: bool = Field(
+        default=False,
+        description=(
+            "The saved diet could not be read when this card was made (issue #976)"
         ),
     )
 

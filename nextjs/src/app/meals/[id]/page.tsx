@@ -10,7 +10,8 @@ import SpringButton from '@/components/ui/SpringButton'
 import MealTimelineTable, { timelineNotes } from '@/components/meal/MealTimelineTable'
 import MealToBuyLine from '@/components/meal/MealToBuyLine'
 import ServeAtControl, { type ServeAtMode } from '@/components/meal/ServeAtControl'
-import AllergyUncheckedNote from '@/components/recipes/AllergyUncheckedNote'
+import UncheckedNote from '@/components/recipes/UncheckedNote'
+import { uncheckedFlags, type UncheckedFlags } from '@/lib/unchecked'
 import SideAlternativesRow from '@/components/meal/SideAlternativesRow'
 import RecipeCard from '@/components/recipes/RecipeCard'
 import RecipeDeleteConfirm from '@/components/recipes/RecipeDeleteConfirm'
@@ -127,9 +128,9 @@ export default function MealDetailPage() {
   const [row, setRow] = useState<RowUiState | null>(null)
   const [confirmRemovePosition, setConfirmRemovePosition] = useState<number | null>(null)
   const [removeError, setRemoveError] = useState<string | null>(null)
-  // Dishes built while the saved allergies couldn't be read (issue #968). Held
-  // for this visit only: the recipes table has no column for it.
-  const [uncheckedDishIds, setUncheckedDishIds] = useState<string[]>([])
+  // What a dish built on this visit was made without (issues #968, #976), by recipe
+  // id, for when the saved row doesn't carry it back.
+  const [uncheckedDishes, setUncheckedDishes] = useState<Record<string, UncheckedFlags>>({})
   // Issue #654 §5 — bumped after the finish banner's Skip ends the session, so
   // `activeCookSession` / `otherMealCookSession` (both read localStorage, an
   // external system `useMemo` wouldn't otherwise re-poll) recompute without a
@@ -564,9 +565,10 @@ export default function MealDetailPage() {
             })
           : await updateMeal(id, { add_side: { recipe } })
 
-      if (expanded.recipe.allergies_unchecked) {
+      const flags = uncheckedFlags(expanded.recipe)
+      if (flags) {
         const added = updated.dishes.find((d) => d.position === position)?.recipe.id
-        if (added) setUncheckedDishIds((ids) => [...ids, added])
+        if (added) setUncheckedDishes((dishes) => ({ ...dishes, [added]: flags }))
       }
       queryClient.setQueryData(['meal', id], updated)
       if (rowOpIdRef.current === opId) setRow(null)
@@ -961,7 +963,7 @@ export default function MealDetailPage() {
               onPick={handlePick}
               onRetryRow={handleRetryRow}
               onCancelRow={handleCancelRow}
-              allergiesUnchecked={uncheckedDishIds.includes(dish.recipe.id)}
+              unchecked={uncheckedFlags(uncheckedDishes[dish.recipe.id], dish.recipe)}
             />
           ))}
         </div>
@@ -1072,9 +1074,10 @@ function DishSection({
   onPick,
   onRetryRow,
   onCancelRow,
-  allergiesUnchecked,
+  unchecked,
 }: {
-  allergiesUnchecked: boolean
+  /** What this dish was made without (issues #968, #976). */
+  unchecked: UncheckedFlags | undefined
   dish: MealDishFull
   /** This dish's missing foods; undefined while unknown. */
   toBuy?: string[]
@@ -1139,7 +1142,7 @@ function DishSection({
           }
         />
 
-        {allergiesUnchecked && <AllergyUncheckedNote />}
+        <UncheckedNote saved flags={unchecked} />
 
         {removeIsHere && (
           <div

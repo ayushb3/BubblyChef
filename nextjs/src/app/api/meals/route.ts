@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { requireAuth, errorResponse } from '@/lib/response-helpers'
 import { mergeTags, sanitizeSteps } from '@/lib/recipe-helpers'
+import { newRecipeFlags, withUncheckedFlags } from '@/lib/supabase/unchecked-columns'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
   fetchFullMeal,
@@ -132,30 +133,36 @@ export async function POST(request: Request) {
         }
         recipeId = existing.id
       } else if (dish.recipe) {
-        const { data: newRecipe, error: newRecipeErr } = await supabase
-          .from('recipes')
-          .insert({
-            user_id: user.id,
-            title: dish.recipe.title,
-            description: dish.recipe.description ?? null,
-            ingredients: dish.recipe.ingredients ?? [],
-            instructions: dish.recipe.instructions ?? [],
-            steps: sanitizeSteps(dish.recipe.steps, dish.recipe.instructions),
-            cuisine: dish.recipe.cuisine ?? null,
-            meal_type: dish.recipe.meal_type ?? null,
-            tags: mergeTags(undefined, dish.recipe.dietary_tags),
-            difficulty: dish.recipe.difficulty ?? null,
-            prep_time_minutes: dish.recipe.prep_time_minutes ?? null,
-            cook_time_minutes: dish.recipe.cook_time_minutes ?? null,
-            total_time_minutes: dish.recipe.total_time_minutes ?? null,
-            servings: dish.recipe.servings ?? servings,
-            source_type: body.source_type || 'chat',
-            // Every new dish recipe is a draft exactly when the meal is
-            // (contract: "saved with is_draft = the meal's").
-            is_draft: isDraft,
-          })
-          .select('id')
-          .single()
+        const recipe = dish.recipe
+        const { data: newRecipe, error: newRecipeErr } = await withUncheckedFlags(
+          newRecipeFlags(recipe),
+          (flags) =>
+            supabase
+              .from('recipes')
+              .insert({
+                user_id: user.id,
+                title: recipe.title,
+                description: recipe.description ?? null,
+                ingredients: recipe.ingredients ?? [],
+                instructions: recipe.instructions ?? [],
+                steps: sanitizeSteps(recipe.steps, recipe.instructions),
+                cuisine: recipe.cuisine ?? null,
+                meal_type: recipe.meal_type ?? null,
+                tags: mergeTags(undefined, recipe.dietary_tags),
+                difficulty: recipe.difficulty ?? null,
+                prep_time_minutes: recipe.prep_time_minutes ?? null,
+                cook_time_minutes: recipe.cook_time_minutes ?? null,
+                total_time_minutes: recipe.total_time_minutes ?? null,
+                servings: recipe.servings ?? servings,
+                source_type: body.source_type || 'chat',
+                // Every new dish recipe is a draft exactly when the meal is
+                // (contract: "saved with is_draft = the meal's").
+                is_draft: isDraft,
+                ...flags,
+              })
+              .select('id')
+              .single(),
+        )
         if (newRecipeErr || !newRecipe) {
           throw new Error(newRecipeErr?.message ?? 'Failed to create dish recipe')
         }

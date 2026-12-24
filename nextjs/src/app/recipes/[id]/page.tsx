@@ -9,6 +9,7 @@ import FadeInView from '@/components/ui/FadeInView'
 import SpringButton from '@/components/ui/SpringButton'
 import RecipeRefinementModal from '@/components/recipes/RecipeRefinementModal'
 import RecipeSteps from '@/components/recipes/RecipeSteps'
+import UncheckedNote from '@/components/recipes/UncheckedNote'
 import ImportSavedBanner from '@/components/share/ImportSavedBanner'
 import Chip from '@/components/ui/Chip'
 import { tagForRow } from '@/components/recipes/ingredient-tags'
@@ -254,6 +255,9 @@ export default function RecipeDetailPage() {
               {recipe.meal_type && <MetaBadge icon="🕐" label={recipe.meal_type} />}
             </div>
           </FadeInView>
+
+          {/* Saved from a suggestion made while the profile couldn't be read (#976) */}
+          <UncheckedNote saved flags={recipe} className="mb-4" />
 
           {/* Make it a meal (issue #651 PR B) — a link, so the chat's seed does the
               work and two taps give the same URL. Not in the header, where a

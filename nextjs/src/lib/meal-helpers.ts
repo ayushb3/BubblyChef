@@ -8,6 +8,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { awardBubbles } from '@/lib/bubbles'
 import { mergeTags, sanitizeSteps } from '@/lib/recipe-helpers'
+import { newRecipeFlags, withUncheckedFlags } from '@/lib/supabase/unchecked-columns'
 import type {
   AddSideOp,
   Meal,
@@ -251,28 +252,31 @@ async function insertDishRecipe(
   recipe: NewDishRecipePayload,
   opts: { isDraft: boolean; servingsFallback: number; sourceType?: string },
 ): Promise<{ id: string } | { error: string }> {
-  const { data, error } = await supabase
-    .from('recipes')
-    .insert({
-      user_id: userId,
-      title: recipe.title,
-      description: recipe.description ?? null,
-      ingredients: recipe.ingredients ?? [],
-      instructions: recipe.instructions ?? [],
-      steps: sanitizeSteps(recipe.steps, recipe.instructions),
-      cuisine: recipe.cuisine ?? null,
-      meal_type: recipe.meal_type ?? null,
-      tags: mergeTags(undefined, recipe.dietary_tags),
-      difficulty: recipe.difficulty ?? null,
-      prep_time_minutes: recipe.prep_time_minutes ?? null,
-      cook_time_minutes: recipe.cook_time_minutes ?? null,
-      total_time_minutes: recipe.total_time_minutes ?? null,
-      servings: recipe.servings ?? opts.servingsFallback,
-      source_type: opts.sourceType ?? 'chat',
-      is_draft: opts.isDraft,
-    })
-    .select('id')
-    .single()
+  const { data, error } = await withUncheckedFlags(newRecipeFlags(recipe), (flags) =>
+    supabase
+      .from('recipes')
+      .insert({
+        user_id: userId,
+        title: recipe.title,
+        description: recipe.description ?? null,
+        ingredients: recipe.ingredients ?? [],
+        instructions: recipe.instructions ?? [],
+        steps: sanitizeSteps(recipe.steps, recipe.instructions),
+        cuisine: recipe.cuisine ?? null,
+        meal_type: recipe.meal_type ?? null,
+        tags: mergeTags(undefined, recipe.dietary_tags),
+        difficulty: recipe.difficulty ?? null,
+        prep_time_minutes: recipe.prep_time_minutes ?? null,
+        cook_time_minutes: recipe.cook_time_minutes ?? null,
+        total_time_minutes: recipe.total_time_minutes ?? null,
+        servings: recipe.servings ?? opts.servingsFallback,
+        source_type: opts.sourceType ?? 'chat',
+        is_draft: opts.isDraft,
+        ...flags,
+      })
+      .select('id')
+      .single(),
+  )
 
   if (error || !data) return { error: error?.message ?? 'Failed to create dish recipe' }
   return { id: data.id as string }

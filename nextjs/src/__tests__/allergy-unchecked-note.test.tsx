@@ -240,13 +240,13 @@ describe('saving an unchecked suggestion', () => {
     allergies_unchecked: true,
   } as unknown as MealProposal
 
-  it('sends no flag with a saved meal, dish or fixed main', () => {
+  it('sends the flag with a saved meal or dish (#976), not with a main to be checked again', () => {
     for (const payload of [
       buildCreateMealPayload(proposal, false),
       toNewDishRecipePayload(recipe, 'Rice Bowl'),
-      fixedMainPayload(recipe),
     ]) {
-      expect(JSON.stringify(payload)).not.toContain('allergies_unchecked')
+      expect(JSON.stringify(payload)).toContain('"allergies_unchecked":true')
     }
+    expect(JSON.stringify(fixedMainPayload(recipe))).not.toContain('allergies_unchecked')
   })
 })

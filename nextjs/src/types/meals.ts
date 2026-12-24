@@ -91,6 +91,9 @@ export interface NewDishRecipePayload {
   cook_time_minutes?: number | null
   total_time_minutes?: number | null
   servings?: number | null
+  /** Made while the saved allergies or diet couldn't be read; kept with the dish (issue #976). */
+  allergies_unchecked?: boolean | null
+  diet_unchecked?: boolean | null
 }
 
 /**

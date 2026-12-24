@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { createRecipe } from '@/lib/api/recipes'
 import { getAmendedCook } from '@/lib/cook-session'
+import { uncheckedFlags } from '@/lib/unchecked'
 import type { ChatRecipeData } from '@/types/chat'
 
 export type RecipeSaveState = 'idle' | 'saving' | 'saved' | 'error'
@@ -32,6 +33,8 @@ function persistRecipe(recipe: ChatRecipeData, options: { draft: boolean }) {
     cook_time_minutes: recipe.cook_time_minutes,
     total_time_minutes: recipe.total_time_minutes,
     servings: recipe.servings,
+    // What it was made without stays with the saved recipe (#976).
+    ...uncheckedFlags(recipe),
     is_draft: options.draft,
   })
 }

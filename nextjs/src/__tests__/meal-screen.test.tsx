@@ -952,9 +952,9 @@ describe('meal screen — add a side waiting states (issue #887)', () => {
 })
 
 describe('meal screen — a dish built while allergies could not be checked (issue #968)', () => {
-  const NOTE = "I couldn't check your saved allergies just now, so check the ingredients before you eat."
+  const NOTE = "I couldn't check your saved allergies when I made this, so check the ingredients before you eat."
 
-  async function swapSide(flag: boolean) {
+  async function swapSide(flags: { allergies_unchecked?: true; diet_unchecked?: true }) {
     const before = baseMeal()
     const after = baseMeal({
       dishes: [
@@ -972,7 +972,7 @@ describe('meal screen — a dish built while allergies could not be checked (iss
       proposal_type: 'meal_dish',
       role: 'side',
       position: 1,
-      recipe: { title: 'Charred broccolini', ...(flag ? { allergies_unchecked: true } : {}) },
+      recipe: { title: 'Charred broccolini', ...flags },
     })
     updateMeal.mockResolvedValue(after)
 
@@ -984,13 +984,30 @@ describe('meal screen — a dish built while allergies could not be checked (iss
   }
 
   it('shows the note on that dish', async () => {
-    await swapSide(true)
+    await swapSide({ allergies_unchecked: true })
     expect(screen.getAllByText(NOTE)).toHaveLength(1)
     expect(JSON.stringify(updateMeal.mock.calls)).not.toContain('allergies_unchecked')
   })
 
+  it('names the diet when only that could not be read (#976)', async () => {
+    await swapSide({ diet_unchecked: true })
+    expect(screen.getAllByText(NOTE.replace('allergies', 'diet'))).toHaveLength(1)
+  })
+
+  it('shows it for a dish whose saved recipe says so, after a reload (#976)', async () => {
+    const meal = baseMeal()
+    const side = meal.dishes[1]
+    fetchMeal.mockResolvedValue({
+      ...meal,
+      dishes: [meal.dishes[0], { ...side, recipe: { ...side.recipe, allergies_unchecked: true } }, meal.dishes[2]],
+    })
+    renderPage()
+    await screen.findByRole('heading', { name: 'Green salad', level: 3 })
+    expect(screen.getAllByText(NOTE)).toHaveLength(1)
+  })
+
   it('shows none when they were checked', async () => {
-    await swapSide(false)
-    expect(screen.queryByText(NOTE)).not.toBeInTheDocument()
+    await swapSide({})
+    expect(screen.queryByText(/couldn't check/)).not.toBeInTheDocument()
   })
 })

@@ -4,6 +4,7 @@ import { mergeTags, instructionsChanged, sanitizeSteps } from '@/lib/recipe-help
 import { awardBubbles } from '@/lib/bubbles'
 import { withMealTitles } from '@/lib/meal-helpers'
 import { isNoRowError } from '@/lib/supabase/errors'
+import { updatedRecipeFlags, withUncheckedFlags } from '@/lib/supabase/unchecked-columns'
 
 export async function GET(
   _request: Request,
@@ -83,13 +84,15 @@ export async function PUT(
     }
   }
 
-  const { data, error } = await supabase
-    .from('recipes')
-    .update(updates)
-    .eq('id', id)
-    .eq('user_id', user.id)
-    .select()
-    .single()
+  const { data, error } = await withUncheckedFlags(updatedRecipeFlags(body), (flags) =>
+    supabase
+      .from('recipes')
+      .update({ ...updates, ...flags })
+      .eq('id', id)
+      .eq('user_id', user.id)
+      .select()
+      .single(),
+  )
 
   // A missing (or another user's) row is PGRST116 from `.single()`: 404 (#682).
   if (isNoRowError(error)) return notFound('Recipe')
