@@ -22,6 +22,29 @@ const option = (page, name) =>
 const expectChosen = (page, name) =>
   expect(option(page, name)).toHaveAttribute('aria-pressed', 'true');
 const choose = (page, name) => option(page, name).click();
+const storedMode = (page) => page.evaluate(() => localStorage.getItem('bubbly-color-mode'));
+
+test.describe('color mode: first paint, light OS', () => {
+  test.use({ colorScheme: 'light' });
+
+  test.beforeEach(async ({ page }) => {
+    await page.route('**/_next/static/**/*.js', (route) => route.abort());
+  });
+
+  test('nothing stored is light', async ({ page }) => {
+    await page.goto('/profile', { waitUntil: 'domcontentloaded' });
+    await expect(mode(page)).toHaveAttribute('data-mode', 'light');
+    await expect.poll(() => bodyBg(page)).toBe(LIGHT_BG);
+    await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute('content', '#ffb5c5');
+  });
+
+  test('a stored "dark" stays dark on a light OS', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('bubbly-color-mode', 'dark'));
+    await page.goto('/profile', { waitUntil: 'domcontentloaded' });
+    await expect(mode(page)).toHaveAttribute('data-mode', 'dark');
+    await expect.poll(() => bodyBg(page)).toBe(DARK_BG);
+  });
+});
 
 test.describe('color mode: first paint', () => {
   test.use({ colorScheme: 'dark' });
@@ -38,7 +61,17 @@ test.describe('color mode: first paint', () => {
     await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute('content', '#1F1820');
   });
 
-  test('nothing stored on a dark OS stays light, controls included', async ({ page }) => {
+  test('nothing stored on a dark OS paints dark before any app JavaScript', async ({ page }) => {
+    await page.goto('/profile', { waitUntil: 'domcontentloaded' });
+    await expect(mode(page)).toHaveAttribute('data-mode', 'dark');
+    await expect.poll(() => bodyBg(page)).toBe(DARK_BG);
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe('dark');
+    await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute('content', '#1F1820');
+    expect(await storedMode(page)).toBeNull();
+  });
+
+  test('a stored "light" stays light on a dark OS, controls included', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('bubbly-color-mode', 'light'));
     await page.goto('/profile', { waitUntil: 'domcontentloaded' });
     await expect(mode(page)).toHaveAttribute('data-mode', 'light');
     await expect.poll(() => bodyBg(page)).toBe(LIGHT_BG);
@@ -57,7 +90,9 @@ for (const who of ['guest', 'signed-in user']) {
       await page.emulateMedia({ colorScheme: 'light' });
       await page.goto('/profile');
       await page.waitForLoadState('networkidle');
-      await expectChosen(page, 'Light');
+      // Nothing chosen: System, and the app wrote no default of its own.
+      await expectChosen(page, 'System');
+      expect(await storedMode(page)).toBeNull();
 
       await choose(page, 'Dark');
       await expect(mode(page)).toHaveAttribute('data-mode', 'dark');

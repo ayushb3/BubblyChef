@@ -121,8 +121,8 @@ function HighlightedName({ name, query }: { name: string; query: string }) {
     <>
       {name.slice(0, start)}
       <mark
-        className="rounded-sm px-px text-inherit"
-        style={{ background: 'color-mix(in srgb, var(--color-primary) 60%, transparent)' }}
+        className="rounded-sm px-px"
+        style={{ background: 'var(--color-mark-bg)', color: 'var(--color-mark-text)' }}
       >
         {name.slice(start, end)}
       </mark>

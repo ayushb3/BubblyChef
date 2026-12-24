@@ -40,8 +40,17 @@ afterEach(() => jest.restoreAllMocks())
 const runScript = () => new Function(THEME_INIT_SCRIPT)()
 
 describe('pre-paint script', () => {
-  it.each([null, 'purple'])('defaults to light on a dark OS when storage holds %s', (value) => {
+  it.each([null, 'purple'])('follows a dark OS when storage holds %s', (value) => {
     osDark = true
+    if (value) localStorage.setItem('bubbly-color-mode', value)
+    runScript()
+    expect(html().getAttribute('data-mode')).toBe('dark')
+    expect(html().style.colorScheme).toBe('dark')
+    expect(barColour()).toBe(darkThemeColors.sakura)
+    expect(localStorage.getItem('bubbly-color-mode')).toBe(value)
+  })
+
+  it.each([null, 'purple'])('is light on a light OS when storage holds %s', (value) => {
     if (value) localStorage.setItem('bubbly-color-mode', value)
     runScript()
     expect(html().getAttribute('data-mode')).toBe('light')
@@ -108,14 +117,18 @@ const renderToggle = () =>
 const option = (name: string) => screen.getByRole('button', { name })
 
 describe('ColorModeProvider and ColorModeToggle', () => {
-  it('is a named group of three buttons, Light pressed by default', () => {
-    osDark = true
+  it('is a named group of three buttons, System pressed by default', () => {
+    const write = jest.spyOn(Storage.prototype, 'setItem')
     renderToggle()
     expect(screen.getByRole('group', { name: 'Light or dark mode' })).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: /^(Light|Dark|System)$/ })).toHaveLength(3)
-    expect(option('Light')).toHaveAttribute('aria-pressed', 'true')
+    expect(option('System')).toHaveAttribute('aria-pressed', 'true')
     expect(html().getAttribute('data-mode')).toBe('light')
-    expect(listeners.size).toBe(0)
+    setOs(true)
+    expect(html().getAttribute('data-mode')).toBe('dark')
+    // The default is not a choice: nothing is stored until the user makes one.
+    expect(write).not.toHaveBeenCalledWith('bubbly-color-mode', expect.anything())
+    expect(localStorage.getItem('bubbly-color-mode')).toBeNull()
   })
 
   it('applies and stores a choice, and restores it on the next mount', () => {

@@ -48,6 +48,10 @@ function colour(tokens: Tokens, name: string): string {
   const value = tokens[`--color-${name}`]
   const ref = value?.match(/^var\(--color-([a-z0-9-]+)\)$/)
   if (ref) return colour(tokens, ref[1])
+  const mixed = value?.match(
+    /^color-mix\(in srgb, var\(--color-([a-z0-9-]+)\) (\d+)%, var\(--color-([a-z0-9-]+)\)\)$/,
+  )
+  if (mixed) return over(colour(tokens, mixed[1]), colour(tokens, mixed[3]), Number(mixed[2]) / 100)
   if (!/^#[0-9a-fA-F]{6}$/.test(value ?? '')) throw new Error(`--color-${name} is not a hex: ${value}`)
   return value
 }
@@ -195,10 +199,11 @@ describe('labels on fills and tints (issue #920)', () => {
     expect(contrast(colour(t, 'on-fill'), colour(t, 'accent-band'))).toBeGreaterThanOrEqual(4.5)
   })
 
-  it.each(PALETTES)('%s: guest banner link is at least 4.5:1', (palette) => {
+  // Some room over 4.5:1, and the document with no data-theme counts too.
+  it.each([null, ...PALETTES])('%s: guest banner link is at least 4.8:1', (palette) => {
     const t = dark(palette)
     const tint = over(colour(t, 'accent'), colour(t, 'surface'), 0.1)
-    expect(contrast(colour(t, 'link-on-tint'), tint)).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(colour(t, 'link-on-tint'), tint)).toBeGreaterThanOrEqual(4.8)
   })
 
   it.each(['meal/MealNowCard.tsx', 'meal/MealIngredientsSheet.tsx'])(
@@ -220,6 +225,15 @@ describe('labels on fills and tints (issue #920)', () => {
     const text = source(file)
     expect(text.split('bg-[var(--color-accent-band)]')).toHaveLength(bands + 1)
     expect(text).not.toContain('bg-[var(--color-accent)]/55')
+  })
+
+  it.each([null, ...PALETTES])('%s: marked search text is at least 4.5:1', (palette) => {
+    const t = dark(palette)
+    expect(contrast(colour(t, 'mark-text'), colour(t, 'mark-bg'))).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('the storage search highlight uses the mark tokens', () => {
+    expect(source('kitchen/StorageTile.tsx')).toContain("var(--color-mark-text)")
   })
 
   it('the guest banner links use their token', () => {

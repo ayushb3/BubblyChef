@@ -22,7 +22,11 @@ const kebab = (key: string) => key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}
 
 /** The night wall of the theme that owns this day palette. */
 function nightFor(day: WallPalette): NightPalette {
-  return KITCHEN_THEMES.find((t) => t.wall === day)?.wallNight ?? { ...day, ...NIGHT_FIXTURES }
+  // By value, not identity: a copied palette must still get its theme's night wall.
+  const owner = KITCHEN_THEMES.find((t) =>
+    (Object.keys(t.wall) as Array<keyof WallPalette>).every((key) => t.wall[key] === day[key]),
+  )
+  return owner?.wallNight ?? { ...day, ...NIGHT_FIXTURES }
 }
 
 export function wallPaletteVars(palette: WallPalette): CSSProperties {
