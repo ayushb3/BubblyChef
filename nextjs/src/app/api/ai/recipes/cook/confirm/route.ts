@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { aiProxyJson } from '@/lib/api/ai-proxy'
 import { requireAuth } from '@/lib/response-helpers'
-import { resolveLedgerDate } from '@/lib/ledger-date'
+import { localDateInZone, resolveLedgerDate } from '@/lib/ledger-date'
 import { cookAwardRefs, readExpiryByItemId, rescueCandidates, awardCookBubbles } from '@/lib/cook-awards'
 
 export async function POST(request: Request) {
@@ -24,7 +24,6 @@ export async function POST(request: Request) {
   // minted on a date the client chose. Never-block contract, see
   // bubbles-award-call-sites.test.ts.
   const ledger = await resolveLedgerDate(user, body?.tz)
-  const ledgerDate = ledger?.date ?? null
 
   const deductions = Array.isArray(body.deductions) ? body.deductions : []
   const pantryItemIds: string[] = deductions
@@ -39,7 +38,24 @@ export async function POST(request: Request) {
 
   const response = await aiProxyJson('/v1/recipes/cook/confirm', body)
 
-  if (response.status >= 200 && response.status < 300 && ledgerDate) {
+  if (response.status >= 200 && response.status < 300 && ledger) {
+    // Read a clone: the caller (confirmCook) parses the very body we return untouched.
+    const data = (await response.clone().json().catch(() => null)) as {
+      deductions_skipped?: unknown
+      cooked_at?: unknown
+      deducted?: unknown
+    } | null
+
+    // A confirm sent with a `cook_ref` (#966) comes back with the instant the cook was
+    // first saved and the rows it used, the same on every retry. Awarding on those
+    // means a retry the next day, or from a sheet rebuilt after the pantry changed,
+    // lands on the first try's keys. Same rule as a meal cook's `cooked_at` (#550).
+    const cookedAt = typeof data?.cooked_at === 'string' ? new Date(data.cooked_at) : null
+    const ledgerDate =
+      cookedAt && !Number.isNaN(cookedAt.getTime())
+        ? localDateInZone(cookedAt, ledger.timeZone)
+        : ledger.date
+
     // `cook_confirm` and `rescue` share the one accepted local date (#550).
     // A client can no longer mint a second `cook_confirm` for one cook by
     // sending a different date or offset: the date is not theirs to send.
@@ -54,15 +70,21 @@ export async function POST(request: Request) {
     //
     // Rows the confirm itself refused to deduct (`deductions_skipped`, #671)
     // never left the pantry, so they haven't been rescued from anything —
-    // same exclusion as the meal proxy. Read a clone: the caller (confirmCook)
-    // parses `deductions_skipped` from the very body we return untouched.
-    const data = await response.clone().json().catch(() => ({}))
-    const rawSkipped = (data as { deductions_skipped?: unknown } | null)?.deductions_skipped
-    const skipped = Array.isArray(rawSkipped)
-      ? rawSkipped.filter((id): id is string => typeof id === 'string')
+    // same exclusion as the meal proxy.
+    const skipped = Array.isArray(data?.deductions_skipped)
+      ? data.deductions_skipped.filter((id): id is string => typeof id === 'string')
       : []
 
-    const rescueIds = rescueCandidates(pantryItemIds, expiryByItemId, ledgerDate, skipped)
+    const deducted = Array.isArray(data?.deducted)
+      ? (data.deducted as Array<{ pantry_item_id: string; expiry_date: string | null }>)
+      : null
+    const rescueIds = deducted
+      ? rescueCandidates(
+          deducted.map((row) => row.pantry_item_id),
+          new Map(deducted.map((row) => [row.pantry_item_id, row.expiry_date])),
+          ledgerDate,
+        )
+      : rescueCandidates(pantryItemIds, expiryByItemId, ledgerDate, skipped)
 
     await awardCookBubbles(user.id, refs, rescueIds)
   }

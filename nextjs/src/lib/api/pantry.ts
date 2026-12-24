@@ -49,8 +49,20 @@ export interface BulkAddItem {
 }
 
 export interface BulkAddResult {
+  /** Rows this request inserted; a retry of an add that went through inserts none. */
   count: number
   items: Array<Record<string, unknown>>
+}
+
+/**
+ * Names one add, so sending it again after a lost reply adds nothing twice (#966).
+ * Make `operationId` when the user starts an add, keep it across every retry of
+ * that add, and make a new one for the next.
+ */
+export interface AddOnce {
+  operationId: string
+  /** One per item, in order: the same line keeps its name from one try to the next. */
+  itemRefs: string[]
 }
 
 /**
@@ -59,11 +71,17 @@ export interface BulkAddResult {
  * per entry point). Nothing is written until this is called explicitly by a
  * user confirm action; callers must never invoke it automatically.
  */
-export async function bulkAddPantryItems(items: BulkAddItem[]): Promise<BulkAddResult> {
+export async function bulkAddPantryItems(
+  items: BulkAddItem[],
+  once: AddOnce,
+): Promise<BulkAddResult> {
   const res = await fetch('/api/pantry/bulk', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ items }),
+    body: JSON.stringify({
+      operation_id: once.operationId,
+      items: items.map((item, i) => ({ ...item, item_ref: once.itemRefs[i] })),
+    }),
   })
 
   if (!res.ok) {

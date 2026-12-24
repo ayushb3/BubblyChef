@@ -197,7 +197,7 @@ describe('RecipeCookAlong — finish, deduct, feedback', () => {
       expect(confirmCookMock).toHaveBeenCalledWith('r1', [
         { pantry_item_id: 'p1', deduct_qty: 200, base_unit: 'g' },
         { pantry_item_id: 'p2', deduct_qty: 400, base_unit: 'g' },
-      ]),
+      ], expect.any(String)),
     )
 
     // The success pause hands off to feedback, not to chat.

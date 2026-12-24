@@ -175,27 +175,45 @@ export async function promoteRecipeDraft(recipeId: string): Promise<void> {
   }
 }
 
+/** This same cook is being saved right now by an earlier try, so its result isn't known yet. */
+export class CookInProgressError extends Error {
+  constructor() {
+    super('This cook is still being saved.')
+    this.name = 'CookInProgressError'
+  }
+}
+
 /**
  * Confirm a cook and return the server's response, including
  * `deductions_skipped` (pantry item ids the server refused, #621). A 2xx with
- * an unreadable body never throws: the deduction already landed, and an error
- * state would invite a double-deduct retry.
+ * an unreadable body never throws: the deduction already landed.
+ *
+ * `cookRef` names this cook (`cookConfirmRef`). Sent again with the same one, the
+ * server changes nothing and gives the first answer again (#966).
  */
 export async function confirmCook(
   recipeId: string,
   deductions: DeductionItem[],
+  cookRef: string,
 ): Promise<CookConfirmResponse> {
   const res = await fetch('/api/ai/recipes/cook/confirm', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     // The client's IANA zone (#550), not a date: the server keys `rescue` bubbles
     // awards for expiring-soon deducted items on its own clock (#524).
-    body: JSON.stringify({ recipe_id: recipeId, deductions, tz: clientTimeZone() }),
+    body: JSON.stringify({
+      recipe_id: recipeId,
+      deductions,
+      cook_ref: cookRef,
+      tz: clientTimeZone(),
+    }),
   })
 
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: 'Cook confirmation failed' }))
-    throw new Error(err.error ?? `Cook confirmation failed: ${res.status}`)
+    // The AI service's `detail`: a string, or an object for the one kind handled here.
+    const error = (await res.json().catch(() => null))?.error
+    if (error?.error_kind === 'confirm_in_progress') throw new CookInProgressError()
+    throw new Error(typeof error === 'string' ? error : `Cook confirmation failed: ${res.status}`)
   }
 
   const body = (await res.json().catch(() => ({}))) as Partial<CookConfirmResponse> | null

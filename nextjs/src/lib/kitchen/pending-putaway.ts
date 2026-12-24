@@ -37,6 +37,11 @@ const VERSION = 1
 
 export interface PendingPutAway {
   v: 1
+  /**
+   * Names this scan's put-away to the server (#966): the same through every retry and
+   * reload, so shopping that went in behind a lost reply doesn't go in again.
+   */
+  operationId: string
   /** ISO time the scan was parsed. */
   savedAt: string
   /** The store, read off the receipt text; `null` when it could not be told. */
@@ -70,6 +75,7 @@ export function pendingFromScan(result: ScanResult, now: Date = new Date()): Pen
   const tiers = assignScanIds(result)
   return {
     v: VERSION,
+    operationId: crypto.randomUUID(),
     savedAt: now.toISOString(),
     store: guessStoreName(result.ocr_text),
     ready: tiers.ready_to_add,
@@ -152,11 +158,15 @@ export function parsePendingPutAway(raw: string | null): PendingPutAway | null {
   const ready = readTier(parsed.ready)
   const review = readTier(parsed.review)
   const skipped = readTier(parsed.skipped)
+  const savedAt = str(parsed.savedAt, new Date(0).toISOString())
   // Skipped lines alone are nothing to put away or ask about.
   if (ready.length + review.length === 0) return null
   return {
     v: VERSION,
-    savedAt: str(parsed.savedAt, new Date(0).toISOString()),
+    // A scan saved before #966 has no name: make one that comes out the same on
+    // every read, rather than a random one a reload would change.
+    operationId: str(parsed.operationId, '') || `legacy-${savedAt}`,
+    savedAt,
     store: typeof parsed.store === 'string' && parsed.store.trim() ? parsed.store : null,
     ready,
     review,

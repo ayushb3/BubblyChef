@@ -174,7 +174,7 @@ describe('CookModal — confirm vs. cancel (#440)', () => {
 
     await waitFor(() => expect(mockConfirmCook).toHaveBeenCalledWith('r1', [
       { pantry_item_id: 'p1', deduct_qty: 2, base_unit: 'item' },
-    ]))
+    ], expect.any(String)))
     await waitFor(() => expect(isCookSessionEnded('r1')).toBe(true))
   })
 

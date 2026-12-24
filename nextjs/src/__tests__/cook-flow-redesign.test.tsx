@@ -1054,6 +1054,7 @@ describe('CookModal — compound component deduction end to end (#284)', () => {
     expect(mockConfirmCook).toHaveBeenCalledWith(
       'r1',
       expect.arrayContaining([{ pantry_item_id: 'butter-1', deduct_qty: 50, base_unit: 'g' }]),
+      expect.any(String),
     )
   })
 
@@ -1074,7 +1075,7 @@ describe('CookModal — compound component deduction end to end (#284)', () => {
     fireEvent.click(screen.getByRole('button', { name: /yes, i cooked this/i }))
 
     await screen.findByText(/pantry updated/i)
-    expect(mockConfirmCook).toHaveBeenCalledWith('r1', [])
+    expect(mockConfirmCook).toHaveBeenCalledWith('r1', [], expect.any(String))
   })
 
   // Regression for the claude[bot] review on PR #616: the override key was
@@ -1104,6 +1105,7 @@ describe('CookModal — compound component deduction end to end (#284)', () => {
     expect(mockConfirmCook).toHaveBeenCalledWith(
       'r1',
       expect.arrayContaining([{ pantry_item_id: 'butter-1', deduct_qty: 50, base_unit: 'g' }]),
+      expect.any(String),
     )
   })
 })
@@ -1350,6 +1352,7 @@ describe('CookModal — model-prefilled compound quantities end to end (#284 Opt
         { pantry_item_id: 'milk-1', deduct_qty: 180, base_unit: 'ml' },
         { pantry_item_id: 'flour-1', deduct_qty: 15, base_unit: 'g' },
       ]),
+      expect.any(String),
     )
   })
 
@@ -1375,6 +1378,7 @@ describe('CookModal — model-prefilled compound quantities end to end (#284 Opt
     expect(mockConfirmCook).toHaveBeenCalledWith(
       'r1',
       expect.arrayContaining([{ pantry_item_id: 'butter-1', deduct_qty: 999, base_unit: 'g' }]),
+      expect.any(String),
     )
   })
 })

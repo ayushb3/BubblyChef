@@ -4,7 +4,7 @@
  * with an unreadable body.
  */
 
-import { confirmCook } from '@/lib/api/recipes'
+import { confirmCook, CookInProgressError } from '@/lib/api/recipes'
 
 const fetchMock = jest.fn()
 
@@ -30,7 +30,7 @@ describe('confirmCook', () => {
         deductions_skipped: ['p-butter'],
       }),
     })
-    await expect(confirmCook('r1', deductions)).resolves.toEqual({
+    await expect(confirmCook('r1', deductions, 'cook-1')).resolves.toEqual({
       success: true,
       deductions_applied: 1,
       deductions_requested: 2,
@@ -46,7 +46,7 @@ describe('confirmCook', () => {
         throw new SyntaxError('Unexpected token')
       },
     })
-    const res = await confirmCook('r1', deductions)
+    const res = await confirmCook('r1', deductions, 'cook-1')
     expect(res.deductions_skipped).toEqual([])
   })
 
@@ -56,14 +56,14 @@ describe('confirmCook', () => {
       status: 200,
       json: async () => ({ deductions_skipped: 'nope' }),
     })
-    expect((await confirmCook('r1', deductions)).deductions_skipped).toEqual([])
+    expect((await confirmCook('r1', deductions, 'cook-1')).deductions_skipped).toEqual([])
 
     fetchMock.mockResolvedValue({
       ok: true,
       status: 200,
       json: async () => ({ deductions_skipped: ['a', 3, null, 'b'] }),
     })
-    expect((await confirmCook('r1', deductions)).deductions_skipped).toEqual(['a', 'b'])
+    expect((await confirmCook('r1', deductions, 'cook-1')).deductions_skipped).toEqual(['a', 'b'])
   })
 
   it('a 500 still throws', async () => {
@@ -72,6 +72,18 @@ describe('confirmCook', () => {
       status: 500,
       json: async () => ({ error: 'boom' }),
     })
-    await expect(confirmCook('r1', deductions)).rejects.toThrow('boom')
+    await expect(confirmCook('r1', deductions, 'cook-1')).rejects.toThrow('boom')
+  })
+
+  it('a 409 for a cook still being saved is told apart from every other failure (#966)', async () => {
+    // What the proxy forwards: the AI service's `detail` object, under `error`.
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 409,
+      json: async () => ({
+        error: { error_kind: 'confirm_in_progress', message: 'This cook is still being saved.' },
+      }),
+    })
+    await expect(confirmCook('r1', deductions, 'cook-1')).rejects.toBeInstanceOf(CookInProgressError)
   })
 })

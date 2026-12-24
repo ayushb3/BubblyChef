@@ -12,6 +12,8 @@ import { placeDef, placeLocation, type PlaceKey } from '@/lib/kitchen/places'
 import { pendingFromScan, savePendingPutAway } from '@/lib/kitchen/pending-putaway'
 
 export interface AddItem {
+  /** The typed row it came from: how a retry is matched to the first try (#966). */
+  rowId: string
   name: string
   quantity: number
   unit: string
@@ -21,6 +23,10 @@ export interface AddItem {
   expiry_date: string | null
   source: 'scan' | 'manual'
 }
+
+// The request may have gone through and only its reply been lost, so this can't say
+// nothing was added. Trying again is safe either way (#966).
+const ADD_ERROR = "Couldn't add your items. Try again, nothing gets added twice."
 
 export type PantryAddTab = 'scan' | 'type'
 
@@ -60,6 +66,8 @@ export default function PantryAddSheet({
   const [typeItems, setTypeItems] = useState<AddItem[]>([])
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Names this add to the server: the same for every try until the sheet closes.
+  const operationIdRef = useRef<string | null>(null)
   // While a scan is in flight, switching to Type is not offered — but the
   // sheet's own close paths (X, backdrop, drag-to-dismiss) stay unaffected;
   // a tab switch is not an abandon gesture, closing the sheet is (issue #402).
@@ -111,6 +119,7 @@ export default function PantryAddSheet({
   useEffect(() => {
     if (!isOpen) {
       setTypeItems([])
+      operationIdRef.current = null
       setError(null)
       setIsSubmitting(false)
       setScanProcessing(false)
@@ -121,8 +130,7 @@ export default function PantryAddSheet({
     }
   }, [isOpen])
 
-  const allItems = typeItems
-  const itemCount = allItems.length
+  const itemCount = typeItems.length
 
   /** Wraps `onClose` so an early close (backdrop, swipe, X) cancels the pending auto-close timer. */
   function handleClose() {
@@ -136,14 +144,19 @@ export default function PantryAddSheet({
     setError(null)
 
     try {
-      // A preset place decides where typed items live, over a catalog pick's
-      // own default (milk -> fridge): the user said where they are putting it.
-      const toSave = place
-        ? [
-            ...typeItems.map((item) => ({ ...item, storage_location: placeLocation(place) })),
-          ]
-        : allItems
-      await bulkAddPantryItems(toSave)
+      operationIdRef.current ??= crypto.randomUUID()
+      const toSave = typeItems.map(({ rowId, ...item }) => ({
+        // With the name: a row retyped as another food after a failed try is a
+        // new item, not a repeat of the old one.
+        ref: `${rowId}:${item.name.slice(0, 200)}`,
+        // A preset place decides where typed items live, over a catalog pick's
+        // own default (milk -> fridge): the user said where they are putting it.
+        item: place ? { ...item, storage_location: placeLocation(place) } : item,
+      }))
+      await bulkAddPantryItems(
+        toSave.map(({ item }) => item),
+        { operationId: operationIdRef.current, itemRefs: toSave.map(({ ref }) => ref) },
+      )
 
       // Refetch the pantry list behind the sheet right away — only the
       // sheet's own close waits for the celebration (issue #525).
@@ -154,8 +167,8 @@ export default function PantryAddSheet({
         closeTimerRef.current = null
         onClose()
       }, 1500)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to add items')
+    } catch {
+      setError(ADD_ERROR)
     } finally {
       setIsSubmitting(false)
     }

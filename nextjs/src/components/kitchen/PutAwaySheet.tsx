@@ -63,8 +63,9 @@ import {
 /** Row at the bottom of the lowest place tag (the basket's, `PLACE_BOXES`). The sheet starts below it. */
 const TAGS_END_ROW = 55.2
 
-const PUT_AWAY_ERROR =
-  "Couldn't put the shopping away. Nothing was added, so try again in a moment."
+// The request may have gone through and only its reply been lost, so this can't say
+// nothing was added. What it can promise is that trying again is safe (#966).
+const PUT_AWAY_ERROR = "Couldn't put the shopping away. Try again, nothing goes in twice."
 
 export interface PutAwaySheetProps {
   open: boolean
@@ -215,7 +216,10 @@ export default function PutAwaySheet({
     setError(null)
 
     try {
-      await bulkAddPantryItems(items.map(scannedToBulkAddItem))
+      await bulkAddPantryItems(items.map(scannedToBulkAddItem), {
+        operationId: shown.operationId,
+        itemRefs: items.map((item) => item._id),
+      })
     } catch {
       // Never the raw server message. The scan and the items stay as they were.
       setError(PUT_AWAY_ERROR)

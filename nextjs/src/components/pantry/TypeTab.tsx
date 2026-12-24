@@ -59,6 +59,7 @@ export default function TypeTab({ onItemsReady }: TypeTabProps) {
       .filter((r) => r.name.trim().length > 0)
       .map(
         (r): ManualAddItem => ({
+          rowId: r.id,
           name: r.name.trim(),
           quantity: r.quantity,
           unit: r.unit,

@@ -4,13 +4,13 @@ import { openAskBubbles } from '@/lib/ask-bubbles'
 import React, { useState, useEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import BubblesMascot from '@/components/ui/BubblesMascot'
-import { cookRecipe, confirmCook } from '@/lib/api/recipes'
+import { cookRecipe, confirmCook, CookInProgressError } from '@/lib/api/recipes'
 import type { CookProposal } from '@/types/recipes'
 import type { MealCookIngredient } from '@/types/meals'
 import { skippedDeductionNames, skippedTotal, type SkippedDeductionNames } from '@/lib/cook-skipped'
 import SkippedDeductionsNotice from '@/components/cook/SkippedDeductionsNotice'
 import PixelSheet from '@/components/ui/PixelSheet'
-import { endCookSession, isCookSessionEnded } from '@/lib/cook-session'
+import { cookConfirmRef, endCookSession, isCookSessionEnded } from '@/lib/cook-session'
 import {
   CookReviewBody,
   CookDeductionSummary,
@@ -62,6 +62,12 @@ interface CookModalProps {
   layer?: 'sheet' | 'cook'
 }
 
+// The confirm may have gone through and only its reply been lost. Trying again is
+// safe either way: the server knows this cook by its reference (#966).
+const CONFIRM_ERROR = "Couldn't tell if that saved. Try again, it won't count twice."
+/** The wait before asking again when an earlier try is still being saved. */
+const IN_PROGRESS_RETRY_MS = 2000
+
 type ModalState = 'loading' | 'review' | 'confirming' | 'success' | 'error'
 
 /** Matches the skeleton idiom in src/app/loading.tsx. */
@@ -107,6 +113,9 @@ export default function CookModal({
   const [state, setState] = useState<ModalState>('loading')
   const [proposal, setProposal] = useState<CookProposal | null>(null)
   const [errorMsg, setErrorMsg] = useState<string>('')
+  // This cook's reference, made at the first confirm. Held here as well as in
+  // storage, so a retry from this sheet matches even where storage is blocked.
+  const cookRefRef = useRef<{ recipeId: string; ref: string } | null>(null)
   const [addingToLibrary, setAddingToLibrary] = useState(false)
   const [overrides, setOverrides] = useState<Record<string, string>>({})
   const [loadingStage, setLoadingStage] = useState(0)
@@ -231,7 +240,15 @@ export default function CookModal({
     try {
       // `?.` is deliberate: a mock (or a future proxy) that resolves nothing
       // must still land in the normal success flow.
-      const res = await confirmCook(recipeId, deductions)
+      if (cookRefRef.current?.recipeId !== recipeId) {
+        cookRefRef.current = { recipeId, ref: cookConfirmRef(recipeId) }
+      }
+      const { ref } = cookRefRef.current
+      const res = await confirmCook(recipeId, deductions, ref).catch(async (err: unknown) => {
+        if (!(err instanceof CookInProgressError)) throw err
+        await new Promise((resolve) => setTimeout(resolve, IN_PROGRESS_RETRY_MS))
+        return confirmCook(recipeId, deductions, ref)
+      })
       const skippedNow = skippedDeductionNames(proposal, res?.deductions_skipped ?? [])
       queryClient.invalidateQueries({ queryKey: ['bubbles'] })
       // The deduction changed the pantry: refresh pantry-derived views (food tags, #784).
@@ -250,8 +267,8 @@ export default function CookModal({
       if (!isDraft && skippedTotal(skippedNow) === 0) {
         redirectTimerRef.current = setTimeout(continueToChat, 1200)
       }
-    } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to confirm cook')
+    } catch {
+      setErrorMsg(CONFIRM_ERROR)
       setState('error')
     }
   }
@@ -349,9 +366,20 @@ export default function CookModal({
 
       {state === 'error' && (
         <div className="py-8 text-center">
-          <p className="font-sans text-sm font-semibold text-[var(--color-alert-text-soft)]">
+          <p role="alert" className="font-sans text-sm font-semibold text-[var(--color-alert-text-soft)]">
             {errorMsg || 'Something went wrong. Please try again.'}
           </p>
+          {/* Only a confirm can be sent again from here: a failed match has no proposal. */}
+          {proposal && (
+            <button
+              type="button"
+              onClick={handleConfirm}
+              className="font-sans mt-4 min-h-[44px] px-6 rounded-full text-sm font-bold text-[var(--color-on-primary)] active:scale-95 transition-transform"
+              style={{ background: 'var(--color-primary-dark)' }}
+            >
+              Try again
+            </button>
+          )}
         </div>
       )}
 

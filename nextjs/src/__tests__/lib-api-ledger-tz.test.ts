@@ -52,9 +52,14 @@ describe('bubbles clients send a zone, not a date (#550)', () => {
   it('confirmCook body carries tz and no date', async () => {
     fetchMock.mockResolvedValue(okJson({ success: true }))
 
-    await confirmCook('recipe-1', [])
+    await confirmCook('recipe-1', [], 'cook-1')
 
     const body = JSON.parse(fetchMock.mock.calls[0][1].body)
-    expect(body).toEqual({ recipe_id: 'recipe-1', deductions: [], tz: clientTimeZone() })
+    expect(body).toEqual({
+      recipe_id: 'recipe-1',
+      deductions: [],
+      cook_ref: 'cook-1',
+      tz: clientTimeZone(),
+    })
   })
 })

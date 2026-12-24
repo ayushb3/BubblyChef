@@ -37,7 +37,7 @@ const INTRO_LINES = [
   "Tap what you usually keep. I'll only put away what you pick.",
 ] as const
 
-const ADD_ERROR = "Couldn't add your staples. Nothing was added, so try again in a moment."
+const ADD_ERROR = "Couldn't add your staples. Try again, nothing gets added twice."
 const HOUSEHOLD_ERROR = "Couldn't save your household size. Nothing was added, so try again."
 
 function householdAria(n: number): string {
@@ -64,6 +64,8 @@ function StaplesSheet() {
   const [householdTouched, setHouseholdTouched] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // One add per opening, however many tries it takes (#966).
+  const [operationId] = useState(() => crypto.randomUUID())
 
   const pantry = useQuery({ queryKey: ['pantry', 'staples-check'], queryFn: fetchPantryItems })
 
@@ -144,7 +146,11 @@ function StaplesSheet() {
       }
       if (count > 0) {
         try {
-          await bulkAddPantryItems(staplesToBulkItems(toAdd))
+          const items = staplesToBulkItems(toAdd)
+          await bulkAddPantryItems(items, {
+            operationId,
+            itemRefs: items.map((item) => stapleKey(item.name)),
+          })
         } catch {
           setError(ADD_ERROR)
           return

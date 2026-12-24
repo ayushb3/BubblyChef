@@ -135,12 +135,16 @@ const ENDED_KEY = 'bubblychef:cook:endedRecipeId'
 const SESSION_KEY = 'bubblychef:cook:activeSession'
 const FLOW_OPEN_KEY = 'bubblychef:cook:guidedFlowOpen'
 const AMENDED_KEY = 'bubblychef:cook:amendedCook'
+const CONFIRM_REFS_KEY = 'bubblychef:cook:confirmRefs'
 
 /**
  * How long an amendment stays valid. A cook is an evening, not a week: past
  * this the amendment is a leftover of an abandoned cook and is ignored.
  */
 const AMENDED_TTL_MS = 12 * 60 * 60 * 1000
+
+/** How long an unconfirmed cook keeps its reference; after that, it is another cook. */
+const CONFIRM_REF_TTL_MS = 12 * 60 * 60 * 1000
 
 /**
  * Cap on how many "ended" recipe ids are retained. This is a `localStorage`
@@ -269,6 +273,7 @@ export function startCookSession(recipeId: string): void {
   // A fresh cook starts from the recipe as written (#489): an amendment left by
   // an abandoned earlier cook of this recipe must not follow it.
   clearAmendedCook(recipeId)
+  clearCookConfirmRef(recipeId)
   track('cook_started', { kind: 'recipe', target_id: recipeId })
 }
 
@@ -311,6 +316,8 @@ export function endCookSession(recipeId: string): void {
   // #489 — the amendment was part of the cook that just ended; a later cook of
   // this recipe starts from the original list.
   clearAmendedCook(recipeId)
+  // #966: confirmed, so the next confirm of this recipe is a new cook.
+  clearCookConfirmRef(recipeId)
   track('cook_finished', { kind: 'recipe', target_id: recipeId })
 }
 
@@ -514,5 +521,64 @@ export function clearAmendedCook(recipeId: string): void {
     window.localStorage.removeItem(AMENDED_KEY)
   } catch {
     // Best effort.
+  }
+}
+
+// ─── The confirm's reference (#966) ──────────────────────────────────────────
+
+interface CookConfirmRef {
+  recipeId: string
+  ref: string
+  createdAtMs: number
+}
+
+function readCookConfirmRefs(): CookConfirmRef[] {
+  if (typeof window === 'undefined') return []
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(CONFIRM_REFS_KEY) ?? '[]')
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter(
+      (r): r is CookConfirmRef =>
+        typeof r?.recipeId === 'string' && typeof r.ref === 'string' && typeof r.createdAtMs === 'number',
+    )
+  } catch {
+    return []
+  }
+}
+
+function writeCookConfirmRefs(refs: CookConfirmRef[]): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(CONFIRM_REFS_KEY, JSON.stringify(refs.slice(-MAX_ENDED_RECORDS)))
+  } catch {
+    // Best effort: the open sheet holds its own copy, so only a reload loses it.
+  }
+}
+
+/**
+ * The name this cook of `recipeId` is confirmed under, made the first time it is
+ * asked for. It has to outlive the sheet and the page: when a confirm's reply is
+ * lost, the next try must say "this same cook" or the pantry is deducted twice.
+ * It is dropped when the cook is confirmed or a fresh one starts, and expires, so a
+ * cook given up on doesn't swallow a later one.
+ */
+export function cookConfirmRef(recipeId: string): string {
+  const refs = readCookConfirmRefs()
+  const kept = refs.find(
+    (r) => r.recipeId === recipeId && Date.now() - r.createdAtMs < CONFIRM_REF_TTL_MS,
+  )
+  if (kept) return kept.ref
+  const ref = crypto.randomUUID()
+  writeCookConfirmRefs([
+    ...refs.filter((r) => r.recipeId !== recipeId),
+    { recipeId, ref, createdAtMs: Date.now() },
+  ])
+  return ref
+}
+
+function clearCookConfirmRef(recipeId: string): void {
+  const refs = readCookConfirmRefs()
+  if (refs.some((r) => r.recipeId === recipeId)) {
+    writeCookConfirmRefs(refs.filter((r) => r.recipeId !== recipeId))
   }
 }
