@@ -108,6 +108,12 @@
     --color-tip-title: #B58A00;
     --color-tip-text: #6B5600;
     /* --- end issue #747 --- */
+    /* issue #951: the bottom nav's highlight, and the chat header's timer pill
+       (dark in every palette). */
+    --color-nav-active: color-mix(in srgb, var(--color-primary) 32%, var(--color-surface));
+    --color-timer-pill: #3A2C39;
+    --color-timer-pill-edge: #3A2C39;
+    --color-timer-pill-text: #FFF5F9;
     /*
      * Semantic signal tokens (fresh / expiring / expired) are intentionally
      * theme-invariant — red = bad and green = good across all five themes,
@@ -138,6 +144,8 @@
      * shadows/backdrops automatically adopt the active theme palette. */
     --shadow-soft: 0 4px 24px color-mix(in srgb, var(--color-primary) 15%, transparent);
     --shadow-pop: 0 8px 32px color-mix(in srgb, var(--color-primary) 25%, transparent);
+    /* Cast upwards, by the chat's message box and tabs. */
+    --shadow-panel: 0 -4px 20px color-mix(in srgb, var(--color-text) 10%, transparent);
     /* Scrim is ink at 28% (Signature Panel board; PixelSheet, issue #742). Was 18%. */
     --color-backdrop: color-mix(in srgb, var(--color-text) 28%, transparent);
     --color-hero-overlay: linear-gradient(
@@ -270,6 +278,11 @@
     --color-alert-text-soft: var(--color-error-text);
     --color-alert-text: var(--color-error-text);
 
+    --color-nav-active: color-mix(in srgb, var(--color-primary) 32%, var(--color-surface));
+    --color-timer-pill: #0F0A0F;
+    --color-timer-pill-edge: #8B6B8E;
+    --color-timer-pill-text: #EFE2E7;
+
     /* Signals keep their meaning: red is bad, green is good. */
     --color-expired: #4A2328;
     --color-expired-text: #FFB4B4;
@@ -323,6 +336,7 @@
        mixed from the light dark-mode text it would be a veil, not a scrim. */
     --shadow-soft: 0 4px 24px color-mix(in srgb, #0B080D 40%, transparent);
     --shadow-pop: 0 8px 32px color-mix(in srgb, #0B080D 60%, transparent);
+    --shadow-panel: 0 -4px 20px color-mix(in srgb, #0B080D 40%, transparent);
     --color-backdrop: color-mix(in srgb, #0B080D 68%, transparent);
     --color-hero-overlay: linear-gradient(
       to top,

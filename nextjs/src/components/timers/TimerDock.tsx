@@ -20,11 +20,13 @@
  *
  * The dock reserves its own space (issue #848): it publishes its height as the
  * `--timer-dock-h` CSS variable on the document root, which the root layout's
- * `<main>` (and the Ask Bubbles sheet) add to their bottom padding, so a timer
- * never covers the chat input, a confirmation or Start cooking.
+ * `<main>` adds to its bottom padding, so a timer never covers a confirmation
+ * or Start cooking.
  *
- * While Ask Bubbles is open the dock moves to the bottom of the screen, over the
- * sheet (issue #936).
+ * While Ask Bubbles is open the dock is hidden and inert: the chat's header
+ * shows the timers instead (`TimerPill`, issue #951). It stays mounted, so
+ * announcements, vibration, the chime and notifications go on as ever, and it
+ * keeps its height, so the page under the chat does not move.
  *
  * A chip links back to the cook it belongs to (`lib/timer-cook-link.ts`).
  */
@@ -239,13 +241,10 @@ export default function TimerDock() {
   // Issue #657: a full-screen layer (guided cook) can hold the dock raised
   // above itself. Default (no holder) is the normal z-40 above the nav.
   const raised = useTimerDockRaised()
-  // Issue #936: the sheet covers the screen, so the dock goes over it. Closed on
-  // the server and during hydration.
+  // Closed on the server and during hydration.
   const askOpen = useSyncExternalStore(subscribeAskBubblesOpen, isAskBubblesOpen, () => false)
-  // Raised wins. z-[61] is just over the sheet (60); a dialog nested in the sheet
-  // lifts the sheet to 62, so it covers the dock. 8px: no nav to clear.
-  const layer = raised ? 'z-[9991]' : askOpen ? 'z-[61]' : 'z-40'
-  const bottom = raised ? 96 : askOpen ? 8 : 88
+  const inChat = askOpen && !raised
+  const bottom = raised ? 96 : 88
   // What the visually-hidden live region below currently says. Only ever
   // set from `announce()` below (via the `TIMER_STARTED_EVENT` /
   // `TIMER_COMPLETED_EVENT` listeners) — never from the per-tick `timers`
@@ -285,7 +284,7 @@ export default function TimerDock() {
   }, [])
 
   // The dock reserves its own space (issue #848): its height goes out as
-  // `--timer-dock-h` for the root layout and chat to pad their bottoms by. While
+  // `--timer-dock-h` for the root layout to pad its bottom by. While
   // the stack is expanded the last collapsed height stays (the stack floats over
   // content for the moment you manage timers rather than shrinking the page).
   // 12px = the 8px between the nav's top (80px) and the dock's bottom (88px),
@@ -378,10 +377,11 @@ export default function TimerDock() {
         <div
           ref={dockRef}
           id={TIMER_DOCK_ID}
-          className={`fixed left-0 right-0 ${layer} flex flex-col items-center gap-2 px-3 pointer-events-none`}
+          inert={inChat}
+          className={`fixed left-0 right-0 ${raised ? 'z-[9991]' : 'z-40'} ${inChat ? 'invisible' : ''} flex flex-col items-center gap-2 px-3 pointer-events-none`}
           // Raised: clears guided cook's ~76px Back/Next footer (no bottom nav
           // there). z-[9991] sits above the guided root (9990) and below
-          // BubblePop (9999). Otherwise (Ask Bubbles closed) it sits above the bottom nav: 88px =
+          // BubblePop (9999). Otherwise it sits above the bottom nav: 88px =
           // the nav's 79px (3px border + 8px top pad + 56px key + 12px bottom
           // pad), the dock's 3px hard shadow, and a 6px gap — issue #802: at
           // 64px the nav covered the dock's bottom edge and clipped its shadow.

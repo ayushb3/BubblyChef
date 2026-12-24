@@ -106,6 +106,9 @@ const TEXT_PAIRS: Array<[string, string]> = [
   ['muted', 'paper'],
   ['coral', 'paper'],
   ['muted', 'track'],
+  // issue #951
+  ['text', 'nav-active'],
+  ['timer-pill-text', 'timer-pill'],
   ...names('cat-').map((c): [string, string] => ['text', c]),
 ]
 
@@ -137,6 +140,19 @@ describe.each([null, ...PALETTES])('dark contrast, palette %s', (palette) => {
   it('keeps borders visible and the pixel outline dark', () => {
     expect(contrast(colour(t, 'border'), colour(t, 'bg'))).toBeGreaterThanOrEqual(1.5)
     expect(luminance(colour(t, 'outline'))).toBeLessThan(luminance(colour(t, 'bg')))
+  })
+})
+
+// The same two pairs in light, where the palettes differ most (issue #951).
+describe.each(PALETTES)('light contrast of the nav and timer pill, palette %s', (palette) => {
+  const t = { ...root, ...rule(`[data-theme="${palette}"]`) }
+  it.each<[string, string]>([
+    ['text', 'nav-active'],
+    ['text', 'surface'],
+    ['timer-pill-text', 'timer-pill'],
+    ['on-fill', 'primary'],
+  ])('%s on %s is at least 4.5:1', (fg, bg) => {
+    expect(contrast(colour(t, fg), colour(t, bg))).toBeGreaterThanOrEqual(4.5)
   })
 })
 

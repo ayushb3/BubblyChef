@@ -12,6 +12,9 @@ import NotificationBell from '@/components/layout/NotificationBell'
  * Contract for the hosts:
  *  - The title is fixed at "BubblyChef" (the `h1`). A page's own heading goes in
  *    its body, not here.
+ *  - `titleSlot`: takes the wordmark's place on screen (chat's timer pill, issue
+ *    #951). The `h1` stays for screen readers. On phones under 375 px Bubbly
+ *    gives way too, so the page's controls keep their size.
  *  - `leadingSlot`: page controls that sit before the notification bell (chat's
  *    New Chat, issue #906).
  *  - `rightSlot`: the page's controls, laid out after the notification bell.
@@ -28,6 +31,7 @@ import NotificationBell from '@/components/layout/NotificationBell'
 
 interface BubblesHeaderProps {
   showSubtitle?: boolean
+  titleSlot?: React.ReactNode
   leadingSlot?: React.ReactNode
   rightSlot?: React.ReactNode
   thinking?: boolean
@@ -40,6 +44,7 @@ const REACTION_FLIP_MS = 150
 
 export default function BubblesHeader({
   showSubtitle = false,
+  titleSlot,
   leadingSlot,
   rightSlot,
   thinking = false,
@@ -70,7 +75,7 @@ export default function BubblesHeader({
         aria-label="Say hi to Bubbly"
         data-testid="header-mascot"
         data-reacting={reacting ? 'true' : undefined}
-        className="-my-1 -ml-1 flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-text)]"
+        className={`-my-1 -ml-1 flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-text)] ${titleSlot ? 'max-[374px]:hidden' : ''}`}
       >
         <BubblesMascot
           state={thinking ? 'thinking' : 'celebrate'}
@@ -81,9 +86,14 @@ export default function BubblesHeader({
         />
       </button>
       <div className="flex-1 min-w-0">
-        <h1 className="text-lg font-extrabold text-[var(--color-text)] leading-tight">
+        <h1
+          className={
+            titleSlot ? 'sr-only' : 'text-lg font-extrabold text-[var(--color-text)] leading-tight'
+          }
+        >
           BubblyChef
         </h1>
+        {titleSlot}
         {showSubtitle && (
           <p className="text-xs text-[var(--color-muted)]">Your AI kitchen assistant</p>
         )}

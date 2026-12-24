@@ -10,6 +10,8 @@
  *  - In-app `/chat?…` links open it in place instead of navigating.
  *  - Close, Escape and a route change hide it; the conversation stays mounted.
  *  - Leaving from inside it (a meal, a recipe) closes it and navigates.
+ *  - The bottom nav stays reachable with it, the page behind does not, and Back
+ *    closes it on one clean history entry (#951).
  */
 import React from 'react'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -22,7 +24,7 @@ import {
   resetAskBubblesForTests,
 } from '@/lib/ask-bubbles'
 import { getFocusable } from '@/hooks/useModalFocusTrap'
-import { TIMER_DOCK_ID } from '@/components/timers/TimerDockLayer'
+import BottomNav, { BOTTOM_NAV_ID } from '@/components/layout/BottomNav'
 
 jest.mock('react-markdown', () => ({
   __esModule: true,
@@ -31,9 +33,10 @@ jest.mock('react-markdown', () => ({
 jest.mock('remark-gfm', () => ({ __esModule: true, default: () => undefined }))
 
 const push = jest.fn()
+const replace = jest.fn()
 let mockPathname = '/'
 jest.mock('next/navigation', () => ({
-  useRouter: () => ({ push, replace: jest.fn(), refresh: jest.fn() }),
+  useRouter: () => ({ push, replace, refresh: jest.fn() }),
   usePathname: () => mockPathname,
   useSearchParams: () => new URLSearchParams(''),
 }))
@@ -74,14 +77,16 @@ jest.mock('@/lib/api/chat', () => ({
 jest.mock('@/lib/api/recipes', () => ({ fetchRecipe: jest.fn(), promoteRecipeDraft: jest.fn() }))
 
 let mockTimers: unknown[] = []
+const pause = jest.fn()
+const dismiss = jest.fn()
 jest.mock('@/lib/useCookingTimers', () => ({
   ...jest.requireActual('@/lib/useCookingTimers'),
   useCookingTimers: () => ({
     timers: mockTimers,
     start: jest.fn(),
-    pause: jest.fn(),
+    pause,
     resume: jest.fn(),
-    dismiss: jest.fn(),
+    dismiss,
     extend: jest.fn(),
   }),
 }))
@@ -122,6 +127,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   jest.clearAllMocks()
+  window.history.pushState(null, '', '/')
   resetAskBubblesForTests()
   mockPathname = '/'
   mockMessages = []
@@ -283,122 +289,322 @@ describe('AskBubblesHost', () => {
     expect(sheet.contains(document.activeElement)).toBe(true)
   })
 
-  describe('with a timer running (the dock is part of the Tab cycle)', () => {
-    const openWithDock = () => {
-      mockTimers = [
-        { id: 't1', label: 'Pasta', durationSeconds: 600, remainingSeconds: 500, status: 'running' },
-      ]
+  describe('with the bottom nav (it is part of the Tab cycle, #951)', () => {
+    const openWithNav = () => {
       renderHost(
         <>
-          <button data-testid="behind">Behind</button>
-          <TimerDock />
+          <main>
+            <button data-testid="behind">Behind</button>
+          </main>
+          <BottomNav />
         </>,
       )
       act(() => openAskBubbles())
-      fireEvent.click(screen.getByRole('button', { name: 'Expand timers' }))
       const sheet = dialog()!
-      const inSheet = getFocusable(sheet)
-      const dock = document.getElementById(TIMER_DOCK_ID)!
-      const inDock = getFocusable(dock)
-      expect(inDock).toContain(screen.getByRole('button', { name: 'Pause Pasta timer' }))
-      expect(inDock).toContain(screen.getByRole('button', { name: 'Add 2 minutes to Pasta timer' }))
-      return { sheet, dock, inSheet, inDock }
+      return {
+        sheet,
+        inSheet: getFocusable(sheet),
+        tabs: getFocusable(document.getElementById(BOTTOM_NAV_ID)!),
+      }
     }
     const tab = (shiftKey = false) => fireEvent.keyDown(window, { key: 'Tab', shiftKey })
 
-    it('goes sheet, then dock, then sheet again', () => {
-      const { inSheet, inDock } = openWithDock()
+    it('goes sheet, then tabs, then sheet again', () => {
+      const { inSheet, tabs } = openWithNav()
+      expect(tabs.map((t) => t.textContent)).toEqual(['Kitchen', 'Saved', 'Pantry', 'Ask Bubbles'])
       inSheet[inSheet.length - 1].focus()
       tab()
-      expect(document.activeElement).toBe(inDock[0])
-      inDock[inDock.length - 1].focus()
+      expect(document.activeElement).toBe(tabs[0])
+      tabs[tabs.length - 1].focus()
       tab()
       expect(document.activeElement).toBe(inSheet[0])
     })
 
     it('runs the same cycle backwards with Shift+Tab, also from the sheet itself', () => {
-      const { sheet, inSheet, inDock } = openWithDock()
+      const { sheet, inSheet, tabs } = openWithNav()
       inSheet[0].focus()
       tab(true)
-      expect(document.activeElement).toBe(inDock[inDock.length - 1])
-      inDock[0].focus()
+      expect(document.activeElement).toBe(tabs[tabs.length - 1])
+      tabs[0].focus()
       tab(true)
       expect(document.activeElement).toBe(inSheet[inSheet.length - 1])
       sheet.focus()
       tab(true)
-      expect(document.activeElement).toBe(inDock[inDock.length - 1])
+      expect(document.activeElement).toBe(tabs[tabs.length - 1])
     })
 
-    it('leaves Tab between two dock controls to the browser', () => {
-      const { inDock } = openWithDock()
-      inDock[0].focus()
+    it('leaves Tab between two tabs to the browser', () => {
+      const { tabs } = openWithNav()
+      tabs[0].focus()
       expect(tab()).toBe(true)
-      expect(document.activeElement).toBe(inDock[0])
+      expect(document.activeElement).toBe(tabs[0])
     })
 
     it('still brings stray focus back into the sheet', () => {
-      const { sheet } = openWithDock()
+      const { sheet } = openWithNav()
       screen.getByTestId('behind').focus()
       tab()
       expect(sheet.contains(document.activeElement)).toBe(true)
     })
 
-    it('closes on Escape from a dock control', () => {
-      const { inDock } = openWithDock()
-      inDock[0].focus()
-      fireEvent.keyDown(inDock[0], { key: 'Escape' })
+    it('closes on Escape from a tab', () => {
+      const { tabs } = openWithNav()
+      tabs[0].focus()
+      fireEvent.keyDown(tabs[0], { key: 'Escape' })
       expect(isAskBubblesOpen()).toBe(false)
     })
 
-    it('exposes the dock to screen readers as part of the dialog, only while open', () => {
-      const { sheet } = openWithDock()
-      expect(sheet).toHaveAttribute('aria-owns', TIMER_DOCK_ID)
+    it('makes the page behind inert, only while open, and does not hide the nav with aria-modal', () => {
+      const { sheet } = openWithNav()
+      expect(document.querySelector('main')).toHaveAttribute('inert')
+      expect(sheet).not.toHaveAttribute('aria-modal')
       act(() => screen.getByRole('button', { name: 'Close Ask Bubbles' }).click())
-      expect(sheet).not.toHaveAttribute('aria-owns')
+      expect(document.querySelector('main')).not.toHaveAttribute('inert')
+    })
+
+    it('slides the tabs away while the message box has focus, and Tab brings them back', async () => {
+      openWithNav()
+      const nav = document.getElementById(BOTTOM_NAV_ID)!
+      const box = screen.getByLabelText('Message Bubbly')
+      act(() => box.focus())
+      await waitFor(() => expect(nav).toHaveAttribute('inert'))
+      act(() => box.blur())
+      await waitFor(() => expect(nav).not.toHaveAttribute('inert'))
+      act(() => box.focus())
+      await waitFor(() => expect(nav).toHaveAttribute('inert'))
+      tab()
+      expect(nav).not.toHaveAttribute('inert')
+      expect(document.activeElement).toBe(getFocusable(nav)[0])
+    })
+
+    it('waits for a press to end before the tabs move under the finger', async () => {
+      openWithNav()
+      const nav = document.getElementById(BOTTOM_NAV_ID)!
+      const box = screen.getByLabelText('Message Bubbly')
+      act(() => box.focus())
+      await waitFor(() => expect(nav).toHaveAttribute('inert'))
+      fireEvent.pointerDown(window)
+      act(() => box.blur())
+      await act(() => new Promise((r) => setTimeout(r, 20)))
+      expect(nav).toHaveAttribute('inert')
+      fireEvent.pointerUp(window)
+      await waitFor(() => expect(nav).not.toHaveAttribute('inert'))
+    })
+
+    it("closes on the page's own tab without navigating", () => {
+      openWithNav()
+      fireEvent.click(screen.getByRole('link', { name: 'Kitchen' }))
+      expect(isAskBubblesOpen()).toBe(false)
+      expect(replace).not.toHaveBeenCalled()
+      expect(push).not.toHaveBeenCalled()
+    })
+
+    it("another tab closes it and takes its history entry's place", () => {
+      openWithNav()
+      fireEvent.click(screen.getByRole('link', { name: 'Saved' }))
+      expect(isAskBubblesOpen()).toBe(false)
+      expect(replace).toHaveBeenCalledWith('/recipes')
+      expect(push).not.toHaveBeenCalled()
     })
   })
 
-  describe('the timer dock sits just above the sheet while it is open (#936)', () => {
+  describe('the on-screen keyboard (#951)', () => {
+    const viewport = Object.assign(new EventTarget(), { height: 0, offsetTop: 0, scale: 1 })
+    const resizeTo = (height: number, offsetTop = 0, scale = 1) =>
+      act(() => {
+        Object.assign(viewport, { height, offsetTop, scale })
+        viewport.dispatchEvent(new Event('resize'))
+      })
     beforeEach(() => {
-      mockTimers = [
-        { id: 't1', label: 'Pasta', durationSeconds: 600, remainingSeconds: 500, status: 'running' },
-      ]
+      Object.assign(viewport, { height: window.innerHeight, offsetTop: 0, scale: 1 })
+      Object.defineProperty(window, 'visualViewport', { value: viewport, configurable: true })
     })
-    const dock = () => screen.getByTestId('timer-dock')
-
-    it('moves to the bottom of the screen, above the sheet and below guided cook', () => {
-      renderHost(<TimerDock />)
-      expect(dock().className).toContain('z-40')
-      expect(dock().style.bottom).toContain('88px')
-
+    afterEach(() => {
+      delete (window as { visualViewport?: unknown }).visualViewport
+    })
+    const setup = () => {
+      renderHost(<BottomNav />)
       act(() => openAskBubbles())
-      expect(dock().className).toContain('z-[61]')
-      expect(dock().className).not.toContain('z-40')
-      // jsdom rewrites env()'s fallback, so match up to the inset's name only.
-      expect(dock().style.bottom).toMatch(/^calc\(8px \+ env\(.*safe-area-inset-bottom/)
-      expect(dock().style.bottom).not.toContain('88px')
+      return document.getElementById(BOTTOM_NAV_ID)!
+    }
 
+    it('fits the sheet to what the keyboard leaves free, with the tabs away', () => {
+      const nav = setup()
+      resizeTo(window.innerHeight - 300, 40)
+      expect(nav).toHaveAttribute('inert')
+      expect(dialog()).toHaveStyle({ top: '40px', height: `${window.innerHeight - 300}px` })
+      resizeTo(window.innerHeight)
+      expect(nav).not.toHaveAttribute('inert')
+      expect(dialog()).toHaveStyle({ top: '0px', bottom: '0px' })
+    })
+
+    it('brings the tabs back when Android hides the keyboard but leaves the box focused', async () => {
+      const nav = setup()
+      act(() => screen.getByLabelText('Message Bubbly').focus())
+      await waitFor(() => expect(nav).toHaveAttribute('inert'))
+      resizeTo(window.innerHeight - 300)
+      expect(nav).toHaveAttribute('inert')
+      resizeTo(window.innerHeight)
+      expect(screen.getByLabelText('Message Bubbly')).toHaveFocus()
+      expect(nav).not.toHaveAttribute('inert')
+      // A tap elsewhere leaves them there; the keyboard returning does not.
+      fireEvent.pointerDown(window)
+      fireEvent.pointerUp(window)
+      await act(() => new Promise((r) => setTimeout(r, 20)))
+      expect(nav).not.toHaveAttribute('inert')
+      resizeTo(window.innerHeight - 300)
+      expect(nav).toHaveAttribute('inert')
+    })
+
+    it('does not take a pinch zoom for a keyboard', () => {
+      const nav = setup()
+      resizeTo(window.innerHeight / 2, 100, 2)
+      expect(nav).not.toHaveAttribute('inert')
+      expect(dialog()).toHaveStyle({ top: '0px' })
+    })
+  })
+
+  describe('Back (#951)', () => {
+    const marked = () => Boolean((window.history.state as { askBubbles?: boolean } | null)?.askBubbles)
+    const landed = () => new Promise((r) => window.addEventListener('popstate', r, { once: true }))
+    const goBack = () =>
+      act(async () => {
+        const done = landed()
+        window.history.back()
+        await done
+      })
+
+    it('closes the chat and stays on the page', async () => {
+      renderHost()
+      const before = window.history.length
+      act(() => openAskBubbles())
+      expect(marked()).toBe(true)
+      expect(window.history.length).toBe(before + 1)
+      await goBack()
+      expect(isAskBubblesOpen()).toBe(false)
+      expect(marked()).toBe(false)
+      expect(window.location.pathname).toBe('/')
+    })
+
+    it('leaves no entry behind when closed with X, and uses one again on reopening', async () => {
+      renderHost()
+      const before = window.history.length
+      for (let i = 0; i < 3; i++) {
+        act(() => openAskBubbles())
+        expect(marked()).toBe(true)
+        const done = landed()
+        act(() => screen.getByRole('button', { name: 'Close Ask Bubbles' }).click())
+        await act(async () => void (await done))
+        expect(marked()).toBe(false)
+      }
+      expect(window.history.length).toBe(before + 1)
+    })
+
+    it('survives reopening before the step back has landed', async () => {
+      renderHost()
+      act(() => openAskBubbles())
+      const done = landed()
       act(() => screen.getByRole('button', { name: 'Close Ask Bubbles' }).click())
-      expect(dock().className).toContain('z-40')
-      expect(dock().className).not.toContain('z-[61]')
-      expect(dock().style.bottom).toContain('88px')
+      act(() => openAskBubbles())
+      await act(async () => void (await done))
+      expect(isAskBubblesOpen()).toBe(true)
+      expect(marked()).toBe(true)
     })
 
-    it('covers the whole screen and keeps the dock its space inside itself', () => {
-      renderHost(<TimerDock />)
+    it('steps over its entry when it is reached with the chat closed (Forward)', async () => {
+      renderHost()
       act(() => openAskBubbles())
-      const sheet = dialog()!
-      expect(sheet.style.bottom).toBe('0px')
-      expect(sheet.style.paddingBottom).toContain('var(--timer-dock-h, 0px)')
-      // The safe area counts only with a timer: min() of it and the dock's height.
-      expect(sheet.style.paddingBottom).toContain('env(safe-area-inset-bottom')
-      expect(sheet.style.paddingBottom).toContain('min(')
+      await goBack()
+      await act(async () => {
+        const forward = landed()
+        window.history.forward()
+        await forward
+        await landed()
+      })
+      expect(marked()).toBe(false)
+      expect(isAskBubblesOpen()).toBe(false)
     })
 
-    it('goes above the dock while a dialog is nested in it', () => {
+    it('adds nothing while still on the /chat redirect', () => {
+      mockPathname = '/chat'
+      openAskBubbles({ href: '/chat?ask=tacos' })
+      renderHost()
+      expect(isShown()).toBe(true)
+      expect(marked()).toBe(false)
+    })
+  })
+
+  describe('timers live in the header, not the dock (#951)', () => {
+    const timer = (id: string, label: string, remainingSeconds: number, status = 'running') => ({
+      id,
+      label,
+      durationSeconds: 900,
+      remainingSeconds,
+      status,
+    })
+    const pill = () => screen.getByTestId('chat-timer-pill')
+
+    it('hides the dock and makes it inert, but keeps it mounted where it was', () => {
+      mockTimers = [timer('t1', 'Pasta', 500)]
       renderHost(<TimerDock />)
+      const dock = screen.getByTestId('timer-dock')
+      expect(dock).not.toHaveAttribute('inert')
       act(() => openAskBubbles())
-      expect(dialog()!.className).toContain('has-[[role=dialog]]:z-[62]')
+      expect(dock).toHaveAttribute('inert')
+      expect(dock.className).toContain('invisible')
+      expect(dock.className).toContain('z-40')
+      expect(dock.style.bottom).toContain('88px')
+      act(() => screen.getByRole('button', { name: 'Close Ask Bubbles' }).click())
+      expect(dock).not.toHaveAttribute('inert')
+      expect(dock.className).not.toContain('invisible')
+    })
+
+    it('has no pill without a timer', () => {
+      renderHost()
+      act(() => openAskBubbles())
+      expect(screen.queryByTestId('chat-timer-pill')).toBeNull()
+      expect(screen.getByRole('heading', { name: 'BubblyChef' }).className).not.toContain('sr-only')
+    })
+
+    it('shows the soonest timer in place of the wordmark, and "+2" for the others', () => {
+      mockTimers = [timer('a', 'Rice', 800), timer('b', 'Pasta', 125), timer('c', 'Eggs', 10, 'paused')]
+      mockMessages = [{ id: 'm', role: 'user', content: 'hi', timestamp: new Date() }]
+      renderHost()
+      act(() => openAskBubbles())
+      expect(pill()).toHaveTextContent('2:05+2')
+      expect(pill()).toHaveAccessibleName('Pasta timer, about 3 minutes left, and 2 more')
+      expect(screen.getByRole('heading', { name: 'BubblyChef' }).className).toContain('sr-only')
+      for (const name of ['New Chat', 'Close Ask Bubbles', /^Notifications/]) {
+        expect(screen.getByRole('button', { name })).toBeInTheDocument()
+      }
+    })
+
+    it('turns pink with "Done" when one finishes, ahead of the ones still running', () => {
+      mockTimers = [timer('a', 'Rice', 30), timer('b', 'Pasta', 0, 'completed')]
+      renderHost()
+      act(() => openAskBubbles())
+      expect(pill()).toHaveTextContent('Done+1')
+      expect(pill()).toHaveAttribute('data-status', 'completed')
+      expect(pill()).toHaveAccessibleName('Pasta timer, finished, and 1 more')
+    })
+
+    it('opens a card with pause and stop, above the messages; the message box closes it', () => {
+      mockTimers = [timer('a', 'Rice', 800), timer('b', 'Pasta', 125)]
+      renderHost()
+      act(() => openAskBubbles())
+      fireEvent.click(pill())
+      expect(pill()).toHaveAttribute('aria-expanded', 'true')
+      const card = screen.getByTestId('chat-timer-card')
+      // In flow, not floating.
+      expect(card.className).not.toMatch(/absolute|fixed/)
+      fireEvent.click(screen.getByRole('button', { name: 'Pause Pasta timer' }))
+      expect(pause).toHaveBeenCalledWith('b')
+      fireEvent.click(screen.getByRole('button', { name: 'Stop Rice timer' }))
+      expect(dismiss).toHaveBeenCalledWith('a')
+      expect(pill()).toHaveFocus()
+      act(() => screen.getByLabelText('Message Bubbly').focus())
+      expect(screen.queryByTestId('chat-timer-card')).toBeNull()
+      expect(pill()).toHaveAttribute('aria-expanded', 'false')
     })
   })
 

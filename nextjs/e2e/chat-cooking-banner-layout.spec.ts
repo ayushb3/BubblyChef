@@ -71,21 +71,20 @@ const shot = async (page, name) => {
 };
 
 /**
- * Gap in px between the composer's bottom edge and the bottom of the Ask Bubbles
- * sheet. The sheet covers the page and the nav (Kitchen Answers PRD), so the
- * composer sits on the sheet's bottom edge, as it used to sit on the nav.
+ * Gap in px between the composer's bottom edge and the bottom nav's top. The nav
+ * stays on the sheet's bottom edge (issue #951) and the two read as one panel, so
+ * there is neither a band between them nor an overlap.
  */
 async function gapAboveNav(page) {
   return page.evaluate(() => {
-    const input = document.querySelector('input[aria-label="Message Bubbly"]');
-    const bar = input.parentElement.parentElement; // the composer row
-    const sheet = document.querySelector('[data-testid="ask-bubbles"]');
-    return Math.round(sheet.getBoundingClientRect().bottom - bar.getBoundingClientRect().bottom);
+    const bar = document.querySelector('[data-testid="chat-composer"]');
+    const nav = document.querySelector('nav[aria-label="Main"]');
+    return Math.abs(Math.round(nav.getBoundingClientRect().top - bar.getBoundingClientRect().bottom));
   });
 }
 
 test.describe('chat cooking banner layout (#900)', () => {
-  test('banner showing: composer sits on the sheet bottom, and dismissing does not move it', async ({ page }) => {
+  test('banner showing: composer sits on the nav, and dismissing does not move it', async ({ page }) => {
     await stub(page);
     await page.goto(`/chat?cooking=${RECIPE_ID}`);
     await expect(page.getByText('Cooking now')).toBeVisible();

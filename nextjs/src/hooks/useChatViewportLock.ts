@@ -14,9 +14,10 @@ function isTextFieldFocused(): boolean {
   return el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable
 }
 
-function keyboardIsUp(): boolean {
+/** `scale` is multiplied back out, so a pinch zoom is not taken for a keyboard. */
+export function keyboardIsUp(): boolean {
   const vv = window.visualViewport
-  return Boolean(vv) && window.innerHeight - vv!.height > KEYBOARD_MIN_PX
+  return Boolean(vv) && window.innerHeight - vv!.height * (vv!.scale ?? 1) > KEYBOARD_MIN_PX
 }
 
 /**

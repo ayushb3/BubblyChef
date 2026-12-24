@@ -9,6 +9,7 @@ import BottomNav, { PANTRY_TAB_HREF } from '@/components/layout/BottomNav'
 import {
   resetAskBubblesForTests,
   setAskBubblesOpen,
+  setTabsAway,
   subscribeAskBubblesRequests,
   type AskBubblesRequest,
 } from '@/lib/ask-bubbles'
@@ -67,11 +68,48 @@ describe('BottomNav', () => {
 
   it('marks Ask Bubbles while the overlay is open, and not the page under it', () => {
     render(<BottomNav />)
-    expect(screen.getByRole('button', { name: 'Ask Bubbles' })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('button', { name: 'Ask Bubbles' })).not.toHaveAttribute('aria-current')
     expect(screen.getByRole('link', { name: 'Kitchen' })).toHaveAttribute('aria-current', 'page')
     act(() => setAskBubblesOpen(true))
-    expect(screen.getByRole('button', { name: 'Ask Bubbles' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Ask Bubbles' })).toHaveAttribute('aria-current', 'true')
     expect(screen.getByRole('link', { name: 'Kitchen' })).not.toHaveAttribute('aria-current')
+  })
+
+  it('stays over the open chat without its dark rule, and has it back after (#951)', () => {
+    render(<BottomNav />)
+    const nav = screen.getByRole('navigation')
+    expect(nav.className).toContain('z-50')
+    expect(nav.style.borderColor).toBe('var(--color-outline)')
+    act(() => setAskBubblesOpen(true))
+    expect(nav.className).toContain('z-[61]')
+    expect(nav.style.borderColor).toBe('var(--color-surface)')
+    act(() => setAskBubblesOpen(false))
+    expect(nav.className).toContain('z-50')
+    expect(nav.style.borderColor).toBe('var(--color-outline)')
+  })
+
+  it('is inert while it is slid away, and only while the chat is open (#951)', () => {
+    render(<BottomNav />)
+    const nav = screen.getByRole('navigation')
+    act(() => {
+      setAskBubblesOpen(true)
+      setTabsAway(true)
+    })
+    expect(nav).toHaveAttribute('inert')
+    expect(nav.className).toContain('translate-y-full')
+    expect(nav.className).toContain('motion-reduce:transition-none')
+    act(() => setAskBubblesOpen(false))
+    expect(nav).not.toHaveAttribute('inert')
+    expect(nav.className).not.toContain('translate-y-full')
+  })
+
+  it('draws the current tab on a soft 16px highlight with no box edge (#951)', () => {
+    render(<BottomNav />)
+    const highlight = screen.getByRole('link', { name: 'Kitchen' }).querySelector<HTMLElement>('[aria-hidden]')!
+    expect(highlight.style.background).toBe('var(--color-nav-active)')
+    expect(highlight.style.borderRadius).toBe('16px')
+    expect(highlight.className).not.toContain('border')
+    expect(screen.getByRole('link', { name: 'Saved' }).querySelector('[aria-hidden]')).toBeNull()
   })
 
   it('marks Saved on recipe and meal pages', () => {

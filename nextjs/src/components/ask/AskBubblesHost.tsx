@@ -12,7 +12,12 @@
  * - A request with context (a seed, a cook pin, `fresh`) remounts the
  *   conversation, the way arriving on `/chat?…` used to mount a fresh page.
  *   A bare open keeps whatever is there.
- * - Leaving for another page from inside it (a recipe, the cook-along, a meal)
+ * - The bottom nav stays in reach (issue #951): it sits on the sheet's bottom
+ *   edge, under the message box, as one panel. It slides away while you type
+ *   (`use-typing-room.ts`). The page behind is inert; the nav is not, so the
+ *   sheet does not claim `aria-modal`, which would hide the nav.
+ * - The phone's Back closes it (`use-back-closes.ts`).
+ * - Leaving for another page from inside it (a tab, a recipe, the cook-along)
  *   closes it; so does any route change, except the `/chat` redirect that
  *   opened it. Reaching the sign-in page drops the conversation entirely.
  * - In-app links to `/chat?…` (the seed links in `lib/chat-seed.ts`, used by
@@ -22,17 +27,21 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { usePathname, useRouter } from 'next/navigation'
+import { flushSync } from 'react-dom'
+import { usePathname } from 'next/navigation'
 import { motion, useReducedMotion } from 'framer-motion'
 import { X } from '@phosphor-icons/react/dist/ssr'
 import ChatSurface from './ChatSurface'
 import { getFocusable } from '@/hooks/useModalFocusTrap'
-import { TIMER_DOCK_ID } from '@/components/timers/TimerDockLayer'
+import { BOTTOM_NAV_ID } from '@/components/layout/BottomNav'
+import { useBackCloses } from './use-back-closes'
+import { useTypingRoom } from './use-typing-room'
 import type { ChatLocation } from './chat-location'
 import {
   ASK_BUBBLES_PATH,
   openAskBubbles,
   setAskBubblesOpen,
+  setTabsAway,
   subscribeAskBubblesOpen,
   subscribeAskBubblesRequests,
   isAskBubblesOpen,
@@ -46,8 +55,8 @@ interface Conversation {
   requestContext?: Record<string, unknown>
 }
 
-/** A plain left click on a same-origin `/chat` link, or null. */
-function chatLinkHref(event: MouseEvent): string | null {
+/** A plain left click on a same-origin link: the link and where it goes, or null. */
+function plainLinkClick(event: MouseEvent): { anchor: HTMLAnchorElement; url: URL } | null {
   if (event.defaultPrevented || event.button !== 0) return null
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return null
   const target = event.target
@@ -62,8 +71,7 @@ function chatLinkHref(event: MouseEvent): string | null {
   } catch {
     return null
   }
-  if (url.origin !== window.location.origin || url.pathname !== ASK_BUBBLES_PATH) return null
-  return `${url.pathname}${url.search}`
+  return url.origin === window.location.origin ? { anchor, url } : null
 }
 
 /** The sign-in pages: reaching one means nobody is signed in. */
@@ -86,7 +94,6 @@ export function AskBubblesCloseButton({ onClick }: { onClick: () => void }) {
 }
 
 export default function AskBubblesHost() {
-  const router = useRouter()
   const pathname = usePathname()
   const reduceMotion = useReducedMotion()
   const [conversation, setConversation] = useState<Conversation | null>(null)
@@ -109,6 +116,11 @@ export default function AskBubblesHost() {
   const returnFocusRef = useRef<HTMLElement | null>(null)
 
   const close = useCallback(() => setOpen(false), [])
+  const leaveFor = useBackCloses({ open, pathname, close })
+  const { tabsAway, freeArea, recallTabs } = useTypingRoom(open, dialogRef)
+  useEffect(() => {
+    setTabsAway(tabsAway)
+  }, [tabsAway])
 
   // The nav reads the open state; keep the module's copy in step both ways
   // (`closeAskBubbles()` writes there).
@@ -116,7 +128,13 @@ export default function AskBubblesHost() {
     setAskBubblesOpen(open)
   }, [open])
   // An unmounted host leaves nothing marked open (the nav key unpressed).
-  useEffect(() => () => setAskBubblesOpen(false), [])
+  useEffect(
+    () => () => {
+      setAskBubblesOpen(false)
+      setTabsAway(false)
+    },
+    [],
+  )
   useEffect(
     () =>
       subscribeAskBubblesOpen(() => {
@@ -128,7 +146,7 @@ export default function AskBubblesHost() {
   useEffect(
     () =>
       subscribeAskBubblesRequests((request: AskBubblesRequest) => {
-        if (document.activeElement instanceof HTMLElement) {
+        if (!isAskBubblesOpen() && document.activeElement instanceof HTMLElement) {
           returnFocusRef.current = document.activeElement
         }
         setConversation((current) => {
@@ -159,24 +177,43 @@ export default function AskBubblesHost() {
     if (isSignInPath(pathname)) setConversation(null)
   }
 
-  // In-app `/chat?…` links open the overlay in place. Capture on window, so it
-  // runs before the Link's own client navigation.
+  // In-app `/chat?…` links open the overlay in place. While it is open, any
+  // other link in it or in the nav leaves through `leaveFor`, so Back stays
+  // clean and the page underneath's own tab simply closes it. Capture on window,
+  // so it runs before the Link's own client navigation.
   useEffect(() => {
     const onClick = (event: MouseEvent) => {
-      const href = chatLinkHref(event)
-      if (!href) return
+      const link = plainLinkClick(event)
+      if (!link) return
+      const href = `${link.url.pathname}${link.url.search}${link.url.hash}`
+      const toChat = link.url.pathname === ASK_BUBBLES_PATH
+      if (!toChat) {
+        const nav = document.getElementById(BOTTOM_NAV_ID)
+        const ours = dialogRef.current?.contains(link.anchor) || nav?.contains(link.anchor)
+        if (!open || !ours) return
+      }
       // preventDefault only: the link's own onClick still runs (the bell
       // closes its dropdown, the storage sheet steps aside), and Next's Link
       // skips its navigation for a default-prevented click.
       event.preventDefault()
-      openAskBubbles({ href })
+      if (toChat) openAskBubbles({ href })
+      else leaveFor(href)
     }
     window.addEventListener('click', onClick, true)
     return () => window.removeEventListener('click', onClick, true)
-  }, [])
+  }, [open, leaveFor])
 
-  // Escape closes and Tab cycles the sheet's controls, then the timer dock's
-  // (it is aria-modal, and the page under it is out of sight), unless a dialog inside the sheet (the
+  // The page behind cannot be tabbed to, tapped or read out. The nav, the timer
+  // announcements and toasts are outside `main` and stay live.
+  useEffect(() => {
+    if (!open) return
+    const page = document.querySelector('main')
+    page?.setAttribute('inert', '')
+    return () => page?.removeAttribute('inert')
+  }, [open])
+
+  // Escape closes and Tab cycles the sheet's controls, then the bottom nav's
+  // (the page under it is inert), unless a dialog inside the sheet (the
   // cook sheet) is open: that one has its own trap and its own Escape. Not
   // `useModalFocusTrap`, whose document-level Escape would fire before the
   // nested sheet's and close both.
@@ -192,22 +229,30 @@ export default function AskBubblesHost() {
       }
       if (event.key !== 'Tab') return
       const focusables = getFocusable(panel)
-      const dock = document.getElementById(TIMER_DOCK_ID)
-      const dockControls = dock ? getFocusable(dock) : []
+      const nav = document.getElementById(BOTTOM_NAV_ID)
+      const tabs = nav ? getFocusable(nav) : []
       // With nothing to focus in the sheet, the sheet itself holds its place.
       const sheet = focusables.length > 0 ? focusables : [panel]
-      const tail = dockControls.length > 0 ? dockControls : sheet
+      const tail = tabs.length > 0 ? tabs : sheet
       const active = document.activeElement
-      const outside = !panel.contains(active) && !dock?.contains(active)
+      const outside = !panel.contains(active) && !nav?.contains(active)
       // Only the seams are moved by hand, whichever comes first in the DOM.
       let next: HTMLElement | undefined
       if (event.shiftKey) {
         if (outside || active === sheet[0] || active === panel) next = tail[tail.length - 1]
-        else if (active === dockControls[0]) next = sheet[sheet.length - 1]
+        else if (active === tabs[0]) next = sheet[sheet.length - 1]
       } else if (outside || active === tail[tail.length - 1]) {
         next = sheet[0]
       } else if (active === sheet[sheet.length - 1]) {
-        next = dockControls[0]
+        next = tabs[0]
+      }
+      // The tabs are away (and inert) while the message box has focus: bring
+      // them back before moving onto one.
+      if (next && nav?.contains(next)) {
+        flushSync(() => {
+          recallTabs()
+          setTabsAway(false)
+        })
       }
       if (next) {
         event.preventDefault()
@@ -216,7 +261,7 @@ export default function AskBubblesHost() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open])
+  }, [open, recallTabs])
 
   // Focus moves into the sheet on open and back to the opener on close.
   useEffect(() => {
@@ -225,7 +270,10 @@ export default function AskBubblesHost() {
     } else if (returnFocusRef.current) {
       const back = returnFocusRef.current
       returnFocusRef.current = null
-      if (back.isConnected) back.focus({ preventScroll: true })
+      // Closed from a tab: focus is already where it belongs.
+      const active = document.activeElement
+      const moved = active && active !== document.body && !dialogRef.current?.contains(active)
+      if (back.isConnected && !moved) back.focus({ preventScroll: true })
     }
   }, [open])
 
@@ -238,12 +286,9 @@ export default function AskBubblesHost() {
         setConversation((current) => (current ? { ...current, query: next } : current)),
       dropParams: () =>
         setConversation((current) => (current ? { ...current, query: '' } : current)),
-      navigate: (href) => {
-        setOpen(false)
-        router.push(href)
-      },
+      navigate: leaveFor,
     }),
-    [params, router],
+    [params, leaveFor],
   )
 
   if (!conversation) return null
@@ -252,11 +297,7 @@ export default function AskBubblesHost() {
     <motion.div
       ref={dialogRef}
       role="dialog"
-      aria-modal={open ? 'true' : undefined}
       aria-label="Ask Bubbles"
-      // The dock sits outside this element but is usable with it: own it, so
-      // aria-modal does not hide it from screen readers.
-      aria-owns={open ? TIMER_DOCK_ID : undefined}
       aria-hidden={open ? undefined : 'true'}
       tabIndex={-1}
       data-testid="ask-bubbles"
@@ -266,20 +307,18 @@ export default function AskBubblesHost() {
       onAnimationComplete={() => {
         if (!open) setClosing(false)
       }}
-      // Full screen, above the bottom nav (z-50). While open, the timer dock
-      // moves to z-[61] at the bottom and the sheet pads its content clear of it
-      // (issues #848, #936). A nested dialog lifts the sheet over the dock, so
-      // the dock never covers the dialog's buttons.
-      className="fixed inset-x-0 top-0 z-[60] has-[[role=dialog]]:z-[62] flex-col bg-[var(--color-bg)] outline-none"
+      // Full screen, over the page and the timer dock, with the nav (z-[61] while
+      // open) on its bottom edge. A nested dialog lifts the sheet over the nav, so
+      // the tabs never cover the dialog's buttons. Closing, it drops below the
+      // nav's usual z-50 so it fades out behind the tabs.
+      className={`fixed inset-x-0 ${open ? 'z-[60] has-[[role=dialog]]:z-[62]' : 'z-[45]'} flex-col bg-[var(--color-bg)] outline-none`}
       // Shown while open and while the close animation plays; never takes a tap
       // once closing starts. React owns `display`, not the animation, so a closed
       // sheet can never sit invisible over the page and swallow its taps.
       style={{
-        bottom: 0,
-        // The dock's height, plus the safe area it also sits above. min() keeps
-        // both at 0 with no timer (the dock is always taller than the inset).
-        paddingBottom:
-          'calc(var(--timer-dock-h, 0px) + min(var(--timer-dock-h, 0px), env(safe-area-inset-bottom, 0px)))',
+        ...(freeArea
+          ? { top: freeArea.top, height: freeArea.height, bottom: 'auto' }
+          : { top: 0, height: 'auto', bottom: 0 }),
         display: open || closing ? 'flex' : 'none',
         pointerEvents: open ? 'auto' : 'none',
       }}
@@ -289,7 +328,8 @@ export default function AskBubblesHost() {
         location={location}
         seedContext={conversation.requestContext}
         active={open}
-        className="h-full mx-auto w-full max-w-[640px]"
+        tabsAway={tabsAway}
+        className="h-full w-full"
         headerRightSlot={<AskBubblesCloseButton onClick={close} />}
       />
     </motion.div>

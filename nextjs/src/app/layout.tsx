@@ -90,7 +90,7 @@ export default function RootLayout({
           {/* pb-20 clears the fixed BottomNav; --timer-dock-h is the timer dock's own
               height while it shows (0 otherwise, issue #848), so a timer never covers
               content at the bottom of a page. */}
-          <main className="pb-[calc(5rem+var(--timer-dock-h,0px))]"><PageTransition>{children}</PageTransition></main>
+          <main className="pb-[calc(5rem+env(safe-area-inset-bottom,0px)+var(--timer-dock-h,0px))]"><PageTransition>{children}</PageTransition></main>
           <BottomNav />
           {/* Ask Bubbles, the chat overlay any screen can open (Kitchen Answers PRD). */}
           <AskBubblesHost />

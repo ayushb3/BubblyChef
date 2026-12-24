@@ -1,12 +1,13 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   onResolveSettled,
   undoResolve,
   useDeferredResolves,
 } from '@/lib/pantry-undo'
+import { isAskBubblesOpen, subscribeAskBubblesOpen } from '@/lib/ask-bubbles'
 import { titleCase } from '@/lib/format'
 
 interface FailedToast {
@@ -32,6 +33,7 @@ const ERROR_MS = 5000
 export default function UndoToastHost() {
   const queryClient = useQueryClient()
   const deferred = useDeferredResolves()
+  const askOpen = useSyncExternalStore(subscribeAskBubblesOpen, isAskBubblesOpen, () => false)
   const [failed, setFailed] = useState<FailedToast[]>([])
   const nextKey = useRef(0)
   const timers = useRef<Array<ReturnType<typeof setTimeout>>>([])
@@ -66,7 +68,8 @@ export default function UndoToastHost() {
   return (
     <div
       className="pointer-events-none fixed right-0 left-0 z-[9980] flex flex-col items-center gap-2 px-3"
-      style={{ bottom: 'calc(88px + env(safe-area-inset-bottom, 0px))' }}
+      // Above the nav; in Ask Bubbles, above the message box too (issue #951).
+      style={{ bottom: `calc(${askOpen ? 160 : 88}px + env(safe-area-inset-bottom, 0px))` }}
     >
       {waiting.map((d) => {
         const name = titleCase(d.name)

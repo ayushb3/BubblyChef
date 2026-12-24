@@ -21,6 +21,8 @@ import BubblesHeader from '@/components/layout/BubblesHeader'
 import CookingContextCard from '@/components/chat/CookingContextCard'
 import ChatContextCard from '@/components/chat/ChatContextCard'
 import JumpToLatestPill from '@/components/chat/JumpToLatestPill'
+import TimerCard from '@/components/timers/TimerCard'
+import TimerPill from '@/components/timers/TimerPill'
 import TypingIndicator from '@/components/chat/TypingIndicator'
 import MealOpenWaitingCard from '@/components/chat/MealOpenWaitingCard'
 import CookModal from '@/components/recipes/CookModal'
@@ -33,6 +35,7 @@ import { fixedMainForCard } from '@/lib/meal-chat-helpers'
 import { deriveChatSeed, makeMealMessage, type ChatSeed } from '@/lib/chat-seed'
 import { isCookSessionEnded } from '@/lib/cook-session'
 import { recipeCookHref } from '@/lib/recipe-cook-href'
+import { useCookingTimers } from '@/lib/useCookingTimers'
 import { useStarterContext } from '@/lib/api/starter-context'
 import type { ChatRecipeData, MealOption, MealProposal, SavedRecipeMatch } from '@/types/chat'
 import { isMealProposal } from '@/types/chat'
@@ -59,6 +62,8 @@ export interface ChatSurfaceProps {
    * it is (the overlay stays mounted while closed, so a reply keeps streaming).
    */
   active?: boolean
+  /** The bottom nav has slid away while you type (issue #951). */
+  tabsAway?: boolean
   /** Sizing for the column; the overlay passes its own height. */
   className?: string
 }
@@ -68,6 +73,7 @@ export default function ChatSurface({
   seedContext,
   headerRightSlot,
   active = true,
+  tabsAway = false,
   className = 'h-full',
 }: ChatSurfaceProps) {
   // The message list below is the only thing meant to scroll: lock the document
@@ -152,7 +158,23 @@ export default function ChatSurface({
   // Same one-shot idiom for the seeded auto-send: fires once per mount.
   const seedSentRef = useRef(false)
 
+  // Timers live in the header here, not in the dock (issue #951).
+  const { timers } = useCookingTimers()
+  const [timersOpen, setTimersOpen] = useState(false)
+  const showTimers = timersOpen && timers.length > 0
+  if (timersOpen && timers.length === 0) setTimersOpen(false)
+
   const recipes = useChatRecipeCards()
+  // Closing the chat puts away what was open inside it. The phone's Back can
+  // close it from under the cook sheet, whose focus trap must not outlive it.
+  const [wasActive, setWasActive] = useState(active)
+  if (wasActive !== active) {
+    setWasActive(active)
+    if (!active) {
+      setTimersOpen(false)
+      recipes.setCookTarget(null)
+    }
+  }
   const meals = useChatMealCards(location.navigate)
   const pin = useCookingPin({
     cookingRecipeId,
@@ -374,155 +396,169 @@ export default function ChatSurface({
 
   return (
     <div className={`flex flex-col ${className}`}>
-      <BubblesHeader
-        thinking={isStreaming}
-        leadingSlot={
-          hasMessages && (
-            <button
-              type="button"
-              onClick={handleNewChat}
-              className="text-xs font-semibold text-[var(--color-primary-dark)] bg-[var(--color-surface)] px-3 py-1.5 rounded-full hover:bg-[var(--color-border)] transition-colors"
-            >
-              New Chat
-            </button>
-          )
-        }
-        rightSlot={headerRightSlot}
-      />
+      <div className="mx-auto flex min-h-0 w-full max-w-[640px] flex-1 flex-col">
+        <BubblesHeader
+          thinking={isStreaming}
+          titleSlot={
+            timers.length > 0 && (
+              <TimerPill
+                timers={timers}
+                expanded={showTimers}
+                onClick={() => setTimersOpen((o) => !o)}
+              />
+            )
+          }
+          leadingSlot={
+            hasMessages && (
+              <button
+                type="button"
+                onClick={handleNewChat}
+                className="text-xs font-semibold text-[var(--color-primary-dark)] bg-[var(--color-surface)] px-3 py-1.5 rounded-full hover:bg-[var(--color-border)] transition-colors"
+              >
+                New Chat
+              </button>
+            )
+          }
+          rightSlot={headerRightSlot}
+        />
 
-      {!aiAvailable && (
-        <div className="mx-4 mt-3 px-4 py-2.5 bg-[var(--color-surface)] border border-[var(--color-border)] rounded-xl flex items-center gap-2 text-sm">
-          <span>💤</span>
-          <span className="text-[var(--color-text)]">
-            Bubbly is taking a break — chat will be back soon. Your pantry and recipes still work.
-          </span>
-        </div>
-      )}
+        {/* In flow, so it pushes the messages down instead of covering them. */}
+        {showTimers && <TimerCard />}
 
-      {/* Cook hand-off context — pinned above the thread rather than scrolling
-          with it (#242). */}
-      <AnimatePresence>
-        {cookingRecipe && (
-          <div className="flex-shrink-0 px-4 pt-4">
-            <CookingContextCard
-              title={cookingRecipe.title}
-              ingredientCount={pin.amendedCook?.ingredients.length ?? cookingRecipe.ingredients.length}
-              onDismiss={pin.dismissCookingCard}
-              onFinishCooking={handleFinishCooking}
-            />
+        {!aiAvailable && (
+          <div className="mx-4 mt-3 px-4 py-2.5 bg-[var(--color-surface)] border border-[var(--color-border)] rounded-xl flex items-center gap-2 text-sm">
+            <span>💤</span>
+            <span className="text-[var(--color-text)]">
+              Bubbly is taking a break — chat will be back soon. Your pantry and recipes still work.
+            </span>
           </div>
         )}
-      </AnimatePresence>
 
-      {/* The wrapper hosts the jump pill; the inner div is the one scroll
-          container (#731), `relative` so the scroll hook can measure against it. */}
-      <div className="relative flex flex-col flex-1 min-h-0">
-        <div ref={scrollRef} className="relative flex-1 overflow-y-auto px-4 py-4">
-          <AnimatePresence>
-            {activeSeed && (
-              <ChatContextCard
-                key={activeSeed.key}
-                emoji={activeSeed.card.emoji}
-                label={activeSeed.card.label}
-                title={activeSeed.card.title}
-                subtitle={activeSeed.card.subtitle}
-                dismissLabel={activeSeed.card.dismissLabel}
-                onDismiss={dismissSeedCard}
+        {/* Cook hand-off context — pinned above the thread rather than scrolling
+            with it (#242). */}
+        <AnimatePresence>
+          {cookingRecipe && (
+            <div className="flex-shrink-0 px-4 pt-4">
+              <CookingContextCard
+                title={cookingRecipe.title}
+                ingredientCount={pin.amendedCook?.ingredients.length ?? cookingRecipe.ingredients.length}
+                onDismiss={pin.dismissCookingCard}
+                onFinishCooking={handleFinishCooking}
+              />
+            </div>
+          )}
+        </AnimatePresence>
+
+        {/* The wrapper hosts the jump pill; the inner div is the one scroll
+            container (#731), `relative` so the scroll hook can measure against it. */}
+        <div className="relative flex flex-col flex-1 min-h-0">
+          <div ref={scrollRef} className="relative flex-1 overflow-y-auto px-4 py-4">
+            <AnimatePresence>
+              {activeSeed && (
+                <ChatContextCard
+                  key={activeSeed.key}
+                  emoji={activeSeed.card.emoji}
+                  label={activeSeed.card.label}
+                  title={activeSeed.card.title}
+                  subtitle={activeSeed.card.subtitle}
+                  dismissLabel={activeSeed.card.dismissLabel}
+                  onDismiss={dismissSeedCard}
+                />
+              )}
+            </AnimatePresence>
+
+            {hasMessages || isResuming ? (
+              <>
+                <div ref={threadRef} className="flex flex-col gap-3">
+                  {messages.map((msg, index) => {
+                    const isLast = index === messages.length - 1
+                    const proposal = msg.response?.proposal
+                    return (
+                      <MessageRenderer
+                        key={msg.id}
+                        message={msg}
+                        isLastAssistant={isStreaming && msg.role === 'assistant' && isLast}
+                        isStreaming={isStreaming}
+                        isLastSettledAssistant={!isStreaming && msg.role === 'assistant' && isLast}
+                        retryText={messages[index - 1]?.role === 'user' ? messages[index - 1].content : undefined}
+                        proposalState={proposalStates[msg.id]}
+                        proposalError={proposalErrors[msg.id]}
+                        failedNames={proposalFailedNames?.[msg.id]}
+                        amendmentState={amendmentStates?.[msg.id] ?? 'pending'}
+                        amendmentError={amendmentErrors?.[msg.id]}
+                        amendmentActionable={pin.isAmendmentActionable(msg)}
+                        onApplyAmendment={() => pin.handleApplyAmendment(msg.id)}
+                        onDismissAmendment={() => dismissAmendment(msg.id)}
+                        saveState={recipes.saveStates[msg.id] ?? 'idle'}
+                        onApprove={() => approveProposal(msg.id)}
+                        onReject={() => rejectProposal(msg.id)}
+                        onActionsChange={(actions) => updateProposalActions(msg.id, actions)}
+                        onSave={(recipe) => recipes.handleSaveRecipe(msg.id, recipe)}
+                        savedRecipeId={recipes.savedRecipeIds[msg.id] ?? null}
+                        isSavedDraft={recipes.draftRecipeIds.has(msg.id)}
+                        onCookWithMe={(recipe) => handleCookWithMe(msg.id, recipe)}
+                        onAlreadyMade={(recipe) => {
+                          const p = proposal as { recipe?: { title?: string }; title?: string } | null | undefined
+                          handleAlreadyMade(msg.id, p?.recipe?.title ?? p?.title ?? 'Recipe', recipe)
+                        }}
+                        cookState={recipes.cookStateFor(msg.id)}
+                        onTryAnother={() => sendChipMessage('Give me a different recipe')}
+                        onChipTap={handleChipTap}
+                        onChipAction={(action) =>
+                          handleChipAction(action, msg.id, isMealProposal(proposal) ? proposal : undefined)
+                        }
+                        onPickIdea={(idea) => sendMessage(idea)}
+                        onPickSavedRecipe={handlePickSavedRecipe}
+                        onMakeMealFromRecipe={(recipe) => handleMakeMealFromCard(msg.id, recipe)}
+                        onMakeMealFromMatch={handleMakeMealFromMatch}
+                        makeMealAvailable={!cookingRecipe}
+                        onConfirmChoice={(forcedIntent, label, source) =>
+                          sendConfirmChoice(label, forcedIntent, source)
+                        }
+                        onStageText={handleStageText}
+                        onPickMealOption={handlePickMealOption}
+                        onOpenSavedMeal={(mealId) => location.navigate(`/meals/${mealId}`)}
+                        onOpenMeal={(p) => meals.handleOpenMeal(msg.id, p)}
+                        onSaveMeal={(p) => meals.handleSaveMeal(msg.id, p)}
+                        mealOpenState={meals.mealOpenStates[msg.id] ?? 'idle'}
+                        mealSaveState={meals.mealSaveStates[msg.id] ?? 'idle'}
+                        mealSaveFocusToken={meals.mealSaveFocus[msg.id] ?? 0}
+                      />
+                    )
+                  })}
+
+                  <AnimatePresence>
+                    {showTypingIndicator &&
+                      (waitingOption ? (
+                        <MealOpenWaitingCard
+                          key="meal-open-waiting"
+                          title={waitingOption.title}
+                          dishes={waitingOption.dishes.map((d) => d.name)}
+                        />
+                      ) : (
+                        <TypingIndicator key="typing" />
+                      ))}
+                  </AnimatePresence>
+                </div>
+                {/* Blank room under the thread so a sent message can scroll to the
+                    top while its reply is still short. Height owned by useChatScroll. */}
+                <div ref={spacerRef} aria-hidden="true" />
+              </>
+            ) : (
+              <ChatEmptyState
+                cooking={Boolean(cookingRecipe)}
+                seeded={Boolean(activeSeed)}
+                starter={starter}
+                mountedAt={mountedAt}
+                onSuggestion={handleSuggestionClick}
+                onOpenScan={() => location.navigate('/?add=scan')}
               />
             )}
-          </AnimatePresence>
-
-          {hasMessages || isResuming ? (
-            <>
-              <div ref={threadRef} className="flex flex-col gap-3">
-                {messages.map((msg, index) => {
-                  const isLast = index === messages.length - 1
-                  const proposal = msg.response?.proposal
-                  return (
-                    <MessageRenderer
-                      key={msg.id}
-                      message={msg}
-                      isLastAssistant={isStreaming && msg.role === 'assistant' && isLast}
-                      isStreaming={isStreaming}
-                      isLastSettledAssistant={!isStreaming && msg.role === 'assistant' && isLast}
-                      retryText={messages[index - 1]?.role === 'user' ? messages[index - 1].content : undefined}
-                      proposalState={proposalStates[msg.id]}
-                      proposalError={proposalErrors[msg.id]}
-                      failedNames={proposalFailedNames?.[msg.id]}
-                      amendmentState={amendmentStates?.[msg.id] ?? 'pending'}
-                      amendmentError={amendmentErrors?.[msg.id]}
-                      amendmentActionable={pin.isAmendmentActionable(msg)}
-                      onApplyAmendment={() => pin.handleApplyAmendment(msg.id)}
-                      onDismissAmendment={() => dismissAmendment(msg.id)}
-                      saveState={recipes.saveStates[msg.id] ?? 'idle'}
-                      onApprove={() => approveProposal(msg.id)}
-                      onReject={() => rejectProposal(msg.id)}
-                      onActionsChange={(actions) => updateProposalActions(msg.id, actions)}
-                      onSave={(recipe) => recipes.handleSaveRecipe(msg.id, recipe)}
-                      savedRecipeId={recipes.savedRecipeIds[msg.id] ?? null}
-                      isSavedDraft={recipes.draftRecipeIds.has(msg.id)}
-                      onCookWithMe={(recipe) => handleCookWithMe(msg.id, recipe)}
-                      onAlreadyMade={(recipe) => {
-                        const p = proposal as { recipe?: { title?: string }; title?: string } | null | undefined
-                        handleAlreadyMade(msg.id, p?.recipe?.title ?? p?.title ?? 'Recipe', recipe)
-                      }}
-                      cookState={recipes.cookStateFor(msg.id)}
-                      onTryAnother={() => sendChipMessage('Give me a different recipe')}
-                      onChipTap={handleChipTap}
-                      onChipAction={(action) =>
-                        handleChipAction(action, msg.id, isMealProposal(proposal) ? proposal : undefined)
-                      }
-                      onPickIdea={(idea) => sendMessage(idea)}
-                      onPickSavedRecipe={handlePickSavedRecipe}
-                      onMakeMealFromRecipe={(recipe) => handleMakeMealFromCard(msg.id, recipe)}
-                      onMakeMealFromMatch={handleMakeMealFromMatch}
-                      makeMealAvailable={!cookingRecipe}
-                      onConfirmChoice={(forcedIntent, label, source) =>
-                        sendConfirmChoice(label, forcedIntent, source)
-                      }
-                      onStageText={handleStageText}
-                      onPickMealOption={handlePickMealOption}
-                      onOpenSavedMeal={(mealId) => location.navigate(`/meals/${mealId}`)}
-                      onOpenMeal={(p) => meals.handleOpenMeal(msg.id, p)}
-                      onSaveMeal={(p) => meals.handleSaveMeal(msg.id, p)}
-                      mealOpenState={meals.mealOpenStates[msg.id] ?? 'idle'}
-                      mealSaveState={meals.mealSaveStates[msg.id] ?? 'idle'}
-                      mealSaveFocusToken={meals.mealSaveFocus[msg.id] ?? 0}
-                    />
-                  )
-                })}
-
-                <AnimatePresence>
-                  {showTypingIndicator &&
-                    (waitingOption ? (
-                      <MealOpenWaitingCard
-                        key="meal-open-waiting"
-                        title={waitingOption.title}
-                        dishes={waitingOption.dishes.map((d) => d.name)}
-                      />
-                    ) : (
-                      <TypingIndicator key="typing" />
-                    ))}
-                </AnimatePresence>
-              </div>
-              {/* Blank room under the thread so a sent message can scroll to the
-                  top while its reply is still short. Height owned by useChatScroll. */}
-              <div ref={spacerRef} aria-hidden="true" />
-            </>
-          ) : (
-            <ChatEmptyState
-              cooking={Boolean(cookingRecipe)}
-              seeded={Boolean(activeSeed)}
-              starter={starter}
-              mountedAt={mountedAt}
-              onSuggestion={handleSuggestionClick}
-              onOpenScan={() => location.navigate('/?add=scan')}
-            />
-          )}
+          </div>
+          {/* The pill floats over the bottom of the list, so it never resizes the
+              list or moves the composer (#900). */}
+          {showJump && <JumpToLatestPill onClick={jumpToLatest} />}
         </div>
-        {/* The pill floats over the bottom of the list, so it never resizes the
-            list or moves the composer (#900). */}
-        {showJump && <JumpToLatestPill onClick={jumpToLatest} />}
       </div>
 
       <ChatComposer
@@ -533,6 +569,8 @@ export default function ChatSurface({
         onStop={cancelStream}
         isStreaming={isStreaming}
         showPlaceholder={!hasMessages && !isResuming}
+        onFocus={() => setTimersOpen(false)}
+        tabsAway={tabsAway}
       />
 
       {cookTarget && (

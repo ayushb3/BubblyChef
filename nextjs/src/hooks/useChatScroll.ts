@@ -14,6 +14,8 @@
  * - "Jump to latest" shows whenever the thread isn't at its end, and resumes
  *   following the end of the reply.
  * - Restoring a saved conversation on open still lands at the bottom.
+ * - When the list itself changes height (the tabs slide away, the timer card
+ *   opens, the keyboard comes up, issue #951) a reader at the end stays at the end.
  *
  * The decisions are pure functions in `lib/chat-scroll.ts`; this hook only
  * measures the DOM and applies them.
@@ -27,6 +29,7 @@ import {
   isNearBottom,
   replyFillsViewport,
   requiredSpacer,
+  type TurnScrollAction,
 } from '@/lib/chat-scroll'
 
 /** Attribute the page puts on a sent message so the hook can find its anchor. */
@@ -95,7 +98,19 @@ export function useChatScroll({
   const prevLengthRef = useRef(0)
   const settleUntilRef = useRef(0)
   const settleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  /** The list as last seen: its height, and whether it sat at its end. */
+  const listRef = useRef({ height: 0, atEnd: false })
   const [showJump, setShowJump] = useState(false)
+
+  const noteList = useCallback(() => {
+    const c = scrollRef.current
+    if (!c) return
+    const { scrollTop, clientHeight, scrollHeight } = c
+    listRef.current = {
+      height: clientHeight,
+      atEnd: isNearBottom({ scrollTop, clientHeight, scrollHeight }),
+    }
+  }, [])
 
   const updateJump = useCallback(() => {
     const c = scrollRef.current
@@ -198,6 +213,7 @@ export function useChatScroll({
   // turn's follow/stop decision.
   const onLayoutChange = useCallback(() => {
     const m = measure()
+    let action: TurnScrollAction = 'none'
     if (m) {
       setSpacer(
         m.spacer,
@@ -207,7 +223,7 @@ export function useChatScroll({
           clientHeight: m.c.clientHeight,
         }),
       )
-      const action = decideTurnScroll({
+      action = decideTurnScroll({
         userScrolled: m.turn.userScrolled,
         following: m.turn.following,
         replyFillsViewport: replyFillsViewport({
@@ -222,8 +238,15 @@ export function useChatScroll({
         if (Math.abs(m.c.scrollTop - target) > 1) scrollContainerTo(m.c, target, 'auto')
       }
     }
+    const c = scrollRef.current
+    const before = listRef.current
+    // A height of 0 on either side is the overlay being hidden or shown again.
+    if (c && action === 'none' && before.atEnd && before.height > 0 && c.clientHeight > 0) {
+      if (c.clientHeight !== before.height) c.scrollTop = c.scrollHeight
+    }
+    noteList()
     refreshJump()
-  }, [measure, refreshJump])
+  }, [measure, noteList, refreshJump])
 
   useEffect(() => {
     if (!hasThread || typeof ResizeObserver === 'undefined') return
@@ -251,15 +274,21 @@ export function useChatScroll({
     c.addEventListener('touchmove', stop, { passive: true })
     c.addEventListener('keydown', onKey)
     c.addEventListener('pointerdown', onPointerDown)
-    c.addEventListener('scroll', refreshJump, { passive: true })
+    const onScroll = () => {
+      // A list that just changed height scrolls itself (the browser clamps it):
+      // leave that to onLayoutChange, which still needs the state from before.
+      if (c.clientHeight === listRef.current.height) noteList()
+      refreshJump()
+    }
+    c.addEventListener('scroll', onScroll, { passive: true })
     return () => {
       c.removeEventListener('wheel', stop)
       c.removeEventListener('touchmove', stop)
       c.removeEventListener('keydown', onKey)
       c.removeEventListener('pointerdown', onPointerDown)
-      c.removeEventListener('scroll', refreshJump)
+      c.removeEventListener('scroll', onScroll)
     }
-  }, [refreshJump])
+  }, [noteList, refreshJump])
 
   useEffect(
     () => () => {

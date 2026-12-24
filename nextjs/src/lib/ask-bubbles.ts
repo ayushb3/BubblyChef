@@ -55,6 +55,7 @@ let heldRequest: AskBubblesRequest | null = null
 
 const openListeners = new Set<() => void>()
 let isOpen = false
+let tabsAway = false
 
 /** The path the old chat page lived at, kept as the address of a seeded Ask Bubbles. */
 export const ASK_BUBBLES_PATH = '/chat'
@@ -129,7 +130,21 @@ export function isAskBubblesOpen(): boolean {
   return isOpen
 }
 
-/** For `useSyncExternalStore`. */
+/**
+ * Set by the host while someone is typing in the overlay: the tab bar slides
+ * away to leave the message box the room (issue #951).
+ */
+export function setTabsAway(away: boolean): void {
+  if (tabsAway === away) return
+  tabsAway = away
+  openListeners.forEach((listener) => listener())
+}
+
+export function areTabsAway(): boolean {
+  return tabsAway
+}
+
+/** For `useSyncExternalStore`: the open state and `areTabsAway`. */
 export function subscribeAskBubblesOpen(listener: () => void): () => void {
   openListeners.add(listener)
   return () => {
@@ -143,4 +158,5 @@ export function resetAskBubblesForTests(): void {
   openListeners.clear()
   heldRequest = null
   isOpen = false
+  tabsAway = false
 }
