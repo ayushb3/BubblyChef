@@ -32,7 +32,7 @@ test.describe('smoke — navigation', () => {
     // "there is exactly one mascot".
     await expect(page.getByAltText(/Bubbly/).first()).toBeVisible();
 
-    // (b) The pantry loads through the kitchen (the Pantry tab went, #750): tap
+    // (b) The pantry loads through the kitchen's storage sheet (#750): tap
     // the fridge, flip to List. The "Add to the fridge" key is present
     // regardless of how many items the shared test account currently holds,
     // unlike any item-count-dependent text.
@@ -62,7 +62,7 @@ test.describe('smoke — pantry add/delete', () => {
 
     // ?add=type opens the Add sheet straight to the manual-entry tab (mirrors
     // ?add=scan in receipt-ingestion.spec.ts — see HeroHome's `add` param
-    // handling). Straight to `/`: /pantry only redirects here (#750).
+    // handling). Straight to `/`, where /pantry?add=type lands too.
     await page.goto('/?add=type');
     await expect(page.getByRole('heading', { name: 'Add to Pantry' })).toBeVisible();
 

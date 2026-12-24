@@ -322,6 +322,19 @@ const SCREENS = {
   'sheet-freezer': at('/?place=freezer&view=list', (p) => p.getByTestId('storage-row')),
   'sheet-shelves': at('/?place=shelves&view=scene', (p) => dialog(p)),
   'sheet-basket': at('/?place=basket&view=list', (p) => dialog(p)),
+  pantry: at('/pantry', (p) => p.getByTestId('use-soon')),
+  'pantry-expired': at('/pantry?expiry=expired', (p) => text(p, /^Showing 1 of/)),
+  'pantry-search': flow('/pantry', async (p) => {
+    await see(p.getByTestId('use-soon'));
+    await p.getByPlaceholder(/^Search all/).fill('spin');
+    await see(text(p, /1 match in every place/i));
+  }),
+  'pantry-select': flow('/pantry', async (p) => {
+    await see(p.getByTestId('use-soon'));
+    await tap(button(p, 'Select'));
+    await tap(button(p, 'Select all'));
+    await see(p.getByTestId('pantry-bulk-bar'));
+  }),
   'sheet-search-ticked': flow('/?place=fridge&view=list', async (p) => {
     await openSheet(p);
     await p.getByPlaceholder(/^Search all/).fill('spin');

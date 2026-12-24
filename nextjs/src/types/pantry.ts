@@ -2,7 +2,7 @@
  * Shared pantry types.
  *
  * `PantryItem` is the shape the `/api/pantry` list route returns to the client.
- * It lived as a private interface inside `app/pantry/page.tsx` until the Use
+ * It lived as a private interface inside the first `/pantry` page until the Use
  * Soon view (#139) needed the same shape; two copies of a row type that the API
  * defines is how they drift apart.
  *

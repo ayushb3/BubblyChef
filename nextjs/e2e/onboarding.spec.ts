@@ -54,7 +54,7 @@ freshTest.describe('onboarding / TC2: full step navigation', () => {
     await skipStaples(page)
 
     // Mirrors TOUR_STEPS (components/onboarding/steps.ts). The Pantry-tab step
-    // became "tap the fridge" when the Pantry tab went (#750), and the dead
+    // became "tap the fridge" when the pantry moved into the kitchen (#750), and the dead
     // quick-actions step was dropped (#748).
     const steps = [
       "Hi! I'm Bubbly, your kitchen assistant.",

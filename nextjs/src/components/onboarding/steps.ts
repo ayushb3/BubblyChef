@@ -13,7 +13,8 @@ export interface TourStep {
   placement: 'above' | 'below'
 }
 
-// The fridge step points at the kitchen scene (the Pantry tab went, #750). The
+// The fridge step points at the kitchen scene (where food lives on home,
+// #750; the Pantry tab is the whole list as a page, #952). The
 // bottom-nav steps follow the nav's left-to-right order (Chat, Recipes).
 export const TOUR_STEPS: TourStep[] = [
   {

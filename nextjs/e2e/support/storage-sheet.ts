@@ -1,8 +1,9 @@
 /**
  * Finding a pantry item in the kitchen's storage sheet (issue #817).
  *
- * The /pantry grid is gone (#750): `/pantry` redirects to the kitchen home and
- * the items live in the storage sheets (fridge, freezer, shelves, basket). A
+ * On the kitchen home the items live in the storage sheets (fridge, freezer,
+ * shelves, basket; #750). The whole list as a page is `/pantry` (#952), which
+ * pantry-page.spec.ts covers. A
  * spec that adds an item through the Add sheet therefore has to open a place
  * and look the item up by name. The sheet's search field covers every place, so
  * it finds the item whichever place the add put it in (a freehand item gets a

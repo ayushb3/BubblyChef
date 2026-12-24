@@ -3,8 +3,8 @@
 /**
  * The kitchen home's header (issue #748; board A): a "<Weekday> <part of day>"
  * eyebrow over the title "Your kitchen". The notification bell and profile button
- * sit at the right (the board omits them; with the Pantry tab going, they are how
- * Profile stays reachable). The bubbles counter is not here: it is the scene's HUD,
+ * sit at the right (the board omits them, but they are how Profile stays
+ * reachable: the bottom nav has no tab for it). The bubbles counter is not here: it is the scene's HUD,
  * in the wall's top-right corner (issue #907, `KitchenBalance`).
  *
  * Scan sits first (Kitchen Answers PRD: "Scan stays one tap away from home (a
