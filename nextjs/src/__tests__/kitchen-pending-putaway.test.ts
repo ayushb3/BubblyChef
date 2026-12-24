@@ -63,7 +63,8 @@ describe('the put-away name (#966)', () => {
 
   it('a record saved before it existed gets one that every read agrees on, kept on save', () => {
     const storage = memoryStorage()
-    const { operationId: _none, ...old } = pendingFromScan(SCAN, NOW)
+    const old: Partial<PendingPutAway> = pendingFromScan(SCAN, NOW)
+    delete old.operationId
     storage.setItem(PENDING_PUTAWAY_KEY, JSON.stringify(old))
     const read = readPendingPutAway(storage)!
     expect(read.ready).toHaveLength(3)
