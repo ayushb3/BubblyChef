@@ -5,7 +5,7 @@
  * rescue strip (Kitchen Answers PRD); see answer-card.test.ts.
  */
 import { pickHomeCard, type HomeCardSnapshot } from '@/lib/kitchen/home-card'
-import { SEASONAL_IDEAS } from '@/lib/kitchen/quiet-ideas'
+import { SEASONAL_IDEAS, seasonalProduce, tipRotation } from '@/lib/kitchen/quiet-ideas'
 
 // Thursday 1 October 2026, 18:30 local.
 const at = (h: number, m = 0, day = 1) => new Date(2026, 9, day, h, m)
@@ -32,6 +32,7 @@ function snap(over: Partial<HomeCardSnapshot> = {}): HomeCardSnapshot {
     planned: null,
     tip: 'Rinse rice until the water runs clear. It cooks up fluffier and less sticky.',
     tipTaps: 0,
+    safeSeason: seasonalProduce(over.now ?? at(15, 30)),
     seen: {},
     dismissed: [],
     ...over,
@@ -163,6 +164,26 @@ describe('each case alone', () => {
     const card = pickHomeCard(snap({ tip: null }))!
     expect(card.kind).toBe('quiet')
     expect(card.message).toMatch(/^Tip: .+/)
+  })
+
+  it('5. a seasonal food that is not known to be safe gives a tip instead (#976)', () => {
+    // An allergen, allergies that couldn't be read, or a check made for another food.
+    for (const safeSeason of [null, undefined, 'something else']) {
+      const card = pickHomeCard(snap({ now: at(15, 30, 2), safeSeason }))!
+      expect(card.fingerprint).toMatch(/^quiet:tip:/)
+    }
+  })
+
+  it('5. Another tip steps through the tips the server sent (#976)', () => {
+    const tips = [0, 1, 2, 3].map(
+      (tipTaps) => pickHomeCard(snap({ tip: 'One', moreTips: ['Two', 'One', 'Three'], tipTaps }))!.message,
+    )
+    expect(tips).toEqual(['Tip: One', 'Tip: Two', 'Tip: Three', 'Tip: One'])
+  })
+
+  it('5. the fallback tips, shown unchecked, name no food (#976)', () => {
+    const text = tipRotation(null, at(15, 30)).join(' ')
+    expect(text).not.toMatch(/meat|herbs|olive oil|spices|pasta|onions/i)
   })
 
   it('every month has seasonal produce', () => {

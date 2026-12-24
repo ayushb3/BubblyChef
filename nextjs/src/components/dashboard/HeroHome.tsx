@@ -35,6 +35,7 @@ import PutAwaySheet from '@/components/kitchen/PutAwaySheet'
 import PutAwayFlight, { type PutAwayHop } from '@/components/kitchen/PutAwayFlight'
 import { usePendingPutAway } from '@/hooks/usePendingPutAway'
 import { incomingByPlace } from '@/lib/kitchen/pending-putaway'
+import { seasonalProduce } from '@/lib/kitchen/quiet-ideas'
 import HomeCardSlot from '@/components/kitchen/HomeCardSlot'
 import { DEFAULT_EXPIRY_PRIORITY, type ExpiryPriority } from '@/lib/expiry-priority'
 import DinnerInput from '@/components/kitchen/DinnerInput'
@@ -51,6 +52,9 @@ interface HomeData {
   totalCount: number
   /** Today's tip from the daily-tip endpoint; `null` when it could not be reached. */
   tip: string | null
+  /** The tips after it, and the seasonal food checked against the saved allergies (#976). */
+  moreTips?: string[]
+  safeSeason?: string | null
   /** True when the pantry has an expired item that hasn't been used up (issue #525). */
   hasUnusedExpired: boolean
   /** Every pantry row, for the storage sheet; `null` until the pantry loads, and if it fails to. */
@@ -122,11 +126,12 @@ export default function HeroHome({
   useEffect(() => {
     const fetchAll = async () => {
       try {
+        const season = seasonalProduce(new Date())
         const [pantryRes, dashboardDaily] = await Promise.all([
           fetch('/api/pantry'),
           // The daily tip (the card's quiet moment). A failure here degrades to the
           // card's own fallback tips: it must never take down the rest of home.
-          fetchDashboardDaily().catch(() => null),
+          fetchDashboardDaily(season).catch(() => null),
         ])
         const pantryData = pantryRes.ok ? await pantryRes.json() : { items: [], total_count: 0 }
 
@@ -138,6 +143,8 @@ export default function HeroHome({
         setData({
           totalCount: pantryData.total_count ?? allItems.length,
           tip: dashboardDaily?.tip?.text ?? null,
+          moreTips: dashboardDaily?.more_tips,
+          safeSeason: dashboardDaily?.season_ok === true ? season : null,
           hasUnusedExpired,
           // A failed pantry fetch is "unknown", not "empty": the wall then shows
           // names only rather than claiming four empty places (see `places`).
@@ -169,7 +176,7 @@ export default function HeroHome({
   }, [])
 
   const eyebrow = clockReady ? kitchenEyebrow(new Date()) : ''
-  const { totalCount: loadedCount, tip, hasUnusedExpired, items: loadedItems } = data
+  const { totalCount: loadedCount, tip, moreTips, safeSeason, hasUnusedExpired, items: loadedItems } = data
 
   // "Used it" (#851): a row waiting out its undo window is hidden everywhere the
   // home reads the pantry (the wall's counts and sprites, the storage sheet), as if
@@ -526,6 +533,8 @@ export default function HeroHome({
       <HomeCardSlot
         loaded={!loading}
         tip={tip}
+        moreTips={moreTips}
+        safeSeason={safeSeason}
         pending={pending}
         hasUnusedExpired={hasUnusedExpired}
         onPutAway={() => setPutAwayOpen(true)}

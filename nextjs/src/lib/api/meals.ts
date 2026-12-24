@@ -18,6 +18,7 @@ import type {
 } from '@/types/meals'
 import type { ChatRecipeData } from '@/types/chat'
 import { clientTimeZone } from '@/lib/date'
+import { uncheckedFlags, type UncheckedFlags } from '@/lib/unchecked'
 
 /**
  * One side-alternatives outline — the shape both `POST /v1/meals/
@@ -189,13 +190,11 @@ export async function fetchSideAlternatives(request: {
   if (!res.ok) throw new Error(await aiErrorMessage(res, 'Failed to fetch side alternatives'))
   const data = (await res.json()) as {
     alternatives?: SideAlternativeOutline[]
-    allergies_unchecked?: boolean
-  }
+  } & UncheckedFlags
   const alternatives = data.alternatives ?? []
-  // The flag is for the whole set; it travels on each outline to the row that draws it.
-  return data.allergies_unchecked
-    ? alternatives.map((alternative) => ({ ...alternative, allergies_unchecked: true }))
-    : alternatives
+  // The flags are for the whole set; they travel on each outline to the row that draws it.
+  const flags = uncheckedFlags(data)
+  return flags ? alternatives.map((alternative) => ({ ...alternative, ...flags })) : alternatives
 }
 
 export interface ExpandMealDishResponse {

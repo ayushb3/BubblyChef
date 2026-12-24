@@ -6,6 +6,7 @@ import { aiProxyFetch } from '@/lib/api/ai-proxy'
  *
  * Forwards `tz_offset_minutes` straight through — the client (lib/api/dashboard.ts)
  * is responsible for computing the negated value; this route does not touch the sign.
+ * `season` is the food in season the card may suggest (#976).
  */
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)
@@ -13,6 +14,8 @@ export async function GET(request: Request) {
 
   const params = new URLSearchParams()
   if (tzOffsetMinutes !== null) params.set('tz_offset_minutes', tzOffsetMinutes)
+  const season = searchParams.get('season')
+  if (season !== null) params.set('season', season)
 
   const res = await aiProxyFetch(`/v1/dashboard/daily?${params}`)
 

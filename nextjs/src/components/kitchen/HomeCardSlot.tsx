@@ -52,6 +52,9 @@ export interface HomeCardSlotProps {
   loaded: boolean
   /** Today's tip from the daily-tip endpoint, or `null` when it could not be reached. */
   tip: string | null
+  /** The tips to step through after it, and the seasonal food safe to suggest (#976). */
+  moreTips?: readonly string[]
+  safeSeason?: string | null
   /** The scan waiting to be put away, if one is. */
   pending: PendingPutAway | null
   /** Food is sitting expired and unused: Bubbles looks worried (#525). */
@@ -68,6 +71,8 @@ function moodFor(hasUnusedExpired: boolean): BubblesState {
 export default function HomeCardSlot({
   loaded,
   tip,
+  moreTips,
+  safeSeason,
   pending,
   hasUnusedExpired,
   onPutAway,
@@ -97,12 +102,14 @@ export default function HomeCardSlot({
               : null,
             planned,
             tip,
+            moreTips,
+            safeSeason,
             tipTaps,
             seen: records.seen,
             dismissed: records.dismissed,
           })
         : null,
-    [ready, now, cook, pending, planned, tip, tipTaps, records],
+    [ready, now, cook, pending, planned, tip, moreTips, safeSeason, tipTaps, records],
   )
 
   const settled = ready

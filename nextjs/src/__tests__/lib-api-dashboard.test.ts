@@ -65,6 +65,15 @@ describe('fetchDashboardDaily query param (#225, #168)', () => {
     expect(calledUrl).toContain('tz_offset_minutes=120')
   })
 
+  it('sends the food in season to be checked, and nothing when there is none (#976)', async () => {
+    const fetchMock = jest.fn<Promise<Response>, [RequestInfo | URL]>(async () => jsonResponse({ tip: { text: 'hi', category: 't' } }))
+    global.fetch = fetchMock as unknown as typeof fetch
+    await fetchDashboardDaily('blood oranges')
+    await fetchDashboardDaily()
+    expect(String(fetchMock.mock.calls[0][0])).toContain('season=blood+oranges')
+    expect(String(fetchMock.mock.calls[1][0])).not.toContain('season')
+  })
+
   it('throws on a non-OK response', async () => {
     global.fetch = jest.fn(async () =>
       jsonResponse({ error: 'boom' }, false),

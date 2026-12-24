@@ -28,6 +28,8 @@ export interface MealConstraints {
   kitchen_limits: string[]
   exclusive_tags: string[]
   recipe_constraints: Record<string, unknown>
+  /** The saved diet couldn't be read for these; a later side swap reads it again (issue #976). */
+  diet_unchecked?: boolean
 }
 
 /** One dish summary as `GET /api/meals` returns it — no full recipe. */

@@ -231,7 +231,7 @@ export default function RecipeRefinementModal({
           </div>
         </div>
 
-        {currentRecipe.allergies_unchecked === true && <AllergyUncheckedNote />}
+        <AllergyUncheckedNote flags={currentRecipe} />
 
         {/* Refinement history */}
         {history.length > 0 && (

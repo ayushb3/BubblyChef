@@ -151,7 +151,7 @@ export default function ChatVariant({
           )}
         </div>
 
-        {recipe.allergies_unchecked && <AllergyUncheckedNote />}
+        <AllergyUncheckedNote flags={recipe} />
 
         {(pills.length > 0 || (recipe.dietary_tags?.length ?? 0) > 0) && (
           <div className="flex flex-wrap gap-1.5">

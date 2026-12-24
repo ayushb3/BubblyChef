@@ -32,6 +32,7 @@ export function normalizeConstraints(raw: unknown): MealConstraints {
       c.recipe_constraints && typeof c.recipe_constraints === 'object'
         ? c.recipe_constraints
         : {},
+    ...(c.diet_unchecked === true ? { diet_unchecked: true } : {}),
   }
 }
 

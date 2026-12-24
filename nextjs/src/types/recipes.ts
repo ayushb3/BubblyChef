@@ -90,6 +90,8 @@ export interface GeneratedRecipe {
   source_platform?: string | null
   /** The saved allergies couldn't be read for this recipe (issue #968). Never saved. */
   allergies_unchecked?: boolean
+  /** Likewise the saved diet (issue #976). */
+  diet_unchecked?: boolean
 }
 
 export interface GenerateRecipeResponse {

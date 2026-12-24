@@ -62,6 +62,14 @@ describe('GET /api/ai/dashboard/daily proxy (#225, #168)', () => {
     expect(path).toBe('/v1/dashboard/daily?tz_offset_minutes=120')
   })
 
+  it('forwards the food in season to be checked (#976)', async () => {
+    mockAiProxyFetch.mockResolvedValue(jsonResponse({ season_ok: false }))
+    await GET(new Request('http://localhost/api/ai/dashboard/daily?tz_offset_minutes=0&season=blood+oranges'))
+    expect(mockAiProxyFetch.mock.calls[0][0]).toBe(
+      '/v1/dashboard/daily?tz_offset_minutes=0&season=blood+oranges',
+    )
+  })
+
   it('omits the query param entirely when the client sends none', async () => {
     mockAiProxyFetch.mockResolvedValue(
       jsonResponse({

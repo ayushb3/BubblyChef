@@ -8,7 +8,8 @@
  *   1. something in progress: a cook left mid-recipe (never capped: it is the way
  *      back to the cook, issue #848), then scanned groceries not put away
  *   2. tonight's planned meal (a saved meal set to Serve at today)
- *   5. a quiet moment: a tip, alternating by day with a seasonal idea
+ *   5. a quiet moment: a tip, alternating by day with a seasonal idea (only one the
+ *      saved allergies allow, #976)
  *
  * Cases 2b (an empty pantry), 3 (food that expires today or tomorrow) and 4
  * (mealtime starter pills) are gone (Kitchen Answers PRD): the home answer card
@@ -98,6 +99,13 @@ export interface HomeCardSnapshot {
   planned: PlannedTonight | null
   /** Today's tip from the daily-tip endpoint, or `null` when it could not be had. */
   tip: string | null
+  /** Tips to step through after it, from the same answer (#976). */
+  moreTips?: readonly string[]
+  /**
+   * The seasonal food checked against the saved allergies and safe to suggest, or null.
+   * Any other food in season stays off the card: a tip shows instead (#976).
+   */
+  safeSeason?: string | null
   /** How many times "Another tip" was tapped this visit. */
   tipTaps: number
   /** fingerprint -> the local day it was first shown. */
@@ -179,9 +187,11 @@ function plannedCard(planned: PlannedTonight, now: Date): HomeCard {
 }
 
 function quietCard(s: HomeCardSnapshot): HomeCard {
-  const showTip = s.tipTaps > 0 || dayOfYear(s.now) % 2 === 0
+  const produce = seasonalProduce(s.now)
+  const showTip =
+    s.tipTaps > 0 || dayOfYear(s.now) % 2 === 0 || produce !== s.safeSeason
   if (showTip) {
-    const tips = tipRotation(s.tip, s.now)
+    const tips = tipRotation(s.tip, s.now, s.moreTips)
     const text = tips[s.tipTaps % tips.length]
     return {
       kind: 'quiet',
@@ -191,7 +201,6 @@ function quietCard(s: HomeCardSnapshot): HomeCard {
       primary: { label: 'Show me how', href: tipChatHref(text) },
     }
   }
-  const produce = seasonalProduce(s.now)
   return {
     kind: 'quiet',
     fingerprint: `quiet:season:${localDay(s.now)}:${produce}`,

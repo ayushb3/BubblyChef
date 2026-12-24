@@ -42,6 +42,10 @@ export interface DashboardDaily {
   // today. Kept typed as part of the wire contract in case that surfaces
   // later (see #225 spec-review finding 4).
   source: 'ai' | 'fallback'
+  /** Built-in tips to show next; none names a saved allergen (#976). */
+  more_tips?: string[]
+  /** Whether the `season` food sent may be suggested; false when the allergies couldn't be read. */
+  season_ok?: boolean | null
 }
 
 /**
@@ -63,9 +67,12 @@ export function tzOffsetMinutes(): number {
  * Throws on a non-OK response — callers (HeroHome) are expected to catch
  * this and fall back to the static client-side tip list, exactly as the
  * existing pantry/recipes fetches in HeroHome already degrade on failure.
+ *
+ * `season` is a food the card wants to suggest, checked against the saved allergies.
  */
-export async function fetchDashboardDaily(): Promise<DashboardDaily> {
+export async function fetchDashboardDaily(season?: string): Promise<DashboardDaily> {
   const params = new URLSearchParams({ tz_offset_minutes: String(tzOffsetMinutes()) })
+  if (season) params.set('season', season)
   const res = await fetch(`/api/ai/dashboard/daily?${params}`)
 
   if (!res.ok) {

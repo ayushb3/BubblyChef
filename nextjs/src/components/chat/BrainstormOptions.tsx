@@ -2,6 +2,7 @@
 
 import { motion } from 'framer-motion'
 import AllergyUncheckedNote from '@/components/recipes/AllergyUncheckedNote'
+import type { UncheckedFlags } from '@/lib/unchecked'
 import { springs } from '@/lib/motion'
 
 export interface BrainstormOptionsProps {
@@ -14,8 +15,8 @@ export interface BrainstormOptionsProps {
    * (applied to older brainstorm messages that are no longer the last settled reply).
    */
   disabled?: boolean
-  /** Shows the "couldn't check your allergies" warning above the ideas (issue #968). */
-  allergiesUnchecked?: boolean
+  /** Shows the "couldn't check your saved ..." warning above the ideas (issues #968, #976). */
+  unchecked?: UncheckedFlags
 }
 
 /**
@@ -43,13 +44,13 @@ export default function BrainstormOptions({
   ideas,
   onSelect,
   disabled = false,
-  allergiesUnchecked = false,
+  unchecked,
 }: BrainstormOptionsProps) {
   if (ideas.length === 0) return null
 
   return (
     <>
-    {allergiesUnchecked && <AllergyUncheckedNote className="w-full max-w-[85%]" />}
+    <AllergyUncheckedNote flags={unchecked} className="w-full max-w-[85%]" />
     <div
       className="flex flex-col gap-2 w-full max-w-[85%]"
       role="list"

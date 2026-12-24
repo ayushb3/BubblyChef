@@ -75,9 +75,11 @@ interface World {
   pantry?: 'empty' | 'failed'
   /** The bubble ledger's latest rows. */
   recent?: Array<Record<string, unknown>>
+  /** The daily-tip answer's word on the seasonal food (#976). */
+  seasonOk?: boolean
 }
 
-function mockWorld({ expiring = [], offer = null, meal, pantry, recent = [] }: World = {}) {
+function mockWorld({ expiring = [], offer = null, meal, pantry, recent = [], seasonOk = true }: World = {}) {
   global.fetch = jest.fn(async (input: RequestInfo | URL) => {
     const url = String(input)
     if (url.includes('/api/decorations')) return jsonResponse({ decorations: [], total: 0 })
@@ -98,6 +100,9 @@ function mockWorld({ expiring = [], offer = null, meal, pantry, recent = [] }: W
         suggestion: null,
         generated_at: '2026-10-01T08:00:00Z',
         source: 'ai',
+        more_tips: ['Rest the dough.', 'Salt the water.'],
+        // Safe only when home asked about a food (#976).
+        season_ok: url.includes('season=') ? seasonOk : null,
       })
     }
     return jsonResponse({ recipes: [], total_count: 0 })
@@ -422,6 +427,17 @@ describe('case 5: a quiet moment', () => {
     await card()
     expect(message()).toMatch(/^In season right now: .+\. Want an idea for tonight\?$/)
   })
+})
+
+it('a seasonal food the saved allergies rule out gives a tip, and Another tip stays checked (#976)', async () => {
+  fixClock('2026-10-02T15:30:00')
+  mockWorld({ seasonOk: false })
+  renderHome()
+
+  const c = await card()
+  expect(message()).toBe(`Tip: ${TIP}`)
+  fireEvent.click(within(c).getByRole('button', { name: 'Another tip' }))
+  await waitFor(() => expect(message()).toBe('Tip: Rest the dough.'))
 })
 
 describe('once a day, per nudge', () => {

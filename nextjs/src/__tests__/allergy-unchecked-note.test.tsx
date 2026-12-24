@@ -1,6 +1,7 @@
 /**
  * Issue #968: a suggestion made while the saved allergies couldn't be read says
- * so on its card, live and after a reload, and never otherwise.
+ * so on its card, live and after a reload, and never otherwise. Issue #976: the
+ * same for the saved diet, in one sentence that names only what is missing.
  */
 import React, { type ComponentProps } from 'react'
 import { render, renderHook, screen, fireEvent, waitFor } from '@testing-library/react'
@@ -13,6 +14,7 @@ import { buildRestoredThread } from '@/lib/chat-restore'
 import { fetchSideAlternatives, toNewDishRecipePayload } from '@/lib/api/meals'
 import { useSuggestions } from '@/lib/api/suggestions'
 import { buildCreateMealPayload, fixedMainPayload } from '@/lib/meal-chat-helpers'
+import { normalizeConstraints } from '@/lib/meal-helpers'
 import type { ConversationHistoryTurn, MealProposal } from '@/types/chat'
 
 jest.mock('react-markdown', () => ({
@@ -25,8 +27,14 @@ jest.mock('next/navigation', () => ({
 }))
 
 const NOTE = "I couldn't check your saved allergies just now, so check the ingredients before you eat."
+const DIET_NOTE = "I couldn't check your saved diet just now, so check the ingredients before you eat."
+const BOTH_NOTE = "I couldn't check your saved allergies or diet just now, so check the ingredients before you eat."
 const notes = () => screen.queryAllByText(NOTE)
 const flag = (on: boolean) => (on ? { allergies_unchecked: true } : {})
+/** `turn` (built unflagged) with the diet's flag, and the allergies' too when `both`. */
+function withDiet<T extends object>(source: T, both: boolean): T {
+  return { ...source, diet_unchecked: true, ...flag(both) }
+}
 
 const fetchMock = jest.fn()
 beforeEach(() => {
@@ -115,14 +123,35 @@ describe.each(Object.keys(TURNS))('%s after a reload', (name) => {
 
   it('shows no note otherwise', () => {
     renderRestored(TURNS[name](false))
-    expect(notes()).toHaveLength(0)
+    expect(screen.queryByText(/couldn't check/)).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['only the diet', false, DIET_NOTE],
+    ['both', true, BOTH_NOTE],
+  ])('names %s, in one sentence (#976)', (_, both, sentence) => {
+    const turn = TURNS[name](false)
+    const proposal = turn.proposal as { recipe?: object } | undefined
+    renderRestored(
+      turn.metadata
+        ? { ...turn, metadata: withDiet(turn.metadata, both) }
+        : proposal?.recipe
+          ? { ...turn, proposal: { recipe: withDiet(proposal.recipe, both) } as typeof turn.proposal }
+          : { ...turn, proposal: withDiet(turn.proposal as object, both) as typeof turn.proposal },
+    )
+    expect(screen.getAllByText(/couldn't check/)).toHaveLength(1)
+    expect(screen.getByText(sentence)).toBeInTheDocument()
   })
 })
 
 describe('side alternatives', () => {
-  async function renderRow(on: boolean) {
+  async function renderRow(on: boolean, diet = false) {
     fetchMock.mockResolvedValue(
-      answer({ alternatives: [{ role: 'side', name: 'Slaw' }, { role: 'side', name: 'Salad' }], allergies_unchecked: on }),
+      answer({
+        alternatives: [{ role: 'side', name: 'Slaw' }, { role: 'side', name: 'Salad' }],
+        allergies_unchecked: on,
+        diet_unchecked: diet,
+      }),
     )
     const alternatives = await fetchSideAlternatives({ meal_id: 'm1' })
     render(
@@ -141,6 +170,11 @@ describe('side alternatives', () => {
     expect(notes()).toHaveLength(1)
   })
 
+  it('names the diet (#976)', async () => {
+    await renderRow(false, true)
+    expect(screen.getAllByText(DIET_NOTE)).toHaveLength(1)
+  })
+
   it('shows none when they were checked', async () => {
     await renderRow(false)
     expect(notes()).toHaveLength(0)
@@ -148,9 +182,10 @@ describe('side alternatives', () => {
 })
 
 describe('refine modal', () => {
-  async function refine(on: boolean) {
+  async function refine(on: boolean, diet = false) {
+    const recipe = { title: 'Satay', ingredients: [], instructions: [], ...flag(on) }
     fetchMock.mockResolvedValue(
-      answer({ recipe: { title: 'Satay', ingredients: [], instructions: [], ...flag(on) } }),
+      answer({ recipe: diet ? { ...recipe, diet_unchecked: true } : recipe }),
     )
     render(
       <RecipeRefinementModal isOpen onClose={jest.fn()} recipe={{ title: 'Satay' }} onSave={jest.fn()} />,
@@ -163,6 +198,11 @@ describe('refine modal', () => {
   it('shows the note on an unchecked refine', async () => {
     await refine(true)
     expect(notes()).toHaveLength(1)
+  })
+
+  it('names the diet (#976)', async () => {
+    await refine(false, true)
+    expect(screen.getAllByText(DIET_NOTE)).toHaveLength(1)
   })
 
   it('shows none on a checked one', async () => {
@@ -249,4 +289,13 @@ describe('saving an unchecked suggestion', () => {
       expect(JSON.stringify(payload)).not.toContain('allergies_unchecked')
     }
   })
+})
+
+it('a meal whose diet was unread keeps saying so in its constraints, for a later side swap (#976)', () => {
+  const proposal = {
+    proposal_type: 'meal', title: 'Dinner', servings: 2, dishes: [], missing_ingredients: [],
+    constraints: { ...constraints, diet_unchecked: true },
+  } as unknown as MealProposal
+  expect(normalizeConstraints(buildCreateMealPayload(proposal, false).constraints).diet_unchecked).toBe(true)
+  expect(normalizeConstraints({ diet_unchecked: 'yes' })).not.toHaveProperty('diet_unchecked')
 })

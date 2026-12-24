@@ -8,16 +8,12 @@
  */
 
 // Client-side fallback only: used when the daily-tip request can't complete at all
-// (network error, proxy 401). The backend keeps its own list for when it cannot
-// reach an AI provider (`ai-service/bubbly_chef/services/dashboard_service.py`);
-// this one exists so the card never shows a blank tip.
+// (network error, proxy 401), so the card never shows a blank tip. Nothing has been
+// checked against the saved allergies then, so these name no food (#976). The longer
+// built-in list lives in `ai-service/bubbly_chef/services/dashboard_service.py`, which
+// sends the ones this user can be shown (`more_tips`).
 export const FALLBACK_TIPS = [
   'Season your pan, not just your food!',
-  'Let meat rest after cooking — way more tender.',
-  'Freeze herbs in olive oil ice cubes!',
-  'Toast spices in a dry pan for 30 seconds.',
-  'Pasta water makes sauces silky.',
-  'Green onions regrow in a glass of water.',
   'Taste as you cook — adjust seasoning throughout.',
 ] as const
 
@@ -54,11 +50,17 @@ export function dayOfYear(now: Date): number {
 }
 
 /**
- * The tips "Another tip" steps through: today's tip first, then the fallbacks
- * (without repeating it). With no daily tip to hand, a fallback picked by day leads.
+ * The tips "Another tip" steps through: today's tip first, then `moreTips` from the
+ * daily-tip endpoint, or the fallbacks (without repeating it). With no daily tip to
+ * hand, a fallback picked by day leads.
  */
-export function tipRotation(dailyTip: string | null, now: Date): string[] {
+export function tipRotation(
+  dailyTip: string | null,
+  now: Date,
+  moreTips: readonly string[] = [],
+): string[] {
   const lead =
     dailyTip?.trim() || FALLBACK_TIPS[(dayOfYear(now) - 1) % FALLBACK_TIPS.length]
-  return [lead, ...FALLBACK_TIPS.filter((t) => t !== lead)]
+  const rest = moreTips.length > 0 ? moreTips : FALLBACK_TIPS
+  return [lead, ...rest.filter((t) => t !== lead)]
 }

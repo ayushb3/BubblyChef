@@ -203,7 +203,9 @@ export default function AnswerCard({
               </div>
             )}
 
-            {allergiesUnchecked && picks.length > 0 && <AllergyUncheckedNote />}
+            {picks.length > 0 && (
+              <AllergyUncheckedNote flags={{ allergies_unchecked: allergiesUnchecked }} />
+            )}
 
             {picks.length > 0 ? (
               <ul className={`flex flex-col gap-2 ${loadingOthers ? 'opacity-60' : ''}`} data-testid="answer-card-picks">

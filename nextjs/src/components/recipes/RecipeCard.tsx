@@ -30,6 +30,7 @@
  * and a dish card never assumes a side exists.
  */
 
+import { uncheckedFlags } from '@/lib/unchecked'
 import type { MealProposal, SavedMealMatch } from '@/types/chat'
 import ChatVariant, { type ChatCardProps } from './recipe-card/ChatVariant'
 import CompactVariant, { type CompactCardProps } from './recipe-card/CompactVariant'
@@ -69,7 +70,7 @@ export function compactPropsFromProposal(proposal: MealProposal): CompactCardPro
     dishes: proposal.dishes.map((dish) => dish.recipe.title ?? 'Untitled dish'),
     servings: proposal.servings,
     toBuy: proposal.missing_ingredients,
-    ...(proposal.allergies_unchecked ? { allergiesUnchecked: true } : {}),
+    unchecked: uncheckedFlags(proposal),
   }
 }
 
