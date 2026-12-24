@@ -14,6 +14,10 @@
  *  - a line that never went in (the crash came first, or it was still "to check")
  *    is added now.
  *
+ * The two reads are a second line of defence behind the primary key, so one that fails
+ * never stops an add: it counts as "nothing known". All that costs is that a line
+ * already used up or deleted could come back on a retry sent while it can't be read.
+ *
  * The user's id is part of the hash, so an id seen or guessed from someone else
  * leads nowhere, and RLS still applies to every read and write here.
  */
@@ -78,7 +82,7 @@ export interface EarlierAdds {
   scanAwardRef: string | null
 }
 
-/** What earlier attempts at this operation are known to have added. */
+/** What earlier attempts at this operation are known to have added; nothing if that can't be read. */
 export async function readEarlierAdds(
   supabase: SupabaseClient,
   op: AddOperation,
@@ -88,7 +92,7 @@ export async function readEarlierAdds(
     .select('id, input_payload')
     .eq('user_id', op.userId)
     .eq('request_id', op.operationId)
-  if (error) throw new Error(error.message)
+  if (error) console.error('[pantry/bulk] could not read earlier adds: %s', error.message)
   const notes = (data ?? []) as Array<{ id: string; input_payload: { scan_award_ref?: string | null } }>
   return {
     rowIds: new Set(notes.map((note) => note.id)),
@@ -96,7 +100,7 @@ export async function readEarlierAdds(
   }
 }
 
-/** Which of `rowIds` were used up or tossed, so must not come back. */
+/** Which of `rowIds` are known to be used up or tossed, so must not come back. */
 async function readResolved(
   supabase: SupabaseClient,
   userId: string,
@@ -109,7 +113,7 @@ async function readResolved(
       .select('pantry_item_id')
       .eq('user_id', userId)
       .in('pantry_item_id', rowIds.slice(at, at + IDS_PER_READ))
-    if (error) throw new Error(error.message)
+    if (error) console.error('[pantry/bulk] could not read used-up items: %s', error.message)
     for (const event of (data ?? []) as Array<{ pantry_item_id: string }>) resolved.add(event.pantry_item_id)
   }
   return resolved

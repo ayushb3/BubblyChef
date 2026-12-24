@@ -52,14 +52,9 @@ export async function POST(request: Request) {
   } catch (err) {
     return errorResponse((err as Error).message, 400)
   }
-  let earlier: EarlierAdds = { rowIds: new Set(), scanAwardRef: null }
-  if (operation) {
-    try {
-      earlier = await readEarlierAdds(supabase, operation)
-    } catch (err) {
-      return errorResponse((err as Error).message)
-    }
-  }
+  const earlier: EarlierAdds = operation
+    ? await readEarlierAdds(supabase, operation)
+    : { rowIds: new Set(), scanAwardRef: null }
   const newItems = items
     .map((item, i) => ({ item, id: operation?.rowIds[i] }))
     .filter(({ id }) => id === undefined || !earlier.rowIds.has(id))

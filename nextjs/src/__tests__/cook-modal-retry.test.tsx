@@ -26,6 +26,9 @@ const PROPOSAL = {
 
 type Reply = 'lost' | 'saving' | 'ok' | number
 let replies: Reply[]
+/** Cooks the server has: a repeat of one answers `already_confirmed`. */
+let savedRefs: Set<string>
+let onDone: jest.Mock
 let sent: Array<{ cook_ref?: string; deductions: unknown[] }>
 
 function json(status: number, body: unknown) {
@@ -36,16 +39,21 @@ beforeEach(() => {
   window.localStorage.clear()
   replies = []
   sent = []
+  savedRefs = new Set()
+  onDone = jest.fn()
   global.fetch = jest.fn(async (url: string, init: RequestInit) => {
     if (!url.endsWith('/confirm')) return json(200, PROPOSAL)
     sent.push(JSON.parse(String(init.body)))
     const reply = replies.shift() ?? 'ok'
+    const { cook_ref } = sent[sent.length - 1]
+    const already_confirmed = savedRefs.has(cook_ref!)
+    if (reply === 'lost' || reply === 'ok') savedRefs.add(cook_ref!)
     if (reply === 'lost') throw new TypeError('Failed to fetch')
     if (reply === 'saving') {
       return json(409, { error: { error_kind: 'confirm_in_progress', message: 'still saving' } })
     }
     if (typeof reply === 'number') return json(reply, { error: 'Failed to confirm cook: PGRST301' })
-    return json(200, { success: true, deductions_skipped: [] })
+    return json(200, { success: true, deductions_skipped: [], already_confirmed })
   }) as unknown as typeof fetch
 })
 afterEach(() => jest.useRealTimers())
@@ -53,13 +61,14 @@ afterEach(() => jest.useRealTimers())
 function open(recipeId = 'r1') {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <CookModal recipeId={recipeId} recipeTitle="Toast" onClose={jest.fn()} onCooked={jest.fn()} />
+      <CookModal recipeId={recipeId} recipeTitle="Toast" onClose={jest.fn()} onCooked={jest.fn()} onDone={onDone} />
     </QueryClientProvider>,
   )
 }
 const confirm = async () => fireEvent.click(await screen.findByRole('button', { name: /yes, i cooked this/i }))
 const tryAgain = async () => fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))
 const saved = () => screen.findByText(/pantry updated/i)
+const alreadySaved = () => screen.findByText(/this cook was already saved/i)
 const refs = () => sent.map((body) => body.cook_ref)
 
 it('Try again sends the same cook and the same amounts, then succeeds', async () => {
@@ -94,9 +103,65 @@ it.each([
   cleanup()
   open()
   await confirm()
-  await saved()
+  await alreadySaved()
   expect(refs()[0]).toEqual(expect.any(String))
   expect(refs()[1]).toBe(refs()[0])
+})
+
+describe('confirming from a new sheet a cook the server already has', () => {
+  beforeEach(async () => {
+    replies = ['lost']
+    open()
+    await confirm()
+    await screen.findByRole('alert')
+    cleanup()
+  })
+
+  it('says it was already saved, not "Pantry updated!", and Done moves on', async () => {
+    open()
+    await confirm()
+    await alreadySaved()
+    expect(screen.queryByText(/pantry updated/i)).not.toBeInTheDocument()
+    expect(onDone).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(onDone).toHaveBeenCalledTimes(1)
+    expect(isCookSessionEnded('r1')).toBe(true)
+    expect(savedRefs.size).toBe(1)
+  })
+
+  it('Count another cook saves a second one, through a lost reply of its own', async () => {
+    replies = ['ok', 'lost']
+    open()
+    await confirm()
+    await alreadySaved()
+    fireEvent.click(screen.getByRole('button', { name: 'Count another cook' }))
+    await tryAgain()
+    // This sheet made that cook's name, so its own retry is a plain success.
+    await saved()
+    expect(refs()[2]).not.toBe(refs()[1])
+    expect(refs()[3]).toBe(refs()[2])
+    expect(savedRefs.size).toBe(2)
+  })
+
+  it('still asks when the new sheet loses its first reply too', async () => {
+    replies = ['lost']
+    open()
+    await confirm()
+    await tryAgain()
+    expect(await alreadySaved()).toBeInTheDocument()
+  })
+
+  it('closed before the answer came: the next sheet still asks', async () => {
+    open()
+    await confirm()
+    cleanup()
+    await waitFor(() => expect(sent).toHaveLength(2))
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+    expect(isCookSessionEnded('r1')).toBe(false)
+    open()
+    await confirm()
+    expect(await alreadySaved()).toBeInTheDocument()
+  })
 })
 
 it('the next cook of the recipe is a new one', async () => {

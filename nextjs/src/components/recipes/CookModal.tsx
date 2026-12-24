@@ -10,7 +10,7 @@ import type { MealCookIngredient } from '@/types/meals'
 import { skippedDeductionNames, skippedTotal, type SkippedDeductionNames } from '@/lib/cook-skipped'
 import SkippedDeductionsNotice from '@/components/cook/SkippedDeductionsNotice'
 import PixelSheet from '@/components/ui/PixelSheet'
-import { cookConfirmRef, endCookSession, isCookSessionEnded } from '@/lib/cook-session'
+import { cookConfirmRef, endCookSession, isCookSessionEnded, startCookSession } from '@/lib/cook-session'
 import {
   CookReviewBody,
   CookDeductionSummary,
@@ -68,7 +68,7 @@ const CONFIRM_ERROR = "Couldn't tell if that saved. Try again, it won't count tw
 /** The wait before asking again when an earlier try is still being saved. */
 const IN_PROGRESS_RETRY_MS = 2000
 
-type ModalState = 'loading' | 'review' | 'confirming' | 'success' | 'error'
+type ModalState = 'loading' | 'review' | 'confirming' | 'success' | 'already-saved' | 'error'
 
 /** Matches the skeleton idiom in src/app/loading.tsx. */
 const PULSE = 'rounded animate-pulse motion-reduce:animate-none'
@@ -115,7 +115,7 @@ export default function CookModal({
   const [errorMsg, setErrorMsg] = useState<string>('')
   // This cook's reference, made at the first confirm. Held here as well as in
   // storage, so a retry from this sheet matches even where storage is blocked.
-  const cookRefRef = useRef<{ recipeId: string; ref: string } | null>(null)
+  const cookRefRef = useRef<{ recipeId: string; ref: string; isNew: boolean } | null>(null)
   const [addingToLibrary, setAddingToLibrary] = useState(false)
   const [overrides, setOverrides] = useState<Record<string, string>>({})
   const [loadingStage, setLoadingStage] = useState(0)
@@ -170,7 +170,7 @@ export default function CookModal({
     else openAskBubbles({ cookingRecipeId: recipeId })
   }
   const dismiss = () => {
-    if (pausedForNotice) continueToChat()
+    if (pausedForNotice || state === 'already-saved') continueToChat()
     else onClose()
   }
 
@@ -241,9 +241,9 @@ export default function CookModal({
       // `?.` is deliberate: a mock (or a future proxy) that resolves nothing
       // must still land in the normal success flow.
       if (cookRefRef.current?.recipeId !== recipeId) {
-        cookRefRef.current = { recipeId, ref: cookConfirmRef(recipeId) }
+        cookRefRef.current = { recipeId, ...cookConfirmRef(recipeId) }
       }
-      const { ref } = cookRefRef.current
+      const { ref, isNew } = cookRefRef.current
       const res = await confirmCook(recipeId, deductions, ref).catch(async (err: unknown) => {
         if (!(err instanceof CookInProgressError)) throw err
         await new Promise((resolve) => setTimeout(resolve, IN_PROGRESS_RETRY_MS))
@@ -253,6 +253,12 @@ export default function CookModal({
       queryClient.invalidateQueries({ queryKey: ['bubbles'] })
       // The deduction changed the pantry: refresh pantry-derived views (food tags, #784).
       queryClient.invalidateQueries({ queryKey: ['pantry'] })
+      // Saved under a reference an earlier sheet made: the user may be retrying that
+      // cook or confirming a new one, and only they know which. Ask, rather than
+      // celebrate a cook that wasn't counted (#966). If the sheet has gone, leave the
+      // cook open so the next one asks.
+      const alreadySaved = !isNew && res?.already_confirmed === true
+      if (alreadySaved && !mountedRef.current) return
       // #440 — the deduction just landed, so this cook session is over
       // regardless of which page/flow confirmed it. Recorded outside React
       // state because the non-draft branch below navigates to a fresh mount
@@ -263,6 +269,10 @@ export default function CookModal({
       // nothing to show and nowhere to redirect from.
       if (!mountedRef.current) return
       setSkipped(skippedNow)
+      if (alreadySaved) {
+        setState('already-saved')
+        return
+      }
       setState('success')
       if (!isDraft && skippedTotal(skippedNow) === 0) {
         redirectTimerRef.current = setTimeout(continueToChat, 1200)
@@ -271,6 +281,13 @@ export default function CookModal({
       setErrorMsg(CONFIRM_ERROR)
       setState('error')
     }
+  }
+
+  /** "That was another cook": a fresh one, with its own reference, confirmed at once. */
+  const countAnotherCook = () => {
+    startCookSession(recipeId)
+    cookRefRef.current = null
+    void handleConfirm()
   }
 
   return (
@@ -380,6 +397,36 @@ export default function CookModal({
               Try again
             </button>
           )}
+        </div>
+      )}
+
+      {state === 'already-saved' && (
+        <div className="py-8 text-center flex flex-col items-center gap-3">
+          <BubblesMascot state="happy" size={80} />
+          <p role="status" className="font-sans text-sm font-extrabold text-[var(--color-text)]">
+            This cook was already saved, so it wasn&apos;t counted again.
+          </p>
+          {skippedCount > 0 && (
+            <SkippedDeductionsNotice names={skipped.names} unnamed={skipped.unnamed} total={skipped.total} />
+          )}
+          <p className="font-sans text-sm text-[var(--color-muted)]">Did you make it another time?</p>
+          <div className="flex gap-2 w-full mt-1">
+            <button
+              type="button"
+              onClick={countAnotherCook}
+              className="font-sans flex-1 min-h-[44px] rounded-full text-sm font-bold border border-[var(--color-border)] text-[var(--color-text)] active:scale-95 transition-transform"
+            >
+              Count another cook
+            </button>
+            <button
+              type="button"
+              onClick={continueToChat}
+              className="font-sans flex-1 min-h-[44px] rounded-full text-sm font-bold text-[var(--color-on-primary)] active:scale-95 transition-transform"
+              style={{ background: 'var(--color-primary-dark)' }}
+            >
+              Done
+            </button>
+          </div>
         </div>
       )}
 

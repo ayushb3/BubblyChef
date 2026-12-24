@@ -225,6 +225,7 @@ export async function confirmCook(
     deductions_applied: Number(body?.deductions_applied) || 0,
     deductions_requested: Number(body?.deductions_requested) || 0,
     deductions_skipped: skipped,
+    already_confirmed: body?.already_confirmed === true,
   }
 }
 

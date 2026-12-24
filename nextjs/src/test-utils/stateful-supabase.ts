@@ -9,7 +9,7 @@ export class StatefulSupabase {
   tables: Record<string, Row[]> = { pantry_items: [], ingestion_logs: [], pantry_events: [] }
   /** Runs before and after each write. Throwing "before" stops it; "after" loses its reply. */
   onWrite: ((table: string, when: 'before' | 'after') => void) | null = null
-  /** Tables whose every request answers with an error. */
+  /** What answers with an error: `ingestion_logs read`, `ingestion_logs write`. */
   broken = new Set<string>()
   private nextId = 0
 
@@ -77,7 +77,7 @@ class Query implements PromiseLike<Result> {
   }
 
   private run(): Result {
-    if (this.db.broken.has(this.table)) return { data: null, error: { message: 'connection reset' } }
+    if (this.db.broken.has(`${this.table} ${this.write ? 'write' : 'read'}`)) return { data: null, error: { message: 'connection reset' } }
     if (!this.write) {
       const visible = this.rows.filter((row) => row.user_id === this.userId)
       return { data: visible.filter((row) => this.tests.every((test) => test(row))), error: null }

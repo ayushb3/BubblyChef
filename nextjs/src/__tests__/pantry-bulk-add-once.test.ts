@@ -180,8 +180,50 @@ it('bubbles are paid once, even when the repeat is the next day with one more li
   expect(awarded('scan_confirm')).toBe(1)
 })
 
-it('adds nothing when it cannot tell what is already in', async () => {
-  db.broken.add('ingestion_logs')
+// The ledger and the used-up log only back up the primary key: without them an add
+// still works, and a repeat still adds nothing.
+describe.each([
+  [['ingestion_logs read']],
+  [['pantry_events read']],
+  [['ingestion_logs write']],
+  [['ingestion_logs read', 'ingestion_logs write', 'pantry_events read']],
+])('while %s fails', (broken) => {
+  beforeEach(() => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined)
+  })
+
+  it('a first add goes in, and its repeat adds nothing', async () => {
+    broken.forEach((what) => db.broken.add(what))
+    expect((await put([MILK, EGGS])).status).toBe(201)
+    expect(pantry()).toEqual(['Eggs', 'Milk'])
+    expect(await (await put([MILK, EGGS])).json()).toMatchObject({ count: 0, already_added: 2 })
+    expect(pantry()).toEqual(['Eggs', 'Milk'])
+    expect(awarded('pantry_add')).toBe(2)
+    expect(console.error).toHaveBeenCalled()
+  })
+
+  it('a repeat of an add made before it broke adds nothing', async () => {
+    await put([MILK, EGGS])
+    broken.forEach((what) => db.broken.add(what))
+    expect((await put([MILK, EGGS])).status).toBe(201)
+    expect(pantry()).toEqual(['Eggs', 'Milk'])
+  })
+})
+
+it.each(['ingestion_logs read', 'pantry_events read'])(
+  'with only %s failing, a used-up item still stays gone',
+  async (broken) => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    await put([MILK, EGGS])
+    useUp('Milk')
+    db.broken.add(broken)
+    await put([MILK, EGGS])
+    expect(pantry()).toEqual(['Eggs'])
+  },
+)
+
+it('fails, and says so, when the items themselves cannot be written', async () => {
+  db.broken.add('pantry_items write')
   expect((await put([MILK])).status).toBe(500)
   expect(pantry()).toEqual([])
 })

@@ -35,6 +35,7 @@ describe('confirmCook', () => {
       deductions_applied: 1,
       deductions_requested: 2,
       deductions_skipped: ['p-butter'],
+      already_confirmed: false,
     })
   })
 

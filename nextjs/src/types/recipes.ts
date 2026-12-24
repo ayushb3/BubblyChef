@@ -260,6 +260,8 @@ export interface CookConfirmResponse {
   deductions_applied: number
   deductions_requested: number
   deductions_skipped: string[]
+  /** This cook was saved by an earlier try, so this one deducted nothing more (#966). */
+  already_confirmed: boolean
 }
 
 /**

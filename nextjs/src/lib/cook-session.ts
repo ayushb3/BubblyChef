@@ -561,19 +561,22 @@ function writeCookConfirmRefs(refs: CookConfirmRef[]): void {
  * lost, the next try must say "this same cook" or the pantry is deducted twice.
  * It is dropped when the cook is confirmed or a fresh one starts, and expires, so a
  * cook given up on doesn't swallow a later one.
+ *
+ * `isNew` is false for a name an earlier sheet made: a cook the server already has
+ * under it may be that one and not the one in front of the user.
  */
-export function cookConfirmRef(recipeId: string): string {
+export function cookConfirmRef(recipeId: string): { ref: string; isNew: boolean } {
   const refs = readCookConfirmRefs()
   const kept = refs.find(
     (r) => r.recipeId === recipeId && Date.now() - r.createdAtMs < CONFIRM_REF_TTL_MS,
   )
-  if (kept) return kept.ref
+  if (kept) return { ref: kept.ref, isNew: false }
   const ref = crypto.randomUUID()
   writeCookConfirmRefs([
     ...refs.filter((r) => r.recipeId !== recipeId),
     { recipeId, ref, createdAtMs: Date.now() },
   ])
-  return ref
+  return { ref, isNew: true }
 }
 
 function clearCookConfirmRef(recipeId: string): void {
