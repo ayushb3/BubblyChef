@@ -293,6 +293,8 @@ AIManager.get_provider()  # returns first available: Gemini → Ollama
 - Nunito/Quicksand fonts
 - Framer Motion for transitions
 
+**Dark mode.** `<html data-mode="light|dark">` is a second axis beside the palette (`data-theme`). The default is System; only a choice made in Profile is stored (`bubbly-color-mode`, `src/lib/color-mode.ts`; `public/offline.html` repeats the default). Colour with tokens from `globals.css`, each with a dark value, not `dark:` utilities or literals (the `token-guard` eslint rules reject hex, `bg-white`, palette classes and `rgb()`/`hsl()` in components and routes). Pastel fills take `--color-on-fill` ink. Check new screens by adding them to `e2e/dark-contrast.spec.ts`.
+
 ---
 
 ## Dev Guidelines
