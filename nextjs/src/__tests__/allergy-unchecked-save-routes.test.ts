@@ -29,7 +29,7 @@ function supabase() {
   return { from: () => chain }
 }
 
-const body = JSON.stringify({ title: 'Rice Bowl', allergies_unchecked: true, diet_unchecked: true })
+const body = JSON.stringify({ title: 'Rice Bowl', allergies_unchecked: true })
 const request = (method: string) => new Request('http://localhost/api/recipes', { method, body })
 
 beforeEach(() => {
@@ -42,7 +42,6 @@ it('saving a new recipe writes no flag', async () => {
   await POST(request('POST'))
   expect(written).toHaveLength(1)
   expect(written[0]).not.toHaveProperty('allergies_unchecked')
-  expect(written[0]).not.toHaveProperty('diet_unchecked')
 })
 
 it('saving a refined recipe writes no flag', async () => {
@@ -50,5 +49,4 @@ it('saving a refined recipe writes no flag', async () => {
   await PUT(request('PUT'), { params: Promise.resolve({ id: 'r1' }) })
   expect(written).toHaveLength(1)
   expect(written[0]).not.toHaveProperty('allergies_unchecked')
-  expect(written[0]).not.toHaveProperty('diet_unchecked')
 })

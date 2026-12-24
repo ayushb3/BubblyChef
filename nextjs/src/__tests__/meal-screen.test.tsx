@@ -994,6 +994,18 @@ describe('meal screen — a dish built while allergies could not be checked (iss
     expect(screen.getAllByText(NOTE.replace('allergies', 'diet'))).toHaveLength(1)
   })
 
+  it('shows it for a dish whose saved recipe says so, after a reload (#976)', async () => {
+    const meal = baseMeal()
+    const side = meal.dishes[1]
+    fetchMeal.mockResolvedValue({
+      ...meal,
+      dishes: [meal.dishes[0], { ...side, recipe: { ...side.recipe, allergies_unchecked: true } }, meal.dishes[2]],
+    })
+    renderPage()
+    await screen.findByRole('heading', { name: 'Green salad', level: 3 })
+    expect(screen.getAllByText(NOTE)).toHaveLength(1)
+  })
+
   it('shows none when they were checked', async () => {
     await swapSide({})
     expect(screen.queryByText(/couldn't check/)).not.toBeInTheDocument()
