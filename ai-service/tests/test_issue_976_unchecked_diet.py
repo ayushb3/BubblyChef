@@ -318,6 +318,35 @@ class TestMealsDiet:
         assert [d.recipe.diet_unchecked for d in out["proposal"].dishes] == [unchecked] * 2
 
 
+class TestAMainMadeWithoutTheDiet:
+    """Only its allergies are checked again, so the meal keeps saying so."""
+
+    @pytest.mark.asyncio
+    async def test_from_a_chat_card(self) -> None:
+        from bubbly_chef.workflows.meal.nodes import meal_options_stage, meal_pick_stage
+
+        tap = _make_a_meal(RecipeCard(title="Rice Bowl"))
+        tap["context"]["meal_fixed_main"]["recipe"]["diet_unchecked"] = True
+        with _env(None, _AI()):
+            options = await meal_options_stage(tap)
+            pick = await meal_pick_stage(
+                _plan(main=RecipeCard(title="Rice Bowl", diet_unchecked=True))
+            )
+        assert options["proposal"].diet_unchecked is True
+        assert options["meal_plan_session_state"].fixed_main.recipe.diet_unchecked is True
+        assert pick["proposal"].diet_unchecked is True
+        # The diet was read for the side, and for any swapped in later.
+        assert [d.recipe.diet_unchecked for d in pick["proposal"].dishes] == [True, False]
+        assert pick["proposal"].constraints.diet_unchecked is False
+
+    def test_from_a_saved_row_with_or_without_the_column(self) -> None:
+        from bubbly_chef.workflows.meal.fixed_main import recipe_card_from_row
+
+        row = {"id": "6f1f4a4e-7e0a-4a39-9d9c-0f3e6f0f2b11", "title": "Rice Bowl"}
+        assert recipe_card_from_row({**row, "diet_unchecked": True}).diet_unchecked is True
+        assert recipe_card_from_row(row).diet_unchecked is False
+
+
 def _saved_meal(*, diet_unchecked: bool) -> MagicMock:
     repo = MagicMock()
     repo.get_meal_with_dishes = AsyncMock(
@@ -438,6 +467,7 @@ class TestTheMainIsCheckedAgain:
             pick = await meal_pick_stage(_plan(main=self.SATAY))
         assert options["proposal"].allergies_unchecked is True
         assert pick["proposal"].allergies_unchecked is True
+        assert [d.recipe.allergies_unchecked for d in pick["proposal"].dishes] == [True, True]
 
 
 # ---------------------------------------------------------------------------

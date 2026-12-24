@@ -299,3 +299,8 @@ it('a meal whose diet was unread keeps saying so in its constraints, for a later
   expect(normalizeConstraints(buildCreateMealPayload(proposal, false).constraints).diet_unchecked).toBe(true)
   expect(normalizeConstraints({ diet_unchecked: 'yes' })).not.toHaveProperty('diet_unchecked')
 })
+
+it('a card made without the diet says so when it becomes a meal (#976)', () => {
+  expect(fixedMainPayload({ title: 'Rice Bowl', diet_unchecked: true } as never)).toHaveProperty('diet_unchecked', true)
+  expect(fixedMainPayload({ title: 'Rice Bowl' } as never)).not.toHaveProperty('diet_unchecked')
+})

@@ -15,7 +15,7 @@
  */
 
 import { motion } from 'framer-motion'
-import AllergyUncheckedNote from '@/components/recipes/AllergyUncheckedNote'
+import UncheckedNote from '@/components/recipes/UncheckedNote'
 import SpringButton from '@/components/ui/SpringButton'
 import { useMotionConfig } from '@/lib/motion'
 import { titleCase } from '@/lib/format'
@@ -151,7 +151,7 @@ export default function ChatVariant({
           )}
         </div>
 
-        <AllergyUncheckedNote flags={recipe} />
+        <UncheckedNote flags={recipe} />
 
         {(pills.length > 0 || (recipe.dietary_tags?.length ?? 0) > 0) && (
           <div className="flex flex-wrap gap-1.5">

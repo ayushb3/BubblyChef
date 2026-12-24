@@ -1,7 +1,7 @@
 'use client'
 
 import { motion } from 'framer-motion'
-import AllergyUncheckedNote from '@/components/recipes/AllergyUncheckedNote'
+import UncheckedNote from '@/components/recipes/UncheckedNote'
 import type { UncheckedFlags } from '@/lib/unchecked'
 import { springs } from '@/lib/motion'
 
@@ -50,7 +50,7 @@ export default function BrainstormOptions({
 
   return (
     <>
-    <AllergyUncheckedNote flags={unchecked} className="w-full max-w-[85%]" />
+    <UncheckedNote flags={unchecked} className="w-full max-w-[85%]" />
     <div
       className="flex flex-col gap-2 w-full max-w-[85%]"
       role="list"

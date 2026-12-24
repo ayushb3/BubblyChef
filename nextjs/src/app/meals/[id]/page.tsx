@@ -10,7 +10,7 @@ import SpringButton from '@/components/ui/SpringButton'
 import MealTimelineTable, { timelineNotes } from '@/components/meal/MealTimelineTable'
 import MealToBuyLine from '@/components/meal/MealToBuyLine'
 import ServeAtControl, { type ServeAtMode } from '@/components/meal/ServeAtControl'
-import AllergyUncheckedNote from '@/components/recipes/AllergyUncheckedNote'
+import UncheckedNote from '@/components/recipes/UncheckedNote'
 import { uncheckedFlags, type UncheckedFlags } from '@/lib/unchecked'
 import SideAlternativesRow from '@/components/meal/SideAlternativesRow'
 import RecipeCard from '@/components/recipes/RecipeCard'
@@ -129,7 +129,7 @@ export default function MealDetailPage() {
   const [confirmRemovePosition, setConfirmRemovePosition] = useState<number | null>(null)
   const [removeError, setRemoveError] = useState<string | null>(null)
   // What a dish built on this visit was made without (issues #968, #976), by recipe
-  // id: the save's answer may not carry it back.
+  // id, for when the saved row doesn't carry it back.
   const [uncheckedDishes, setUncheckedDishes] = useState<Record<string, UncheckedFlags>>({})
   // Issue #654 §5 — bumped after the finish banner's Skip ends the session, so
   // `activeCookSession` / `otherMealCookSession` (both read localStorage, an
@@ -963,7 +963,7 @@ export default function MealDetailPage() {
               onPick={handlePick}
               onRetryRow={handleRetryRow}
               onCancelRow={handleCancelRow}
-              unchecked={uncheckedFlags(uncheckedDishes[dish.recipe.id], dish.recipe as UncheckedFlags)}
+              unchecked={uncheckedFlags(uncheckedDishes[dish.recipe.id], dish.recipe)}
             />
           ))}
         </div>
@@ -1142,7 +1142,7 @@ function DishSection({
           }
         />
 
-        <AllergyUncheckedNote flags={unchecked} />
+        <UncheckedNote saved flags={unchecked} />
 
         {removeIsHere && (
           <div

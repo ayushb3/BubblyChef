@@ -117,7 +117,7 @@ export interface ChatRecipeData {
   meal_type?: string | null
   dietary_tags?: string[]
   ingredient_availability?: IngredientAvailability[]
-  /** The saved allergies couldn't be read for this recipe (issue #968). Never saved. */
+  /** The saved allergies couldn't be read for this recipe (issue #968). */
   allergies_unchecked?: boolean
   /** Likewise the saved diet (issue #976). */
   diet_unchecked?: boolean

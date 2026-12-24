@@ -12,7 +12,7 @@
 
 import { motion } from 'framer-motion'
 import BubblesMascot from '@/components/ui/BubblesMascot'
-import AllergyUncheckedNote from '@/components/recipes/AllergyUncheckedNote'
+import UncheckedNote from '@/components/recipes/UncheckedNote'
 import { uncheckedFlags } from '@/lib/unchecked'
 
 export interface SideAlternative {
@@ -121,7 +121,7 @@ export default function SideAlternativesRow({
 
       {state === 'ready' && (
         <>
-          <AllergyUncheckedNote flags={uncheckedFlags(...alternatives)} />
+          <UncheckedNote flags={uncheckedFlags(...alternatives)} />
           <div
             className="flex gap-2 overflow-x-auto pb-1"
             role="list"

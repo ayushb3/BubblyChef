@@ -1390,7 +1390,8 @@ async def meal_options_stage(state: WorkflowState) -> WorkflowState:
     proposal = MealOptionsProposal(
         options=options, servings=servings, constraints=constraints_echo, fixed_main=fixed_echo,
         allergies_unchecked=not stored_exclusions.checked,
-        diet_unchecked=constraints_echo.diet_unchecked,
+        diet_unchecked=constraints_echo.diet_unchecked
+        or (fixed_resolved is not None and fixed_resolved.card.diet_unchecked),
     )
     session_state = MealPlanSessionState(
         options=options,
@@ -1690,7 +1691,9 @@ async def meal_pick_stage(state: WorkflowState) -> WorkflowState:
         # The fixed main: the recipe's own card (its own servings -- the meal
         # screen scales each dish to the meal's), and its id only when it's a
         # saved, non-draft row that `POST /api/meals` links without copying.
-        main_card = fixed_resolved.card
+        main_card = fixed_resolved.card.model_copy(
+            update={"allergies_unchecked": not exclusions.checked}
+        )
         meal_dishes.append(
             MealDish(
                 role="main",
@@ -1729,8 +1732,10 @@ async def meal_pick_stage(state: WorkflowState) -> WorkflowState:
         dishes=meal_dishes,
         missing_ingredients=missing,
         allergies_unchecked=not exclusions.checked,
-        # The diet is the one read with the options, so its flag comes with them.
-        diet_unchecked=constraints_echo.diet_unchecked,
+        # The diet is the one read with the options, so its flag comes with them; a fixed
+        # main brings its own, since only its allergies are checked again.
+        diet_unchecked=any(dish.recipe.diet_unchecked for dish in meal_dishes)
+        or constraints_echo.diet_unchecked,
     )
 
     # Names the dishes so the meal-ready pills have something concrete to

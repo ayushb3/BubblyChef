@@ -17,7 +17,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import AllergyUncheckedNote from '@/components/recipes/AllergyUncheckedNote'
+import UncheckedNote from '@/components/recipes/UncheckedNote'
 import type { UncheckedFlags } from '@/lib/unchecked'
 import BubblesMascot from '@/components/ui/BubblesMascot'
 import SpringButton from '@/components/ui/SpringButton'
@@ -183,7 +183,7 @@ export default function CompactVariant({
         </button>
       )}
 
-      <AllergyUncheckedNote flags={unchecked} className="mx-3 mb-3" />
+      <UncheckedNote flags={unchecked} className="mx-3 mb-3" />
 
       {onSave && (
         <div className="border-t-2 border-[var(--color-outline)] px-3 py-2.5">

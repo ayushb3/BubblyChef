@@ -51,6 +51,8 @@ export function fixedMainPayload(recipe: ChatRecipeData): MealFixedMainRecipe {
     ...(recipe.meal_type !== undefined ? { meal_type: recipe.meal_type } : {}),
     ...(recipe.difficulty !== undefined ? { difficulty: recipe.difficulty } : {}),
     ...(recipe.dietary_tags !== undefined ? { dietary_tags: recipe.dietary_tags } : {}),
+    // A main is checked again against the allergies, never the diet: the meal keeps this (#976).
+    ...(recipe.diet_unchecked === true ? { diet_unchecked: true } : {}),
   }
 }
 

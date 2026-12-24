@@ -3,14 +3,16 @@ import type { UncheckedFlags } from '@/lib/unchecked'
 /**
  * The warning on a suggestion made while the saved allergies (issue #968) or diet
  * (issue #976) couldn't be read: one sentence that names only what is missing, and
- * nothing when both were read. Keep the wording in step with `unchecked_notice` in
- * the AI service.
+ * nothing when both were read. `saved` is for a dish already kept, which is read again
+ * long after. Keep the wording in step with `unchecked_notice` in the AI service.
  */
-export default function AllergyUncheckedNote({
+export default function UncheckedNote({
   flags,
+  saved = false,
   className = '',
 }: {
   flags: UncheckedFlags | null | undefined
+  saved?: boolean
   className?: string
 }) {
   const missing = [
@@ -27,7 +29,7 @@ export default function AllergyUncheckedNote({
         ⚠
       </span>
       <span>
-        {`I couldn't check your saved ${missing.join(' or ')} just now, so check the ingredients before you eat.`}
+        {`I couldn't check your saved ${missing.join(' or ')} ${saved ? 'when I made this' : 'just now'}, so check the ingredients before you eat.`}
       </span>
     </p>
   )

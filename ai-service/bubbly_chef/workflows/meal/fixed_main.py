@@ -190,6 +190,8 @@ def recipe_card_from_row(row: dict[str, Any]) -> RecipeCard:
         cuisine=_str_or_none(row.get("cuisine")),
         meal_type=_str_or_none(row.get("meal_type")),
         dietary_tags=dietary_tags,
+        # Absent where the column isn't there (issue #976).
+        diet_unchecked=row.get("diet_unchecked") is True,
         difficulty=_str_or_none(row.get("difficulty")),
         tips=[],
     )
@@ -218,6 +220,7 @@ def _card_from_payload(payload: MealFixedMainRecipePayload) -> RecipeCard:
         meal_type=payload.meal_type,
         difficulty=payload.difficulty,
         dietary_tags=list(payload.dietary_tags),
+        diet_unchecked=payload.diet_unchecked,
         tips=[],
     )
 

@@ -16,7 +16,7 @@
  */
 import { useState } from 'react'
 import Link from 'next/link'
-import AllergyUncheckedNote from '@/components/recipes/AllergyUncheckedNote'
+import UncheckedNote from '@/components/recipes/UncheckedNote'
 import PixelPanel from '@/components/ui/PixelPanel'
 import { KEYCAP_LINK, TITLE_FONT } from '@/components/recipes/recipe-card/parts'
 import type { MealWindow, SuggestionPick, SuggestionsState } from '@/lib/api/suggestions'
@@ -204,7 +204,7 @@ export default function AnswerCard({
             )}
 
             {picks.length > 0 && (
-              <AllergyUncheckedNote flags={{ allergies_unchecked: allergiesUnchecked }} />
+              <UncheckedNote flags={{ allergies_unchecked: allergiesUnchecked }} />
             )}
 
             {picks.length > 0 ? (

@@ -47,6 +47,9 @@ export interface Recipe {
   last_cooked_at?: string | null
   /** Titles of meals this recipe is a dish in (issue #650) — `[]` when none. */
   meal_titles?: string[]
+  /** Made while the saved allergies (issue #968) or diet (issue #976) couldn't be read. */
+  allergies_unchecked?: boolean
+  diet_unchecked?: boolean
 }
 
 interface RecipeDetailProps {

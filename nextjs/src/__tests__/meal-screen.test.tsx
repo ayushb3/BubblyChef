@@ -952,7 +952,7 @@ describe('meal screen — add a side waiting states (issue #887)', () => {
 })
 
 describe('meal screen — a dish built while allergies could not be checked (issue #968)', () => {
-  const NOTE = "I couldn't check your saved allergies just now, so check the ingredients before you eat."
+  const NOTE = "I couldn't check your saved allergies when I made this, so check the ingredients before you eat."
 
   async function swapSide(flags: { allergies_unchecked?: true; diet_unchecked?: true }) {
     const before = baseMeal()

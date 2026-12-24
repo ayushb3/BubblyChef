@@ -217,6 +217,14 @@ class MealFixedMainRecipePayload(BaseModel):
     meal_type: str | None = None
     difficulty: str | None = None
     dietary_tags: list[str] = Field(default_factory=list)
+    # The card was made while the saved diet could not be read (issue #976). A main is
+    # checked again against the allergies but not the diet, so the meal keeps this.
+    diet_unchecked: bool = False
+
+    @field_validator("diet_unchecked", mode="before")
+    @classmethod
+    def _coerce_diet_unchecked(cls, value: object) -> bool:
+        return value is True
 
     @field_validator("prep_time_minutes", "cook_time_minutes", "total_time_minutes", mode="before")
     @classmethod

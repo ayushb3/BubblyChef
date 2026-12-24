@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import SpringButton from '@/components/ui/SpringButton'
 import BubblesMascot from '@/components/ui/BubblesMascot'
 import { refineRecipe } from '@/lib/api/recipes'
-import AllergyUncheckedNote from '@/components/recipes/AllergyUncheckedNote'
+import UncheckedNote from '@/components/recipes/UncheckedNote'
 import PixelSheet from '@/components/ui/PixelSheet'
 
 interface RefinementHistoryEntry {
@@ -231,7 +231,7 @@ export default function RecipeRefinementModal({
           </div>
         </div>
 
-        <AllergyUncheckedNote flags={currentRecipe} />
+        <UncheckedNote flags={currentRecipe} />
 
         {/* Refinement history */}
         {history.length > 0 && (
