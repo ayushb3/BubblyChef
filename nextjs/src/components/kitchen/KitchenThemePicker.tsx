@@ -1,9 +1,14 @@
 'use client'
 
 /**
- * "🎨" theme picker (issue #523).
+ * Kitchen theme picker (issue #523).
  *
- * A small trigger button meant to sit anchored to a `relative` ancestor
+ * The trigger is a pixel key (issue #954): a square 44px button on the theme's
+ * primary fill, 2px ink edge, a 3px hard shadow it sinks onto when pressed, and
+ * a drawn pixel palette (`PixelPaletteIcon`). Under reduced motion it does not
+ * move; the fill darkens instead.
+ *
+ * It is meant to sit anchored to a `relative` ancestor
  * around `KitchenScene` (see `HeroHome`) — it renders itself absolutely
  * positioned in the scene's top-left corner, clear of the `wall_shelf` slot
  * (`lib/kitchen/slots.ts` starts at `x:2, y:2`) by sitting just outside the
@@ -18,6 +23,7 @@
 import { useEffect } from 'react'
 import { KITCHEN_THEMES, type KitchenTheme } from '@/lib/kitchen/themes'
 import PixelSheet from '@/components/ui/PixelSheet'
+import PixelPaletteIcon from './PixelPaletteIcon'
 
 export interface KitchenThemePickerProps {
   isOpen: boolean
@@ -39,15 +45,30 @@ export interface KitchenThemePickerProps {
    */
   clearError?: () => void
   /**
-   * Where the trigger sits. Defaults to a corner badge (an absolutely positioned
-   * circle in the top-left of a `relative` ancestor). The pixel kitchen home
+   * Where the trigger sits, and its size (keep it 44px or more). Defaults to a
+   * corner badge (absolutely positioned in the top-left of a `relative` ancestor). The pixel kitchen home
    * (#748) floats it over the wall's bottom-left corner, so it passes its own
    * layout classes.
    */
   triggerClassName?: string
 }
 
-const DEFAULT_TRIGGER_CLASS = 'absolute -top-2 -left-2 z-20 w-9 h-9'
+const DEFAULT_TRIGGER_CLASS = 'absolute -top-2 -left-2 z-20 h-11 w-11'
+
+/**
+ * The key's look. The focus ring is the app's global ink outline, but it falls
+ * on the kitchen floor, which a kitchen theme can make as dark as the ink (Night
+ * Kitchen in light mode). A surface-coloured halo behind it keeps it visible.
+ */
+const KEY_CLASS = [
+  'flex items-center justify-center cursor-pointer',
+  'rounded-none border-2 border-[color:var(--color-outline)] bg-[var(--color-primary)]',
+  'shadow-[3px_3px_0_var(--color-outline)]',
+  'focus-visible:shadow-[0_0_0_6px_var(--color-surface),3px_3px_0_var(--color-outline)]',
+  // Press: move onto the shadow.
+  'motion-safe:active:translate-x-[3px] motion-safe:active:translate-y-[3px] motion-safe:active:shadow-none',
+  'motion-reduce:active:brightness-90',
+].join(' ')
 
 export default function KitchenThemePicker({
   isOpen,
@@ -79,10 +100,9 @@ export default function KitchenThemePicker({
         aria-haspopup="true"
         aria-expanded={isOpen}
         data-testid="kitchen-theme-trigger"
-        className={`${triggerClassName} rounded-full flex items-center justify-center shadow-sm border border-[var(--color-border)] active:scale-95 transition-transform`}
-        style={{ background: 'var(--color-surface)' }}
+        className={`${triggerClassName} ${KEY_CLASS}`}
       >
-        <span aria-hidden="true">🎨</span>
+        <PixelPaletteIcon />
       </button>
 
       <PixelSheet
