@@ -1,24 +1,20 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useQueryClient } from '@tanstack/react-query'
 import { planDinnerHref } from '@/lib/chat-seed'
 import { kitchenEyebrow } from '@/lib/kitchen/eyebrow'
 import {
   PLACE_KEYS,
   kitchenStock,
-  placeLocation,
   type ExpiryFacet,
   summarizePlaces,
   type PlaceKey,
 } from '@/lib/kitchen/places'
-import { movePantryItems, resolvePantryItems, updatePantryItem } from '@/lib/api/pantry'
-import { deferResolve, onResolveSettled, useDeferredResolves } from '@/lib/pantry-undo'
-import { onPantryChanged } from '@/lib/pantry-changed'
 import { addPantryItemToMyGroceryList } from '@/lib/grocery-add'
 import { fetchDashboardDaily } from '@/lib/api/dashboard'
 import type { EnrichedPantryItem } from '@/lib/pantry-helpers'
+import { usePantryData } from '@/hooks/usePantryData'
 import { useDecorations } from '@/lib/api/kitchen'
 import { useBubbles } from '@/lib/api/bubbles'
 import KitchenScene from '@/components/kitchen/KitchenScene'
@@ -41,21 +37,10 @@ import DinnerInput from '@/components/kitchen/DinnerInput'
 import WeeklyRecapCard from '@/components/kitchen/WeeklyRecapCard'
 import KitchenAnswers from '@/components/kitchen/KitchenAnswers'
 import { rescueItems } from '@/lib/kitchen/answer-card'
-import { SUGGESTIONS_KEY } from '@/lib/api/suggestions'
 import KitchenHeader from '@/components/kitchen/KitchenHeader'
 import KitchenThemePicker from '@/components/kitchen/KitchenThemePicker'
 import KitchenThemeUnlockCard from '@/components/kitchen/KitchenThemeUnlockCard'
 import { useKitchenTheme } from '@/hooks/useKitchenTheme'
-
-interface HomeData {
-  totalCount: number
-  /** Today's tip from the daily-tip endpoint; `null` when it could not be reached. */
-  tip: string | null
-  /** True when the pantry has an expired item that hasn't been used up (issue #525). */
-  hasUnusedExpired: boolean
-  /** Every pantry row, for the storage sheet; `null` until the pantry loads, and if it fails to. */
-  items: EnrichedPantryItem[] | null
-}
 
 interface HeroHomeProps {
   /**
@@ -96,68 +81,47 @@ export default function HeroHome({
   initialExpiryPriority = DEFAULT_EXPIRY_PRIORITY,
 }: HeroHomeProps) {
   const router = useRouter()
-  const queryClient = useQueryClient()
-  const [loading, setLoading] = useState(true)
-  const [data, setData] = useState<HomeData>({
-    totalCount: 0,
-    tip: null,
-    hasUnusedExpired: false,
-    items: null,
-  })
-
   // After a successful put-away (#754) the items hop from the sheet to their
   // places. While they do, the tags read the running +N (`landed`, ticking up as
   // each lands) and the real counts are held back: they are re-read when it ends.
   const [flightHops, setFlightHops] = useState<PutAwayHop[] | null>(null)
   const [landed, setLanded] = useState<Record<PlaceKey, number> | null>(null)
 
-  // The pantry and dashboard reads. `reload` runs it again behind an
-  // open sheet (an edit or an add changed the rows): the skeletons are the first
-  // load's only, so the home does not flash while the counts catch up.
-  const [reloadTick, setReloadTick] = useState(0)
-  // Set when the flight ends: the next read drops the running +N (see `fetchAll`).
+  // Set when the flight ends: the next read drops the running +N (see `onRead`).
   const settleLanded = useRef(false)
-  const reload = useCallback(() => setReloadTick((n) => n + 1), [])
 
-  useEffect(() => {
-    const fetchAll = async () => {
-      try {
-        const [pantryRes, dashboardDaily] = await Promise.all([
-          fetch('/api/pantry'),
-          // The daily tip (the card's quiet moment). A failure here degrades to the
-          // card's own fallback tips: it must never take down the rest of home.
-          fetchDashboardDaily().catch(() => null),
-        ])
-        const pantryData = pantryRes.ok ? await pantryRes.json() : { items: [], total_count: 0 }
-
-        const allItems: EnrichedPantryItem[] = pantryData.items ?? []
-        // #525 — Bubbles goes "worried" when there's expired food sitting
-        // unused (still has quantity) rather than already used up or cleared.
-        const hasUnusedExpired = allItems.some((item) => item.is_expired && item.quantity > 0)
-
-        setData({
-          totalCount: pantryData.total_count ?? allItems.length,
-          tip: dashboardDaily?.tip?.text ?? null,
-          hasUnusedExpired,
-          // A failed pantry fetch is "unknown", not "empty": the wall then shows
-          // names only rather than claiming four empty places (see `places`).
-          items: pantryRes.ok ? allItems : null,
-        })
-      } catch {
-        // silent
-      } finally {
-        setLoading(false)
-        // The put-away flight is over and its counts are now re-read (#754):
-        // only now do the tags drop the running +N for the real counts, so they
-        // never flash the old numbers in between.
-        if (settleLanded.current) {
-          settleLanded.current = false
-          setLanded(null)
-        }
+  // The pantry and dashboard reads, and what the storage sheet can do to a row
+  // (shared with the `/pantry` page).
+  const {
+    items,
+    totalCount,
+    hasUnusedExpired,
+    extra: tip,
+    loading,
+    status: pantryStatus,
+    reload,
+    pantryChanged,
+    movePantry,
+    resolvePantry,
+    usedUp,
+    setQuantity,
+  } = usePantryData<string | null>({
+    // The daily tip (the card's quiet moment). A failure here degrades to the
+    // card's own fallback tips: it must never take down the rest of home.
+    alongside: () =>
+      fetchDashboardDaily()
+        .then((daily) => daily?.tip?.text ?? null)
+        .catch(() => null),
+    onRead: () => {
+      // The put-away flight is over and its counts are now re-read (#754):
+      // only now do the tags drop the running +N for the real counts, so they
+      // never flash the old numbers in between.
+      if (settleLanded.current) {
+        settleLanded.current = false
+        setLanded(null)
       }
-    }
-    fetchAll()
-  }, [reloadTick])
+    },
+  })
 
   // The header's weekday / part-of-day eyebrow and the fallback tip are derived
   // from the *client's* clock, which can disagree with the server's. We follow
@@ -165,25 +129,12 @@ export default function HeroHome({
   // correct it in an effect after hydration, so there is no hydration mismatch.
   const [clockReady, setClockReady] = useState(false)
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- post-hydration correction, see above
     setClockReady(true)
   }, [])
 
   const eyebrow = clockReady ? kitchenEyebrow(new Date()) : ''
-  const { totalCount: loadedCount, tip, hasUnusedExpired, items: loadedItems } = data
 
-  // "Used it" (#851): a row waiting out its undo window is hidden everywhere the
-  // home reads the pantry (the wall's counts and sprites, the storage sheet), as if
-  // it were already gone. Undo just stops hiding it. When the write lands, the
-  // row is dropped from the home's own copy before the id is released, so it never
-  // flashes back ahead of the re-read.
-  const deferred = useDeferredResolves()
-  const items = useMemo(() => {
-    if (!loadedItems || deferred.length === 0) return loadedItems
-    const hidden = new Set(deferred.map((d) => d.id))
-    return loadedItems.filter((i) => !hidden.has(i.id))
-  }, [loadedItems, deferred])
-  const totalCount =
-    loadedItems && items ? loadedCount - (loadedItems.length - items.length) : loadedCount
   // `null` until the pantry loads, and if it fails to: unknown, not empty.
   const places = useMemo(() => (items ? summarizePlaces(items) : null), [items])
   // What each place draws (category sprites and up to 3 wilting items).
@@ -193,36 +144,6 @@ export default function HeroHome({
   const rescue = useMemo(
     () => (items && initialExpiryPriority !== 'off' ? rescueItems(items) : []),
     [items, initialExpiryPriority],
-  )
-  useEffect(
-    () =>
-      onResolveSettled((event) => {
-        if (!event.ok) return
-        setData((d) => {
-          if (!d.items) return d
-          const gone = d.items.filter((i) => event.ids.includes(i.id)).length
-          return {
-            ...d,
-            items: d.items.filter((i) => !event.ids.includes(i.id)),
-            totalCount: Math.max(0, d.totalCount - gone),
-          }
-        })
-        reload()
-      }),
-    [reload],
-  )
-
-  // A pantry write from outside the home (first-run stocking, a chat add, a cook,
-  // an undo): re-read, so the counts and the Bubbles card follow (#916).
-  // The picks follow the pantry too: an empty-pantry card turns into picks once
-  // food is in (the server caches per meal window, so this is cheap).
-  useEffect(
-    () =>
-      onPantryChanged(() => {
-        reload()
-        queryClient.invalidateQueries({ queryKey: SUGGESTIONS_KEY })
-      }),
-    [reload, queryClient],
   )
 
   // Kitchen scene (#521): `decorations` rows use `name`/`decoration_type`;
@@ -243,6 +164,7 @@ export default function HeroHome({
   useEffect(() => {
     if (pendingSavedAt && pendingSavedAt !== putAwayOfferedAt.current) {
       putAwayOfferedAt.current = pendingSavedAt
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- local storage is the external system synced here
       setPutAwayOpen(true)
     } else if (!pendingSavedAt) {
       putAwayOfferedAt.current = null
@@ -308,6 +230,7 @@ export default function HeroHome({
     // The URL is an external system being synced into React, which is what an
     // effect is for. It cannot be derived state: the user closes the sheet, and
     // once opened its visibility belongs to the component, not the param.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setSheet({
       place: linkedPlace as PlaceKey,
       view: isStorageView(linkedView) ? linkedView : 'scene',
@@ -319,6 +242,7 @@ export default function HeroHome({
   useEffect(() => {
     if (linkedAdd !== 'scan' && linkedAdd !== 'type') return
     // Same: the address is the cause, and the sheet is closable afterwards.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setAddSheet({ tab: linkedAdd })
   }, [linkedAdd])
 
@@ -339,38 +263,6 @@ export default function HeroHome({
     setAddSheet(null)
     if (linkedAdd) router.replace('/', { scroll: false })
   }
-
-  // The pantry changed behind the sheet: re-read the home's own copy, and mark
-  // the pantry page's cache and the Bubbles balance (an add earns) stale.
-  const pantryChanged = () => {
-    reload()
-    queryClient.invalidateQueries({ queryKey: ['pantry'] })
-    queryClient.invalidateQueries({ queryKey: ['bubbles'] })
-    queryClient.invalidateQueries({ queryKey: SUGGESTIONS_KEY })
-  }
-
-  // The List's bulk edits and per-row resolves: the existing per-item endpoints,
-  // one item at a time. The rows are re-read when anything went through.
-  const movePantry = async (ids: string[], place: PlaceKey) => {
-    const result = await movePantryItems(ids, placeLocation(place))
-    if (result.done.length > 0) pantryChanged()
-    return result
-  }
-  const resolvePantry = async (ids: string[], outcome: 'used' | 'tossed') => {
-    const result = await resolvePantryItems(ids, outcome)
-    if (result.done.length > 0) pantryChanged()
-    return result
-  }
-
-  // "Used it" on one row: queue it behind the undo window (`lib/pantry-undo`; the
-  // toast is `UndoToastHost`). "Used some": set the quantity that is left.
-  const usedUp = (item: EnrichedPantryItem) => deferResolve({ id: item.id, name: item.name }, 'used')
-  const setQuantity = async (item: EnrichedPantryItem, quantity: number) => {
-    await updatePantryItem(item.id, { quantity })
-    pantryChanged()
-  }
-
-  const pantryStatus = loading ? 'loading' : items ? 'ready' : 'error'
 
   return (
     <div className="mx-auto flex w-full max-w-[480px] flex-col">
@@ -482,7 +374,7 @@ export default function HeroHome({
           hops={flightHops}
           onLanded={setLanded}
           onDone={() => {
-            // Re-read the counts; the +N stays until they are in (see `fetchAll`).
+            // Re-read the counts; the +N stays until they are in (see `onRead`).
             settleLanded.current = true
             setFlightHops(null)
             pantryChanged()
