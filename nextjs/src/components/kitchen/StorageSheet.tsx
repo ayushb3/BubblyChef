@@ -26,7 +26,8 @@
  * Presentation only. The parent owns which place and view are showing (so the
  * `?place=&view=` deep link can set them), the pantry rows, and what edit, add,
  * move and resolve do; the search text, the List's filters and the selection are
- * this sheet's own and clear when it closes.
+ * this sheet's own (`useStorageList`, shared with the `/pantry` page) and clear when
+ * it closes.
  *
  * Contract for `HeroHome`:
  *  - `open`: the sheet is wanted. `suspended` hides it without ending the visit
@@ -47,50 +48,38 @@ import {
   useId,
   useMemo,
   useRef,
-  useState,
   type KeyboardEvent,
   type ReactNode,
 } from 'react'
 import Link from 'next/link'
-import { useReducedMotion } from 'framer-motion'
 import PixelSheet, { type PixelSheetProps } from '@/components/ui/PixelSheet'
 import { PIXEL_INK } from '@/components/ui/PixelPanel'
 import PlaceSprite from '@/components/kitchen/PlaceSprite'
 import StorageBulkBar from '@/components/kitchen/StorageBulkBar'
+import { StorageListBody, StorageListToolbar } from '@/components/kitchen/StorageList'
 import {
-  StorageListBody,
-  StorageListToolbar,
-  categoryFacetOptions,
-} from '@/components/kitchen/StorageList'
-import { StorageRow, StorageTile } from '@/components/kitchen/StorageTile'
-import type { BulkEditResult, ResolveOutcome } from '@/lib/api/pantry'
-import { cookThisHref, planDinnerHref } from '@/lib/chat-seed'
-import { localDateString } from '@/lib/date'
-import { formatAmount, titleCase } from '@/lib/format'
+  StorageLoadError,
+  StorageLoading,
+  StorageNotice,
+  StorageSearchField,
+  StorageSearchResults,
+  pillButton,
+} from '@/components/kitchen/StorageParts'
+import { StorageTile } from '@/components/kitchen/StorageTile'
+import { plural, useStorageList, type BulkResult } from '@/hooks/useStorageList'
+import { planDinnerHref } from '@/lib/chat-seed'
 import {
   PLACES,
   categoryGroups,
-  categoryHeading,
   itemsInPlace,
-  kitchenStock,
   pickUseFirst,
   placeDef,
-  placeForLocation,
-  searchPlaces,
-  summarizePlaces,
   type PlaceKey,
   type StoredItem,
 } from '@/lib/kitchen/places'
-import {
-  daysUntilExpiryOn,
-  isExpired,
-  isExpiringSoon,
-  itemMatchesFacets,
-} from '@/lib/pantry-helpers'
 import type { WallPalette } from '@/lib/kitchen/themes'
 
-/** Which ids a bulk edit changed and which it could not (`lib/api/pantry`). */
-export type BulkResult = BulkEditResult
+export type { BulkResult }
 
 export type StorageView = 'scene' | 'list'
 
@@ -143,48 +132,8 @@ export interface StorageSheetProps<T extends StoredItem> {
   onRetry: () => void
 }
 
-interface Notice {
-  kind: 'ok' | 'error'
-  text: string
-  /** A link after the text ("View list" after an add to the grocery list, #497). */
-  link?: { href: string; label: string }
-}
-
-const pillButton = 'rounded-full border-2 font-extrabold text-[color:var(--color-text)]'
-
 const HEADING =
   'text-[13px] leading-[18px] font-bold tracking-[0.025em] text-[color:var(--color-text)] uppercase'
-
-function plural(n: number, one: string, many: string): string {
-  return `${n} ${n === 1 ? one : many}`
-}
-
-/** "Fridge, Freezer and Basket". */
-function listPlaces(labels: string[]): string {
-  if (labels.length <= 1) return labels.join('')
-  return `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`
-}
-
-function SearchIcon() {
-  return (
-    <svg
-      width="18"
-      height="18"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className="shrink-0"
-    >
-      <circle cx="11" cy="11" r="7" />
-      <path d="M20 20l-4-4" />
-    </svg>
-  )
-}
-
 
 export default function StorageSheet<T extends StoredItem>({
   open,
@@ -212,49 +161,43 @@ export default function StorageSheet<T extends StoredItem>({
   const inputId = `${uid}-search`
   const panelId = `${uid}-panel`
   const tabId = (key: PlaceKey) => `${uid}-tab-${key}`
-  const prefersReduced = useReducedMotion()
 
-  const [query, setQuery] = useState('')
-  // The List's filters (the old Pantry page's two facets) and its select mode.
-  const [categoryFacet, setCategoryFacet] = useState<string[]>([])
-  const [expiryFacet, setExpiryFacet] = useState<string[]>(() =>
-    open && initialExpiry ? [...initialExpiry] : [],
-  )
-  const [selecting, setSelecting] = useState(false)
-  const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set())
-  // Ids with a resolve in flight (one row's, or a whole bulk edit's), and the
-  // one line saying how the last edit went.
-  const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set())
-  const [notice, setNotice] = useState<Notice | null>(null)
-
-  // Everything here belongs to one visit: it clears when the sheet really closes
-  // (not when it is only suspended behind the edit sheet), and the List's expiry
-  // filter starts from the link's each time the sheet opens.
-  const [wasOpen, setWasOpen] = useState(open)
-  if (open !== wasOpen) {
-    setWasOpen(open)
-    if (!open) {
-      setQuery('')
-      setCategoryFacet([])
-      setExpiryFacet([])
-      setSelecting(false)
-      setPicked(new Set())
-      setNotice(null)
-    } else {
-      setExpiryFacet(initialExpiry ? [...initialExpiry] : [])
-    }
-  }
-
-  const rows = useMemo(() => items ?? [], [items])
-  const today = todayProp ?? localDateString()
-  const summaries = useMemo(() => summarizePlaces(rows, today), [rows, today])
-  // What the wall draws in each place, so the place icons show the same sprites
-  // (issue #794). Unknown (no rows yet) draws the empty room, as the wall does.
-  const stock = useMemo(() => (items ? kitchenStock(rows, today) : null), [items, rows, today])
+  // The search, filters, select mode and edits: shared with the /pantry page.
+  const list = useStorageList<T>({
+    open,
+    listShown: view === 'list',
+    items,
+    status,
+    today: todayProp,
+    initialExpiry,
+    onMove,
+    onResolve,
+    onUsedUp,
+    onSetQuantity,
+    onAddToList,
+  })
+  const {
+    rows,
+    today,
+    summaries,
+    stock,
+    ready,
+    daysOf,
+    query,
+    searching,
+    results,
+    changeQuery,
+    selectMode,
+    selectable,
+    selectedIds,
+    bulkBusy,
+    leaveSelect,
+    bulk,
+    rowProps,
+    notice,
+  } = list
   const def = placeDef(place)
   const summary = summaries[place]
-  const searching = query.trim().length > 0
-  const ready = status === 'ready'
 
   const here = useMemo(() => itemsInPlace(rows, place), [rows, place])
   const useFirst = useMemo(() => pickUseFirst(here, today), [here, today])
@@ -263,66 +206,11 @@ export default function StorageSheet<T extends StoredItem>({
     () => categoryGroups(here.filter((i) => !useFirstIds.has(i.id)), today),
     [here, useFirstIds, today],
   )
-  const results = useMemo(() => searchPlaces(rows, query, today), [rows, query, today])
 
-  const daysOf = (item: T) => daysUntilExpiryOn(item.expiry_date ?? null, today)
-
-  // The List: the rows the two filters let through (category by the heading the
-  // list groups under, expiry by the pantry's own 0-3 day / past-date rules).
-  const categoryOptions = useMemo(() => categoryFacetOptions(rows), [rows])
-  const listRows = useMemo(
-    () =>
-      rows.filter((item) => {
-        if (categoryFacet.length > 0 && !categoryFacet.includes(categoryHeading(item.category))) {
-          return false
-        }
-        const days = daysUntilExpiryOn(item.expiry_date ?? null, today)
-        return itemMatchesFacets({ category: '' }, days, {
-          categories: [],
-          expiryStatuses: expiryFacet as ('expiring' | 'expired')[],
-        })
-      }),
-    [rows, categoryFacet, expiryFacet, today],
-  )
-  const filtersActive = categoryFacet.length > 0 || expiryFacet.length > 0
-
-  // Select mode applies to what is on screen: the List's rows, or the search
-  // results. A selection only ever counts rows that are still shown, so a filter
-  // or a search can never leave an invisible item to be acted on.
-  const selectable: T[] = searching
-    ? results.groups.flatMap((g) => g.items)
-    : view === 'list'
-      ? listRows
-      : []
-  const selectableIds = new Set(selectable.map((i) => i.id))
-  const selectedIds = [...picked].filter((id) => selectableIds.has(id))
-  const selectMode = selecting && ready && (searching || view === 'list') && selectable.length > 0
-  const bulkBusy = busy.size > 0
-
-  const toggle = (id: string) =>
-    setPicked((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
-  const leaveSelect = () => {
-    setSelecting(false)
-    setPicked(new Set())
-  }
-
-  const changeQuery = (value: string) => {
-    // A new set of rows is on screen: nothing carries over.
-    if (value.trim().length > 0 !== searching) {
-      leaveSelect()
-      setNotice(null)
-    }
-    setQuery(value)
-  }
   const changeView = (next: StorageView) => {
     if (next !== view) {
       leaveSelect()
-      setNotice(null)
+      list.clearNotice()
     }
     onViewChange(next)
   }
@@ -342,143 +230,6 @@ export default function StorageSheet<T extends StoredItem>({
       view === 'list' && !searching ? sectionRefs.current[place] ?? topRef.current : topRef.current
     target?.scrollIntoView?.({ block: 'start' })
   }, [place, view, searching, shown])
-
-  // ── edits ──────────────────────────────────────────────────────────────
-  const safely = async (run: () => Promise<BulkResult>, ids: string[]): Promise<BulkResult> => {
-    try {
-      return await run()
-    } catch {
-      return { done: [], failed: ids }
-    }
-  }
-
-  const resolveOne = async (item: T, outcome: ResolveOutcome) => {
-    if (outcome !== 'used' && outcome !== 'tossed') return
-    setNotice(null)
-    // "Used it" with an undo (#851): the parent hides the row and the toast speaks.
-    if (outcome === 'used' && onUsedUp) {
-      onUsedUp(item)
-      return
-    }
-    setBusy((prev) => new Set(prev).add(item.id))
-    const result = await safely(() => onResolve([item.id], outcome), [item.id])
-    setBusy((prev) => {
-      const next = new Set(prev)
-      next.delete(item.id)
-      return next
-    })
-    const name = titleCase(item.name)
-    setNotice(
-      result.failed.length > 0
-        ? { kind: 'error', text: `Couldn’t update ${name}. Try again.` }
-        : { kind: 'ok', text: `${name} marked as ${outcome === 'used' ? 'used up' : 'tossed'}.` },
-    )
-  }
-
-  // "Used some" (#851): `used` is how much of the quantity went; what is left stays.
-  const usedSome = async (item: T, used: number) => {
-    if (!onSetQuantity) return
-    setNotice(null)
-    setBusy((prev) => new Set(prev).add(item.id))
-    const name = titleCase(item.name)
-    // Rounded so 1 - 0.3 reads 0.7, not 0.7000000000000001.
-    const left = Math.max(0, Math.round((item.quantity - used) * 1000) / 1000)
-    try {
-      await onSetQuantity(item, left)
-      setNotice({ kind: 'ok', text: `${name}: ${formatAmount(left, item.unit)} left.` })
-    } catch {
-      setNotice({ kind: 'error', text: `Couldn’t update ${name}. Try again.` })
-    } finally {
-      setBusy((prev) => {
-        const next = new Set(prev)
-        next.delete(item.id)
-        return next
-      })
-    }
-  }
-
-  const addToList = async (item: T) => {
-    if (!onAddToList) return
-    setNotice(null)
-    const name = titleCase(item.name)
-    try {
-      await onAddToList(item)
-      setNotice({
-        kind: 'ok',
-        text: `${name} added to your grocery list.`,
-        link: { href: '/grocery', label: 'View list' },
-      })
-    } catch {
-      setNotice({ kind: 'error', text: `Couldn’t add ${name} to your grocery list. Try again.` })
-    }
-  }
-
-  const bulk = async (
-    op: { kind: 'move'; to: PlaceKey } | { kind: 'used' } | { kind: 'tossed' },
-  ) => {
-    const ids = selectedIds
-    if (ids.length === 0) return
-    setNotice(null)
-    // Rows already in the chosen place need no request: they are where they go.
-    const byId = new Map(rows.map((r) => [r.id, r]))
-    const alreadyThere =
-      op.kind === 'move'
-        ? ids.filter((id) => placeForLocation(byId.get(id)?.location) === op.to)
-        : []
-    const todo = ids.filter((id) => !alreadyThere.includes(id))
-    setBusy(new Set(todo))
-    const result: BulkResult =
-      todo.length === 0
-        ? { done: [], failed: [] }
-        : await safely(
-            () =>
-              op.kind === 'move'
-                ? onMove(todo, op.to)
-                : onResolve(todo, op.kind === 'used' ? 'used' : 'tossed'),
-            todo,
-          )
-    setBusy(new Set())
-    const failed = result.failed.length
-    const worked = ids.length - failed
-    if (failed > 0) {
-      setPicked(new Set(result.failed))
-      setNotice({
-        kind: 'error',
-        text: `${worked} of ${plural(ids.length, 'item', 'items')} went through. The ${failed} that didn’t ${failed === 1 ? 'is' : 'are'} still selected: try again.`,
-      })
-      return
-    }
-    leaveSelect()
-    setNotice({
-      kind: 'ok',
-      text:
-        op.kind === 'move'
-          ? `Moved ${plural(worked, 'item', 'items')} to the ${placeDef(op.to).label.toLowerCase()}.`
-          : op.kind === 'used'
-            ? `${plural(worked, 'item', 'items')} marked as used up.`
-            : `${plural(worked, 'item', 'items')} tossed.`,
-    })
-  }
-
-  const rowProps = (item: T) => {
-    if (selectMode) {
-      return { select: { selected: picked.has(item.id), onToggle: () => toggle(item.id) } }
-    }
-    const days = daysOf(item)
-    const soon = isExpiringSoon(days)
-    return {
-      resolve: {
-        pending: busy.has(item.id),
-        // Urgency earns visible buttons; everything else resolves by swipe, and a
-        // gesture whose only feedback is movement needs buttons without motion.
-        showButtons: soon || isExpired(days) || !!prefersReduced,
-        cookHref: soon ? cookThisHref(item.name, item.expiry_date) : undefined,
-        onAddToList: onAddToList ? () => void addToList(item) : undefined,
-        onUseSome: onSetQuantity ? (used: number) => void usedSome(item, used) : undefined,
-        onResolve: (outcome: ResolveOutcome) => void resolveOne(item, outcome),
-      },
-    }
-  }
 
   const tabRefs = useRef<Partial<Record<PlaceKey, HTMLButtonElement | null>>>({})
   const onTabKey = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -521,18 +272,18 @@ export default function StorageSheet<T extends StoredItem>({
         selectedCount={selectedIds.length}
         selectableCount={selectable.length}
         busy={bulkBusy}
-        onEnterSelect={() => setSelecting(true)}
-        onSelectAll={() => setPicked(new Set(selectable.map((i) => i.id)))}
+        onEnterSelect={list.enterSelect}
+        onSelectAll={list.selectAll}
         onDone={leaveSelect}
         filters={
           searching
             ? undefined
             : {
-                categoryOptions,
-                category: categoryFacet,
-                expiry: expiryFacet,
-                onCategory: setCategoryFacet,
-                onExpiry: setExpiryFacet,
+                categoryOptions: list.categoryOptions,
+                category: list.categoryFacet,
+                expiry: list.expiryFacet,
+                onCategory: list.setCategoryFacet,
+                onExpiry: list.setExpiryFacet,
               }
         }
         caption={
@@ -546,53 +297,12 @@ export default function StorageSheet<T extends StoredItem>({
   const subheader = (
     <div className="flex flex-col gap-2.5">
       <div className="flex items-center gap-2">
-        <div
-          className="relative flex min-h-[44px] min-w-0 flex-1 items-center gap-2 rounded-xl border-2 px-3 text-[color:var(--color-text)] has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-[color:var(--color-text)]"
-          style={{ borderColor: 'var(--color-field-outline)', background: 'var(--color-surface)' }}
-        >
-          <SearchIcon />
-          <label htmlFor={inputId} className="sr-only">
-            Search the fridge, freezer, shelves and basket
-          </label>
-          <input
-            id={inputId}
-            type="search"
-            value={query}
-            onChange={(e) => changeQuery(e.target.value)}
-            onKeyDown={(e) => {
-              // Escape clears a query before it closes the sheet.
-              if (e.key === 'Escape' && query) {
-                e.preventDefault()
-                changeQuery('')
-              }
-            }}
-            placeholder={items ? `Search all ${rows.length} items` : 'Search all items'}
-            autoComplete="off"
-            enterKeyHint="search"
-            className="min-w-0 flex-1 border-0 bg-transparent p-0 text-base font-semibold text-[color:var(--color-text)] focus-visible:outline-none! placeholder:text-[color:var(--color-muted)] [&::-webkit-search-cancel-button]:hidden"
-          />
-          {query && (
-            <button
-              type="button"
-              aria-label="Clear search"
-              onClick={() => {
-                changeQuery('')
-                document.getElementById(inputId)?.focus()
-              }}
-              className="-mr-3 flex h-11 w-11 shrink-0 items-center justify-center"
-            >
-              <span
-                aria-hidden="true"
-                className="flex h-6 w-6 items-center justify-center rounded-full"
-                style={{ background: 'var(--color-border)' }}
-              >
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round">
-                  <path d="M6 6l12 12M18 6L6 18" />
-                </svg>
-              </span>
-            </button>
-          )}
-        </div>
+        <StorageSearchField
+          id={inputId}
+          query={query}
+          total={items ? rows.length : null}
+          onChange={changeQuery}
+        />
 
         <div
           role="group"
@@ -699,89 +409,33 @@ export default function StorageSheet<T extends StoredItem>({
   // ── body ────────────────────────────────────────────────────────────────
   let body: ReactNode
   if (status === 'loading') {
-    body = (
-      <div role="status" className="flex flex-col gap-3 pt-2" aria-busy="true">
-        <span className="sr-only">Loading your pantry</span>
-        {[0, 1, 2].map((n) => (
-          <span
-            key={n}
-            aria-hidden="true"
-            className="block h-16 animate-pulse rounded-xl motion-reduce:animate-none"
-            style={{ background: 'var(--color-border)' }}
-          />
-        ))}
-      </div>
-    )
+    body = <StorageLoading />
   } else if (status === 'error') {
-    body = (
-      <div className="flex flex-col items-center gap-3 py-10 text-center">
-        <p role="alert" className="text-sm font-bold text-[color:var(--color-text)]">
-          Couldn&apos;t load your pantry.
-        </p>
-        <button
-          type="button"
-          onClick={onRetry}
-          className={`${pillButton} min-h-[44px] px-5 text-sm`}
-          style={{ borderColor: PIXEL_INK, background: 'var(--color-surface)' }}
-        >
-          Try again
-        </button>
-      </div>
-    )
+    body = <StorageLoadError onRetry={onRetry} />
   } else if (searching) {
-    const empty = results.groups.filter((g) => g.items.length === 0).map((g) => g.label)
     body = (
-      <div className="flex flex-col gap-2">
-        {results.groups
-          .filter((g) => g.items.length > 0)
-          .map((g) => (
-            <section key={g.key} aria-labelledby={`${uid}-res-${g.key}`}>
-              <h3
-                id={`${uid}-res-${g.key}`}
-                className="flex items-center gap-2 border-b-2 pt-2 pb-1.5 text-base leading-6 font-bold text-[color:var(--color-text)]"
-                style={{ borderColor: PIXEL_INK }}
-              >
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center">
-                  <PlaceSprite place={g.key} palette={palette} stock={stock} />
-                </span>
-                {g.label} <span className="tabular-nums">{g.items.length}</span>
-              </h3>
-              <ul>
-                {g.items.map((item) => (
-                  <StorageRow
-                    key={item.id}
-                    item={item}
-                    days={daysOf(item)}
-                    highlight={query}
-                    where={`${g.label} · ${categoryHeading(item.category)}`}
-                    onOpen={() => onEdit(item)}
-                    {...rowProps(item)}
-                  />
-                ))}
-              </ul>
-            </section>
-          ))}
-        {results.total > 0 && empty.length > 0 && (
-          <p className="pt-2 text-sm font-semibold text-[color:var(--color-text)]">
-            {listPlaces(empty)}: nothing matches.
-          </p>
-        )}
-      </div>
+      <StorageSearchResults
+        results={results}
+        query={query}
+        palette={palette}
+        stock={stock}
+        idPrefix={`${uid}-res`}
+        daysOf={daysOf}
+        rowProps={rowProps}
+        onOpen={onEdit}
+      />
     )
   } else if (view === 'list') {
     body = (
       <StorageListBody
         allItems={rows}
-        items={listRows}
+        items={list.listRows}
         today={today}
         palette={palette}
         stock={stock}
         idPrefix={`${uid}-lst`}
-        filtersActive={filtersActive}
-        onClearFilters={() => {
-          setCategoryFacet([])
-          setExpiryFacet([])
-        }}
+        filtersActive={list.filtersActive}
+        onClearFilters={list.clearFilters}
         sectionRef={sectionRef}
         daysOf={daysOf}
         rowProps={rowProps}
@@ -865,26 +519,7 @@ export default function StorageSheet<T extends StoredItem>({
   return (
     <PixelSheet {...sheetProps}>
       <div ref={topRef} />
-      {notice && (
-        <p
-          role={notice.kind === 'error' ? 'alert' : 'status'}
-          className="mb-1 rounded-xl border-2 px-3 py-2 text-[13px] leading-[18px] font-bold text-[color:var(--color-text)]"
-          style={{
-            borderColor: notice.kind === 'error' ? 'var(--color-expired-text)' : PIXEL_INK,
-            background: notice.kind === 'error' ? 'var(--color-expired)' : 'var(--color-surface)',
-          }}
-        >
-          {notice.text}
-          {notice.link && (
-            <>
-              {' '}
-              <Link href={notice.link.href} className="font-extrabold underline underline-offset-[3px]">
-                {notice.link.label}
-              </Link>
-            </>
-          )}
-        </p>
-      )}
+      {notice && <StorageNotice notice={notice} className="mb-1" />}
       {/* A `/chat` seed link in here (Plan dinner around these, a row's Cook
           this) opens Ask Bubbles over the kitchen, so the sheet steps aside
           first: otherwise its focus trap and Escape stay armed behind it. The
