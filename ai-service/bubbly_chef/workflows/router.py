@@ -57,6 +57,7 @@ from bubbly_chef.prompts.router import (
     MODE_BIAS_RECIPE_BROWSING_PROMPT,
     MODE_BIAS_RECIPE_PICKED_PROMPT,
 )
+from bubbly_chef.prompts.recipe import DIETARY_UNCHECKED_NOTICE, unchecked_notice
 from bubbly_chef.repository.supabase_repo import SupabaseRepository, get_repository
 from bubbly_chef.services.recipe_url_ingestor import ingest_recipe_from_url
 from bubbly_chef.workflows.chat.nodes import (
@@ -1733,11 +1734,21 @@ def _dispatch_passthrough(state: WorkflowState) -> WorkflowState:
 
 
 def _with_diet_notice(state: WorkflowState, result: WorkflowState) -> WorkflowState:
-    """`result` with the turn's `diet_change_notice` (if any) in front of its reply."""
+    """`result` with the turn's `diet_change_notice` (if any) in front of its reply.
+
+    A notice written without the saved profile ends with the "couldn't check" sentence,
+    unless the reply, which reads the profile itself, already does (issue #976).
+    """
     notice = state.get("diet_change_notice")
     if not notice:
         return result
     answer = result.get("assistant_message") or ""
+    if DIETARY_UNCHECKED_NOTICE not in answer:
+        unchecked = unchecked_notice(
+            allergies=bool(state.get("allergies_unchecked")),
+            diet=bool(state.get("diet_unchecked")),
+        )
+        notice = f"{notice} {unchecked}".rstrip()
     return {**result, "assistant_message": f"{notice}\n\n{answer}".rstrip()}
 
 
@@ -2225,6 +2236,7 @@ async def run_chat_workflow(
         envelope.suggested_action = final_state.get("suggested_action")
         envelope.metadata["brainstorm_ideas"] = final_state.get("brainstorm_ideas", [])
         envelope.metadata["allergies_unchecked"] = bool(final_state.get("allergies_unchecked"))
+        envelope.metadata["diet_unchecked"] = bool(final_state.get("diet_unchecked"))
         envelope.metadata["saved_recipe_matches"] = final_state.get("saved_recipe_matches", [])
         envelope.metadata["saved_meal_matches"] = final_state.get("saved_meal_matches", [])
         # Confirm band (#416 Q5) — surface the CONFIRM_CHOICE decision + options.
@@ -2404,6 +2416,7 @@ def _build_envelope_from_state(
     ):
         envelope.metadata["brainstorm_ideas"] = final_state.get("brainstorm_ideas", [])
         envelope.metadata["allergies_unchecked"] = bool(final_state.get("allergies_unchecked"))
+        envelope.metadata["diet_unchecked"] = bool(final_state.get("diet_unchecked"))
     if intent == Intent.SAVED_RECIPE_LOOKUP.value:
         envelope.metadata["saved_recipe_matches"] = final_state.get("saved_recipe_matches", [])
         envelope.metadata["saved_meal_matches"] = final_state.get("saved_meal_matches", [])

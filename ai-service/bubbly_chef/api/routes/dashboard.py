@@ -53,6 +53,11 @@ async def get_daily(
             "(UTC) if the client omits it."
         ),
     ),
+    season: str | None = Query(
+        default=None,
+        max_length=60,
+        description="A food in season the client wants to suggest; answered in `season_ok`",
+    ),
 ) -> DashboardDailyResponse:
     """Return today's tip and suggestion for the authenticated user.
 
@@ -66,5 +71,6 @@ async def get_daily(
         ai_manager=ai_manager,
         repo=repo,
         tz_offset_minutes=tz_offset_minutes,
+        season=season,
         ai_allowed=lambda: ai_call_allowed("dashboard", user_id),
     )

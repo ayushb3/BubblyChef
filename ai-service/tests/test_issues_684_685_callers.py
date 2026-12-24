@@ -545,7 +545,7 @@ def _main(title: str, *names: str, tags: list[str] | None = None) -> RecipeCard:
 async def test_c6_carbonara_main_sets_stored_vegetarian_aside() -> None:  # fails on main
     card = _main("Spaghetti Carbonara", "spaghetti", "pancetta")
     with patch(_FIXED_STORED, AsyncMock(return_value=["vegetarian"])):
-        constraints = await fixed_main_constraints(_meal_state(), card)
+        constraints, _ = await fixed_main_constraints(_meal_state(), card)
 
     assert "vegetarian" not in constraints["dietary"]
 
@@ -554,7 +554,7 @@ async def test_c6_carbonara_main_sets_stored_vegetarian_aside() -> None:  # fail
 async def test_c6_untagged_coconut_milk_main_keeps_stored_vegan() -> None:  # fails on main
     card = _main("Chat Curry", "chickpeas", "coconut milk")
     with patch(_FIXED_STORED, AsyncMock(return_value=["vegan"])):
-        constraints = await fixed_main_constraints(_meal_state(), card)
+        constraints, _ = await fixed_main_constraints(_meal_state(), card)
 
     assert "vegan" in constraints["dietary"]
 
@@ -563,7 +563,7 @@ async def test_c6_untagged_coconut_milk_main_keeps_stored_vegan() -> None:  # fa
 async def test_c6b_separator_mushrooms_bacon_main_sets_vegetarian_aside() -> None:
     card = _main("Pasta Bake", "pasta", "mushrooms", "bacon")
     with patch(_FIXED_STORED, AsyncMock(return_value=["vegetarian"])):
-        constraints = await fixed_main_constraints(_meal_state(), card)
+        constraints, _ = await fixed_main_constraints(_meal_state(), card)
 
     assert "vegetarian" not in constraints["dietary"]
 

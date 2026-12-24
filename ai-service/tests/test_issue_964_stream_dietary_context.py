@@ -29,7 +29,7 @@ NEVER = "NEVER include (allergy): peanut"
 UNCHECKED = "could not be checked"
 # The sentence the app adds to the reply itself.
 NOTICE = (
-    "I couldn't check your saved allergies just now, "
+    "I couldn't check your saved allergies or diet just now, "
     "so check the ingredients before you eat."
 )
 PROFILE = {

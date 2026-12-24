@@ -2,9 +2,15 @@
 
 Orchestrates: deterministic ranking (`dashboard_ranking.rank_recipes`) → one
 `AIManager` call for copy → per-user-per-local-day-per-pantry-revision-per-
-recipes-revision cache → static fallback when every AI provider is
-unavailable or generation fails. The route stays thin; everything below is
+recipes-revision-per-allergies-and-diet cache → static fallback when every AI
+provider is unavailable or generation fails. The route stays thin; everything below is
 what it calls.
+
+Saved allergies (issue #976): nothing here names one. The recipe, the pantry and the
+prompt leave them out, and the copy that comes back is checked; copy that still names
+one is replaced by a built-in tip rather than asked for again. When the allergies
+can't be read, the answer is a tip that names no food at all, with no AI call, and it
+isn't cached.
 """
 
 from __future__ import annotations
@@ -19,6 +25,7 @@ from uuid import UUID
 
 from bubbly_chef.ai.manager import AIManager, NoProviderAvailableError
 from bubbly_chef.config import settings
+from bubbly_chef.domain.allergens import allergens_named
 from bubbly_chef.domain.expiry_priority import is_expiring_within_soon_window
 from bubbly_chef.models.dashboard import (
     DashboardCopyResult,
@@ -29,7 +36,11 @@ from bubbly_chef.models.dashboard import (
 from bubbly_chef.models.pantry import PantryItem
 from bubbly_chef.prompts.dashboard import _COPY_PROMPT
 from bubbly_chef.repository.supabase_repo import SupabaseRepository
+from bubbly_chef.services.allergen_guard import card_allergens
 from bubbly_chef.services.dashboard_ranking import RankedRecipe, rank_recipes
+from bubbly_chef.services.dietary_preferences import dietary_preferences_from_profile
+from bubbly_chef.services.food_exclusions import allergy_never_block, exclusions_from_profile
+from bubbly_chef.services.suggestions_ranking import ingredient_names
 
 logger = logging.getLogger(__name__)
 
@@ -50,17 +61,19 @@ _FALLBACK_TIPS: list[tuple[str, str]] = [
     ("Green onions regrow in a glass of water.", "pantry"),
     ("Taste as you cook — adjust seasoning throughout.", "technique"),
 ]
+# The ones that name no food, for when the saved allergies can't be read.
+_FOOD_FREE_TIPS = [_FALLBACK_TIPS[0], _FALLBACK_TIPS[-1]]
 
 # ---------------------------------------------------------------------------
 # In-process cache: user_id + local date + pantry_revision + recipes_revision
-# -> response.
+# + profile_revision -> response.
 #
 # A pure per-day key would keep suggesting a recipe built around ingredients
 # the user has since used or thrown out (or a newly-saved recipe the ranking
 # has never seen), and would ignore a shop they just did. LRU-bounded like the
 # alias cache in `services/cook_matcher.py`, for the same reason: this is one
 # process, one cache, no TTL needed because a stale key is simply never looked
-# up again once the date or either revision moves on.
+# up again once the date or any revision moves on.
 #
 # `local date` uses the client's UTC offset (`tz_offset_minutes`), not the
 # server's — Railway runs UTC, so a per-day key on the server's own date would
@@ -69,7 +82,7 @@ _FALLBACK_TIPS: list[tuple[str, str]] = [
 # a review pass caught here: server bucket != browser greeting).
 # ---------------------------------------------------------------------------
 _CACHE_MAX_SIZE = 2048
-_CacheKey = tuple[str, str, str, str]
+_CacheKey = tuple[str, str, str, str, str]
 _cache: OrderedDict[_CacheKey, DashboardDailyResponse] = OrderedDict()
 
 
@@ -144,8 +157,22 @@ def _recipes_revision(recipes: list[dict[str, Any]]) -> str:
     return f"{len(recipes)}:{fingerprint}:{max_ts}"
 
 
-def _fallback_tip(now: datetime) -> DashboardTip:
-    text, category = _FALLBACK_TIPS[now.toordinal() % len(_FALLBACK_TIPS)]
+def _profile_revision(allergies: tuple[str, ...], dietary: list[str]) -> str:
+    """Cache-busting signal for "has a saved allergy or diet changed" (issue #976).
+
+    Without it a tip written before an allergy was added stays up for the day.
+    """
+    return repr((sorted(allergies), sorted(dietary)))
+
+
+def _safe_tips(allergies: tuple[str, ...]) -> list[tuple[str, str]]:
+    """The built-in tips that name none of `allergies`."""
+    safe = [tip for tip in _FALLBACK_TIPS if not allergens_named(allergies, tip[0])]
+    return safe or _FOOD_FREE_TIPS
+
+
+def _tip_of_the_day(tips: list[tuple[str, str]], now: datetime) -> DashboardTip:
+    text, category = tips[now.toordinal() % len(tips)]
     return DashboardTip(text=text, category=category)
 
 
@@ -172,7 +199,11 @@ def _safe_uuid(value: str) -> UUID | None:
         return None
 
 
-def _fallback_response(top: RankedRecipe | None, now: datetime) -> DashboardDailyResponse:
+def _fallback_response(
+    top: RankedRecipe | None, now: datetime, tips: list[tuple[str, str]] | None = None
+) -> DashboardDailyResponse:
+    """The answer without AI. `tips` are the built-in tips this user can be shown."""
+    tips = _FALLBACK_TIPS if tips is None else tips
     suggestion = None
     if top is not None:
         recipe_uuid = _safe_uuid(top.recipe_id)
@@ -185,8 +216,9 @@ def _fallback_response(top: RankedRecipe | None, now: datetime) -> DashboardDail
                 reason="fallback",
             )
     return DashboardDailyResponse(
-        tip=_fallback_tip(now),
+        tip=_tip_of_the_day(tips, now),
         suggestion=suggestion,
+        more_tips=[text for text, _ in tips],
         generated_at=now,
         source="fallback",
     )
@@ -279,12 +311,13 @@ async def _generate_ai_copy(
     top: RankedRecipe | None,
     dietary: list[str],
     pantry_items: list[PantryItem],
+    allergies: tuple[str, ...] = (),
 ) -> DashboardCopyResult:
     prompt = _COPY_PROMPT.format(
         dietary=", ".join(dietary) if dietary else "none specified",
         pantry_section=_build_pantry_section(pantry_items),
         recipe_section=_build_recipe_section(top),
-    )
+    ) + allergy_never_block(allergies)
     result = await ai_manager.complete(
         prompt=prompt,
         response_schema=DashboardCopyResult,
@@ -301,8 +334,17 @@ async def _ai_response(
     dietary: list[str],
     pantry_items: list[PantryItem],
     now: datetime,
+    allergies: tuple[str, ...] = (),
 ) -> DashboardDailyResponse:
-    copy_result = await _generate_ai_copy(ai_manager, top, dietary, pantry_items)
+    tips = _safe_tips(allergies)
+    copy_result = await _generate_ai_copy(ai_manager, top, dietary, pantry_items, allergies)
+    if named := allergens_named(
+        allergies, copy_result.tip_text, copy_result.suggestion_copy or ""
+    ):
+        # The model is not the only line of defence (#500). A built-in tip stands in, so
+        # this costs no second call.
+        logger.warning("Dashboard: AI copy named an allergen (%s), using fallback", named)
+        return _fallback_response(top, now, tips)
 
     suggestion = None
     if top is not None:
@@ -324,6 +366,7 @@ async def _ai_response(
     return DashboardDailyResponse(
         tip=DashboardTip(text=copy_result.tip_text, category=copy_result.tip_category),
         suggestion=suggestion,
+        more_tips=[text for text, _ in tips],
         generated_at=now,
         source="ai",
     )
@@ -336,9 +379,13 @@ async def get_dashboard_daily(
     repo: SupabaseRepository,
     now: datetime | None = None,
     tz_offset_minutes: int = 0,
+    season: str | None = None,
     ai_allowed: Callable[[], bool] = lambda: True,
 ) -> DashboardDailyResponse:
     """Build (or return a cached) dashboard tip + suggestion for this user.
+
+    `season` is a food the client wants to suggest itself; `season_ok` says whether it
+    may. It is answered from this call's read of the allergies, never from the cache.
 
     `tz_offset_minutes` is the client's UTC offset — minutes to ADD to UTC to
     reach local time (see the route's docstring for the exact sign
@@ -357,12 +404,23 @@ async def get_dashboard_daily(
     tip comes back once the user is under the limit.
 
     Never raises for AI unavailability — degrades to `source: "fallback"`.
-    A repository failure fetching pantry/recipes/profile does propagate;
-    those are the same reads the rest of the dashboard already depends on,
-    so there is no sensible way to render this endpoint without them.
+    A repository failure fetching pantry/recipes does propagate; those are
+    the same reads the rest of the dashboard already depends on, so there is
+    no sensible way to render this endpoint without them. A profile that can't
+    be read gives a tip that names no food (issue #976).
     """
     now = now or datetime.now(UTC)
     local_now = now + timedelta(minutes=tz_offset_minutes)
+
+    try:
+        profile = await repo.get_profile(user_id)
+    except Exception as e:  # noqa: BLE001 — an unreadable profile must not break the dashboard
+        logger.warning("Dashboard: could not read profile for %s: %s", user_id, e)
+        unchecked = _fallback_response(None, now, _FOOD_FREE_TIPS)
+        return unchecked.model_copy(update={"season_ok": None if season is None else False})
+    allergies = exclusions_from_profile(profile).allergies
+    dietary = dietary_preferences_from_profile(profile)
+    season_ok = None if season is None else not allergens_named(allergies, season)
 
     pantry_items = await repo.get_all_pantry_items(user_id)
     recipes = await repo.get_user_recipes(user_id)
@@ -372,13 +430,19 @@ async def get_dashboard_daily(
         local_now.date().isoformat(),
         _pantry_revision(pantry_items),
         _recipes_revision(recipes),
+        _profile_revision(allergies, dietary),
     )
     cached = _cache_get(cache_key)
     if cached is not None:
-        return cached
+        return cached.model_copy(update={"season_ok": season_ok})
 
+    pantry_items = [i for i in pantry_items if not allergens_named(allergies, i.name)]
     top = rank_recipes(
-        recipes,
+        [
+            r
+            for r in recipes
+            if not card_allergens(allergies, str(r.get("title") or ""), ingredient_names(r))
+        ],
         pantry_items,
         now=local_now,
         weight_expiry=settings.dashboard_weight_expiry,
@@ -388,29 +452,23 @@ async def get_dashboard_daily(
         expiry_soon_days=settings.dashboard_expiry_soon_days,
     )
 
+    tips = _safe_tips(allergies)
     if not ai_allowed():
-        return _fallback_response(top, now)
-
-    dietary: list[str] = []
-    try:
-        profile = await repo.get_profile(user_id)
-        dietary = list((profile or {}).get("dietary_preferences") or [])
-    except Exception as e:  # noqa: BLE001 — a missing profile must not break the dashboard
-        logger.warning("Dashboard: could not fetch profile for %s: %s", user_id, e)
+        return _fallback_response(top, now, tips).model_copy(update={"season_ok": season_ok})
 
     response: DashboardDailyResponse
     try:
-        response = await _ai_response(ai_manager, top, dietary, pantry_items, now)
+        response = await _ai_response(ai_manager, top, dietary, pantry_items, now, allergies)
     except NoProviderAvailableError:
         logger.info("Dashboard: no AI provider available, using fallback")
-        response = _fallback_response(top, now)
+        response = _fallback_response(top, now, tips)
     except Exception:  # noqa: BLE001 — any generation failure degrades, never errors
         # exception (not warning): anything other than NoProviderAvailableError
         # here is an unexpected failure — a real bug, not the ordinary "no
         # provider configured" case — and should leave a stack trace rather
         # than silently degrading with no trail to debug from.
         logger.exception("Dashboard: AI copy generation failed, using fallback")
-        response = _fallback_response(top, now)
+        response = _fallback_response(top, now, tips)
 
     _cache_put(cache_key, response)
-    return response
+    return response.model_copy(update={"season_ok": season_ok})

@@ -62,7 +62,7 @@ def _main(title: str, *names: str, tags: list[str] | None = None) -> RecipeCard:
 async def test_689_a_dairy_free_tag_is_inherited_under_any_spelling(tag: str) -> None:
     card = _main("Coconut Curry", "chickpeas", "coconut milk", tags=[tag])
     with patch(_FIXED_STORED, AsyncMock(return_value=[])):
-        constraints = await fixed_main_constraints(_meal_state(), card)
+        constraints, _ = await fixed_main_constraints(_meal_state(), card)
 
     assert [norm_label(d) for d in constraints["dietary"]] == ["dairy-free"]
 
@@ -71,7 +71,7 @@ async def test_689_a_dairy_free_tag_is_inherited_under_any_spelling(tag: str) ->
 async def test_689_a_non_inheritable_tag_is_still_not_inherited() -> None:
     card = _main("Quick Pasta", "pasta", tags=["Quick", "Comfort Food"])
     with patch(_FIXED_STORED, AsyncMock(return_value=[])):
-        constraints = await fixed_main_constraints(_meal_state(), card)
+        constraints, _ = await fixed_main_constraints(_meal_state(), card)
 
     assert constraints["dietary"] == []
 
@@ -83,7 +83,7 @@ async def test_689_a_stored_spelling_and_a_tag_spelling_collapse_to_one_label(
 ) -> None:
     card = _main("Coconut Curry", "chickpeas", "coconut milk", tags=["dairy-free"])
     with patch(_FIXED_STORED, AsyncMock(return_value=[stored])):
-        constraints = await fixed_main_constraints(_meal_state(), card)
+        constraints, _ = await fixed_main_constraints(_meal_state(), card)
 
     assert len(constraints["dietary"]) == 1
 

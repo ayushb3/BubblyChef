@@ -50,7 +50,19 @@ class DashboardDailyResponse(BaseModel):
 
     tip: DashboardTip
     suggestion: DashboardSuggestion | None = Field(
-        default=None, description="Null when the user has no saved recipes"
+        default=None,
+        description="Null when no saved recipe fits, or the saved allergies could not be read",
+    )
+    more_tips: list[str] = Field(
+        default_factory=list,
+        description="Built-in tips this user can be shown next: none names a saved allergen",
+    )
+    season_ok: bool | None = Field(
+        default=None,
+        description=(
+            "Whether the request's `season` food may be suggested: False when it names a "
+            "saved allergen or the allergies could not be read. Null when none was sent"
+        ),
     )
     generated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     source: Literal["ai", "fallback"]

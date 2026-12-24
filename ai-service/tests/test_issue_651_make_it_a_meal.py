@@ -859,7 +859,7 @@ class TestInheritance:
             "bubbly_chef.workflows.meal.fixed_main.get_stored_dietary_preferences",
             AsyncMock(return_value=["vegetarian"]),
         ):
-            constraints = await fixed_main_constraints(_state(None, user_id=_USER_A), card)
+            constraints, _ = await fixed_main_constraints(_state(None, user_id=_USER_A), card)
         assert "vegetarian" not in constraints["dietary"]
         assert constraints["dietary"] == ["gluten-free"]
 
@@ -870,7 +870,7 @@ class TestInheritance:
             "bubbly_chef.workflows.meal.fixed_main.get_stored_dietary_preferences",
             AsyncMock(return_value=["vegetarian"]),
         ):
-            constraints = await fixed_main_constraints(_state(None, user_id=_USER_A), card)
+            constraints, _ = await fixed_main_constraints(_state(None, user_id=_USER_A), card)
         assert constraints["dietary"] == ["vegetarian"]
 
     @pytest.mark.asyncio
@@ -880,7 +880,7 @@ class TestInheritance:
             "bubbly_chef.workflows.meal.fixed_main.get_stored_dietary_preferences",
             AsyncMock(side_effect=RuntimeError("db down")),
         ):
-            constraints = await fixed_main_constraints(_state(None), card)
+            constraints, _ = await fixed_main_constraints(_state(None), card)
         assert constraints["dietary"] == ["vegan"]
 
     def test_inheritable_diets_is_the_six_item_allow_list(self) -> None:
@@ -914,7 +914,7 @@ class TestInheritance:
             "bubbly_chef.workflows.meal.fixed_main.get_stored_dietary_preferences",
             AsyncMock(return_value=[]),
         ):
-            constraints = await fixed_main_constraints(_state(None, session=session), card)
+            constraints, _ = await fixed_main_constraints(_state(None, session=session), card)
         assert constraints["excluded_ingredients"] == ["peanuts", "shellfish"]
 
     @pytest.mark.asyncio
@@ -939,7 +939,7 @@ class TestInheritance:
             "bubbly_chef.workflows.meal.fixed_main.get_stored_dietary_preferences",
             AsyncMock(return_value=[]),
         ):
-            constraints = await fixed_main_constraints(
+            constraints, _ = await fixed_main_constraints(
                 _state(None, session=session), RecipeCard(title="Pasta")
             )
         assert constraints["use_pantry"] is expected

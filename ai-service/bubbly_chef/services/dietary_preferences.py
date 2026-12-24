@@ -11,13 +11,14 @@ stored "Vegetarian"). See `workflows/recipe/nodes.py`'s
 this rule, and `workflows/chat/nodes.py`'s `format_dietary_context` for the
 prompt-text equivalent used in plain chat.
 
-`get_stored_dietary_preferences` never raises: a profile row that is missing,
-empty, or unreachable (DB error, RLS denial, etc.) degrades to "no stored
-preferences". A caller that has to tell an unreadable profile from an empty one
-uses `read_stored_profile`, which raises.
+"Nothing saved" and "couldn't be read" are different answers (issue #976): a
+missing row, or an empty or malformed column, is `[]`, while a failed read raises.
+Callers go through `diet_or_unchecked`, which turns the failure into a flag, so a
+suggestion made without the diet can say so.
 """
 
 import logging
+from collections.abc import Awaitable
 from typing import Any
 
 from bubbly_chef.repository.supabase_repo import get_repository
@@ -40,17 +41,23 @@ def dietary_preferences_from_profile(profile: dict[str, Any] | None) -> list[str
 
 
 async def get_stored_dietary_preferences(user_id: str) -> list[str]:
-    """Return the user's saved `profiles.dietary_preferences`, or `[]`.
+    """Return the user's saved `profiles.dietary_preferences`, or `[]` for none saved.
 
-    Never raises. Any failure (missing profile, unreachable DB, malformed
-    column) is logged and treated the same as "the user has no preferences".
+    Raises if the profile can't be read; call it through `diet_or_unchecked`.
     """
     if not user_id:
         return []
-    try:
-        profile = await read_stored_profile(user_id)
-    except Exception as e:  # noqa: BLE001 — a profile lookup failure must degrade, not raise
-        logger.warning("Could not fetch dietary preferences for %s: %s", user_id, e)
-        return []
+    return dietary_preferences_from_profile(await read_stored_profile(user_id))
 
-    return dietary_preferences_from_profile(profile)
+
+async def diet_or_unchecked(read: Awaitable[list[str]]) -> tuple[list[str], bool]:
+    """`(diet, unchecked)` from a `get_stored_dietary_preferences` call. Never raises.
+
+    `unchecked` is True only when the read failed: the empty diet then means
+    unknown, not none, and what is made without it has to say so (issue #976).
+    """
+    try:
+        return await read, False
+    except Exception as e:  # noqa: BLE001 — a profile lookup failure must degrade, not raise
+        logger.warning("Could not read the saved diet: %s", e)
+        return [], True

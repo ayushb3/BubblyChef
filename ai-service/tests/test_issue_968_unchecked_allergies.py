@@ -21,7 +21,7 @@ from bubbly_chef.models.meal import (
 )
 from bubbly_chef.models.recipe import RecipeCard
 from bubbly_chef.models.suggestions import GeneratedIdea
-from bubbly_chef.prompts.recipe import DIETARY_UNCHECKED_NOTICE
+from bubbly_chef.prompts.recipe import unchecked_notice
 from bubbly_chef.services.food_exclusions import get_stored_food_exclusions
 from bubbly_chef.services.recipe_generator import AIRecipeIngredient, AIRecipeOutput
 from bubbly_chef.services.suggestions_service import clear_suggestions_cache, get_suggestions
@@ -30,6 +30,7 @@ from tests.test_issue_500_allergies import _meal_patches, _option
 from tests.test_kitchen_answers_suggestions import _item, _recipe
 
 USER = "user-968"
+NOTICE = unchecked_notice(allergies=True, diet=False)
 
 # (name, what `get_profile` does, whether the result must be flagged)
 PROFILES = [
@@ -179,7 +180,7 @@ class TestBrainstorm:
         assert envelope.metadata["brainstorm_ideas"] == ["Rice Bowl", "Fried Rice"]
         assert envelope.metadata["allergies_unchecked"] is unchecked
         # The idea cards carry the line, so the text doesn't repeat it.
-        assert DIETARY_UNCHECKED_NOTICE not in out["assistant_message"]
+        assert NOTICE not in out["assistant_message"]
 
     @CASES
     @pytest.mark.asyncio
@@ -187,7 +188,7 @@ class TestBrainstorm:
         self, row: Any, unchecked: bool
     ) -> None:
         out = await self._run(row, "You could make a rice bowl or fried rice.")
-        assert (DIETARY_UNCHECKED_NOTICE in out["assistant_message"]) is unchecked
+        assert (NOTICE in out["assistant_message"]) is unchecked
 
 
 class TestRefine:

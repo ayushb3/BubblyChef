@@ -41,7 +41,10 @@ from bubbly_chef.models.recipe import (
     build_structured_steps,
 )
 from bubbly_chef.repository.supabase_repo import get_repository
-from bubbly_chef.services.dietary_preferences import get_stored_dietary_preferences
+from bubbly_chef.services.dietary_preferences import (
+    diet_or_unchecked,
+    get_stored_dietary_preferences,
+)
 from bubbly_chef.workflows.recipe.nodes import _combine_dietary_preferences
 from bubbly_chef.workflows.state import WorkflowState
 
@@ -234,13 +237,9 @@ def _is_zero_rows_error(error: Exception) -> bool:
     return "0 rows" in text or "(or no) rows" in text or "no rows" in text
 
 
-async def stored_dietary_preferences(user_id: str) -> list[str]:
-    """The user's stored diet, or `[]`. Never raises."""
-    try:
-        return await get_stored_dietary_preferences(user_id)
-    except Exception as e:  # noqa: BLE001 -- must degrade to "no stored diet", never raise
-        logger.warning("meal fixed main: stored dietary preferences unreadable: %s", e)
-        return []
+async def stored_dietary_preferences(user_id: str) -> tuple[list[str], bool]:
+    """`(the user's stored diet, whether its read failed)`. Never raises."""
+    return await diet_or_unchecked(get_stored_dietary_preferences(user_id))
 
 
 async def _read_saved_recipe(
@@ -374,8 +373,10 @@ def _constraints_from(container: object) -> dict[str, Any]:
     return container if isinstance(container, dict) else {}
 
 
-async def fixed_main_constraints(state: WorkflowState, card: RecipeCard) -> dict[str, Any]:
-    """The fresh fixed-main turn's `recipe_constraints`, with no model call.
+async def fixed_main_constraints(
+    state: WorkflowState, card: RecipeCard
+) -> tuple[dict[str, Any], bool]:
+    """The fresh fixed-main turn's `(recipe_constraints, diet_unchecked)`, with no model call.
 
     - `dietary`: the user's stored diet combined with the main's own diet tags
       (only `INHERITABLE_DIETS`), with a stored diet the main contradicts set
@@ -386,13 +387,14 @@ async def fixed_main_constraints(state: WorkflowState, card: RecipeCard) -> dict
       session's and the retained meal's lists.
     - `use_pantry`: False wins across the session's constraints and the
       retained meal's; else True if either says True; else unset.
-    Never raises: a failed stored-preference read counts as no stored diet.
+    Never raises: a failed stored-preference read counts as no stored diet and
+    sets `diet_unchecked` (issue #976).
     """
     # Lazy: nodes.py imports this module, so a top-level import would be a cycle.
     from bubbly_chef.workflows.meal.nodes import _case_insensitive_union
 
     user_id = state.get("user_id") or ""
-    stored = await stored_dietary_preferences(user_id)
+    stored, diet_unchecked = await stored_dietary_preferences(user_id)
 
     inherited = [t for t in card.dietary_tags if norm_label(t) in INHERITABLE_DIETS]
     dietary = _combine_dietary_preferences(
@@ -434,13 +436,14 @@ async def fixed_main_constraints(state: WorkflowState, card: RecipeCard) -> dict
     else:
         use_pantry = None
 
-    return RecipeConstraints(
+    constraints = RecipeConstraints(
         dietary=dietary,
         servings=servings,
         meal_type=meal_type if meal_type in ("breakfast", "lunch", "dinner") else None,
         excluded_ingredients=excluded,
         use_pantry=use_pantry,
-    ).model_dump()
+    )
+    return constraints.model_dump(), diet_unchecked
 
 
 def fixed_main_outline(card: RecipeCard) -> MealDishOutline:

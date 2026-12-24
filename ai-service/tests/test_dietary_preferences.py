@@ -3,7 +3,7 @@ recipe generation and chat, not just save into a void.
 
 Covers:
 - `get_stored_dietary_preferences`: happy path, missing profile, empty list,
-  malformed column, unreachable DB (degrades, never raises), empty user_id.
+  malformed column, unreachable DB (flagged as unchecked, #976), empty user_id.
 - `extract_recipe_constraints` (recipe grounding): a stored preference
   COMBINES with whatever the message (or an inherited session constraint)
   asks for, rather than being replaced by it. A stricter requested/inherited
@@ -24,7 +24,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from bubbly_chef.models.recipe import RecipeConstraints
-from bubbly_chef.services.dietary_preferences import get_stored_dietary_preferences
+from bubbly_chef.services.dietary_preferences import (
+    diet_or_unchecked,
+    get_stored_dietary_preferences,
+)
 from bubbly_chef.workflows.chat.nodes import format_dietary_context
 from bubbly_chef.workflows.recipe.nodes import extract_recipe_constraints
 
@@ -103,25 +106,25 @@ async def test_malformed_column_degrades_to_empty() -> None:
 
 
 @pytest.mark.asyncio
-async def test_unreachable_db_degrades_never_raises() -> None:
+async def test_unreachable_db_is_unchecked_not_none_saved() -> None:
     with patch(
         "bubbly_chef.services.dietary_preferences.get_repository",
         AsyncMock(side_effect=ConnectionError("db unreachable")),
     ):
-        result = await get_stored_dietary_preferences("user-123")
-    assert result == []
+        result = await diet_or_unchecked(get_stored_dietary_preferences("user-123"))
+    assert result == ([], True)
 
 
 @pytest.mark.asyncio
-async def test_get_profile_raising_degrades_never_raises() -> None:
+async def test_get_profile_raising_is_unchecked_not_none_saved() -> None:
     repo = MagicMock()
     repo.get_profile = AsyncMock(side_effect=RuntimeError("boom"))
     with patch(
         "bubbly_chef.services.dietary_preferences.get_repository",
         AsyncMock(return_value=repo),
     ):
-        result = await get_stored_dietary_preferences("user-123")
-    assert result == []
+        result = await diet_or_unchecked(get_stored_dietary_preferences("user-123"))
+    assert result == ([], True)
 
 
 @pytest.mark.asyncio

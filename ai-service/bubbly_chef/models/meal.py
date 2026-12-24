@@ -71,11 +71,16 @@ class MealConstraintsEcho(BaseModel):
     `recipe_constraints` is the full `RecipeConstraints` extraction, echoed
     so a later regeneration (e.g. swapping a side, a later ticket) doesn't
     need to re-extract it.
+
+    `diet_unchecked` (issue #976) says the saved diet could not be read when
+    `recipe_constraints` was built, so its `dietary` may be missing one. It is kept
+    with the meal, so a side swapped later knows to read the diet again.
     """
 
     kitchen_limits: list[str] = Field(default_factory=list)
     exclusive_tags: list[str] = Field(default_factory=list)
     recipe_constraints: dict[str, Any] = Field(default_factory=dict)
+    diet_unchecked: bool = False
 
 
 class MealOption(BaseModel):
@@ -117,6 +122,8 @@ class MealOptionsProposal(BaseModel):
     fixed_main: MealFixedMainEcho | None = None
     # The saved allergies could not be read for these options (issue #968).
     allergies_unchecked: bool = False
+    # Likewise the saved diet (issue #976).
+    diet_unchecked: bool = False
 
 
 # ---------------------------------------------------------------------------
@@ -152,6 +159,8 @@ class MealProposal(BaseModel):
     meal_ref: str = Field(default_factory=lambda: uuid4().hex)
     # The saved allergies could not be read for these dishes (issue #968).
     allergies_unchecked: bool = False
+    # Likewise the saved diet (issue #976).
+    diet_unchecked: bool = False
 
 
 # ---------------------------------------------------------------------------

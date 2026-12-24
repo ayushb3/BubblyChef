@@ -196,6 +196,7 @@ async def refine_recipe(
             allergies=list(decision.allergies),
         )
         result.recipe.allergies_unchecked = decision.allergies_unchecked
+        result.recipe.diet_unchecked = decision.diet_unchecked
 
         # The generator never emits tags. Carry the saved recipe's own onto the
         # refined card (minus any the tweak set aside) so the library's next

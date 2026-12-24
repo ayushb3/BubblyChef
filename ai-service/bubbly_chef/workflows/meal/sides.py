@@ -49,6 +49,10 @@ from bubbly_chef.services.allergen_guard import (
     generate_allergen_safe,
 )
 from bubbly_chef.services.concurrent_reads import concurrent_reads
+from bubbly_chef.services.dietary_preferences import (
+    diet_or_unchecked,
+    get_stored_dietary_preferences,
+)
 from bubbly_chef.services.expiry_priority import get_stored_expiry_priority
 from bubbly_chef.services.food_exclusions import allergy_never_block, get_stored_food_exclusions
 from bubbly_chef.workflows.meal.nodes import (
@@ -57,6 +61,7 @@ from bubbly_chef.workflows.meal.nodes import (
     _pantry_items_for_matching,
     _score_items_for_dish_prompt,
 )
+from bubbly_chef.workflows.recipe.exclusions import union_case_insensitive
 from bubbly_chef.workflows.recipe.nodes import is_pantry_grounded
 
 logger = logging.getLogger(__name__)
@@ -163,6 +168,36 @@ async def _load_meal(user_id: str, meal_id: str, repo: SupabaseRepository) -> _L
     )
 
 
+class UncheckedReads(NamedTuple):
+    """Which saved settings could not be read for a result (issues #968, #976)."""
+
+    allergies: bool
+    diet: bool
+
+
+async def _with_saved_diet(user_id: str, echo: MealConstraintsEcho) -> MealConstraintsEcho:
+    """A meal's constraints, with the saved diet added when they were made without it.
+
+    A meal normally keeps the diet it was made with, so this only reads the profile
+    for a meal whose own read failed (`diet_unchecked`). It stays flagged while the
+    read keeps failing (issue #976).
+    """
+    if not echo.diet_unchecked:
+        return echo
+    stored, unchecked = await diet_or_unchecked(get_stored_dietary_preferences(user_id))
+    if unchecked:
+        return echo
+    dietary = union_case_insensitive(
+        list(echo.recipe_constraints.get("dietary") or []), stored
+    )
+    return echo.model_copy(
+        update={
+            "recipe_constraints": {**echo.recipe_constraints, "dietary": dietary},
+            "diet_unchecked": False,
+        }
+    )
+
+
 def _constraints_json(constraints_echo: MealConstraintsEcho) -> str:
     return json.dumps(
         {
@@ -224,7 +259,7 @@ async def generate_side_alternatives(
     position: int | None,
     repo: SupabaseRepository,
     ai_manager: AIManager,
-) -> tuple[list[MealDishOutline], bool]:
+) -> tuple[list[MealDishOutline], UncheckedReads]:
     """1-3 alternative sides for one slot in an existing meal.
 
     `position` is the side being replaced (1 or 2), or `None` when adding a
@@ -237,8 +272,8 @@ async def generate_side_alternatives(
     backstop: it excludes every current dish, including the one being
     replaced, regardless of whether the model honors `avoid_line`.
 
-    Returns `(alternatives, allergies_unchecked)`; the flag is True when the
-    saved allergies could not be read (issue #968).
+    Returns `(alternatives, unchecked)`: which of the saved allergies (issue #968)
+    and diet (issue #976) could not be read.
     """
     # The meal and the profile's allergies don't depend on each other (issue #888).
     # Read from the profile on every call (#500), never from the meal's stored echo.
@@ -256,7 +291,7 @@ async def generate_side_alternatives(
     replaced_dish = next((d for d in loaded.dishes if d["position"] == position), None)
     current_titles = [_dish_title(d) for d in loaded.dishes if _dish_title(d)]
 
-    constraints_echo = loaded.constraints_echo
+    constraints_echo = await _with_saved_diet(user_id, loaded.constraints_echo)
     allergies = list(exclusions.allergies)
     pantry_grounded, scored_items, expiry_priority = await _pantry_grounding(
         user_id, constraints_echo, allergies
@@ -358,7 +393,7 @@ async def generate_side_alternatives(
             "invalid_output", "The model didn't return any valid alternative sides."
         )
 
-    return valid, not exclusions.checked
+    return valid, UncheckedReads(not exclusions.checked, constraints_echo.diet_unchecked)
 
 
 # ---------------------------------------------------------------------------
@@ -401,8 +436,9 @@ async def expand_meal_dish(
     )
 
     allergies = list(exclusions.allergies)
+    constraints_echo = await _with_saved_diet(user_id, loaded.constraints_echo)
     pantry_grounded, scored_items, expiry_priority = await _pantry_grounding(
-        user_id, loaded.constraints_echo, allergies
+        user_id, constraints_echo, allergies
     )
 
     try:
@@ -411,13 +447,14 @@ async def expand_meal_dish(
             outline,
             option,
             loaded.servings,
-            loaded.constraints_echo,
+            constraints_echo,
             scored_items,
             pantry_grounded,
             allergies,
             expiry_priority,
         )
         recipe.allergies_unchecked = not exclusions.checked
+        recipe.diet_unchecked = constraints_echo.diet_unchecked
         return recipe
     except AllergenViolation as e:
         raise MealGenerationUnavailableError(

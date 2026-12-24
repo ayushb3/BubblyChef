@@ -90,11 +90,24 @@ DIETARY_UNCHECKED_TEMPLATE = (
     "tells them about this itself, so you don't need to."
 )
 
-# What the app adds to a chat reply written without the saved profile (#964).
-DIETARY_UNCHECKED_NOTICE = (
-    "I couldn't check your saved allergies just now, "
-    "so check the ingredients before you eat."
-)
+
+def unchecked_notice(*, allergies: bool, diet: bool) -> str:
+    """The app's one sentence for a reply made without the saved allergies, diet or both.
+
+    Names only what couldn't be read; empty when both could (#964, #976). Keep the
+    wording in step with `AllergyUncheckedNote.tsx`.
+    """
+    missing = " or ".join(
+        name for name, unread in (("allergies", allergies), ("diet", diet)) if unread
+    )
+    if not missing:
+        return ""
+    return f"I couldn't check your saved {missing} just now, so check the ingredients before you eat."
+
+
+# What the app adds to a chat reply written without the saved profile (#964): one row
+# holds both the allergies and the diet, so both are unknown.
+DIETARY_UNCHECKED_NOTICE = unchecked_notice(allergies=True, diet=True)
 
 # Profile dislikes (issue #500). A preference: the user's message can override it.
 DISLIKES_TEMPLATE = (

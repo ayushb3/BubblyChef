@@ -72,6 +72,8 @@ class SideAlternativesResponse(BaseModel):
     alternatives: list[MealDishOutline]
     # The saved allergies could not be read for these sides (issue #968).
     allergies_unchecked: bool = False
+    # Likewise the saved diet (issue #976).
+    diet_unchecked: bool = False
 
 
 class ExpandDishRequest(BaseModel):
@@ -130,7 +132,11 @@ async def side_alternatives(
     except MealGenerationUnavailableError as e:
         raise _http_error(e) from e
 
-    return SideAlternativesResponse(alternatives=alternatives, allergies_unchecked=unchecked)
+    return SideAlternativesResponse(
+        alternatives=alternatives,
+        allergies_unchecked=unchecked.allergies,
+        diet_unchecked=unchecked.diet,
+    )
 
 
 @router.post(

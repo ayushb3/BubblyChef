@@ -47,12 +47,12 @@ from bubbly_chef.prompts.recipe import (
     _MODE_SYSTEM_PROMPTS,
     _RECIPE_MODE_PANTRY_LINE,
     BRAINSTORM_SYSTEM_PROMPT_NO_PANTRY,
-    DIETARY_UNCHECKED_NOTICE,
     REMEMBERED_DIETS_CHAT_PREFIX,
     REMEMBERED_DIETS_PROFILE_PREFIX,
     brainstorm_system_prompt,
     expiring_context_label,
     grounded_recipe_system_prompt,
+    unchecked_notice,
 )
 
 # Re-exported for callers that import these off this module (e.g.
@@ -73,7 +73,10 @@ from bubbly_chef.services.allergen_guard import (
     card_allergens,
     generate_allergen_safe,
 )
-from bubbly_chef.services.dietary_preferences import get_stored_dietary_preferences
+from bubbly_chef.services.dietary_preferences import (
+    diet_or_unchecked,
+    get_stored_dietary_preferences,
+)
 from bubbly_chef.services.expiry_priority import get_stored_expiry_priority
 from bubbly_chef.services.food_exclusions import (
     allergy_never_block,
@@ -1088,8 +1091,9 @@ class RefineDiet(NamedTuple):
     # The profile allergies (#500): always sent, never set aside by a tweak, and what
     # the caller's post-generation guard enforces.
     allergies: tuple[str, ...] = ()
-    # The profile read behind `allergies` failed (issue #968).
+    # The profile read behind `allergies` failed (issue #968), or the diet's (issue #976).
     allergies_unchecked: bool = False
+    diet_unchecked: bool = False
 
 
 async def refine_dietary_constraints(
@@ -1127,7 +1131,7 @@ async def refine_dietary_constraints(
     with empty keys omitted; the other fields say what to add to, or remove
     from, the refined card's carried lists.
     """
-    stored = await get_stored_dietary_preferences(user_id)
+    stored, diet_unchecked = await diet_or_unchecked(get_stored_dietary_preferences(user_id))
     food_exclusions = await get_stored_food_exclusions(user_id)
     prior = prior or {}
     labels = _dedupe_labels([*stored, *(prior.get("dietary") or [])])
@@ -1224,6 +1228,7 @@ async def refine_dietary_constraints(
         exclusions_restored,
         food_exclusions.allergies,
         not food_exclusions.checked,
+        diet_unchecked,
     )
 
 
@@ -1322,10 +1327,13 @@ async def apply_diet_change(state: WorkflowState) -> WorkflowState:
     input_text = state.get("input_text", "")
     prior = _prior_constraints_from_state(state)
     session_held = list((prior or {}).get("dietary") or [])
-    stored_dietary = await get_stored_dietary_preferences(state.get("user_id") or "")
+    stored_dietary, diet_unchecked = await diet_or_unchecked(
+        get_stored_dietary_preferences(state.get("user_id") or "")
+    )
     # Profile allergies (#500) are not a diet chat can drop: a removal of "nut-free"
     # while the profile says peanut is answered "kept", never applied.
-    allergies = list((await get_stored_food_exclusions(state.get("user_id") or "")).allergies)
+    food_exclusions = await get_stored_food_exclusions(state.get("user_id") or "")
+    allergies = list(food_exclusions.allergies)
     if not session_held and not stored_dietary and not allergies:
         # Nothing remembered anywhere, so there is nothing a removal could clear.
         return state
@@ -1356,6 +1364,9 @@ async def apply_diet_change(state: WorkflowState) -> WorkflowState:
         **state,
         "diet_change_applied": True,
         "diet_change_notice": diet_change_reply(outcome),
+        # The profile may still hold what the reply calls dropped (issue #976).
+        "allergies_unchecked": not food_exclusions.checked,
+        "diet_unchecked": diet_unchecked,
     }
     if outcome.dropped:
         update["diet_change_constraints"] = {
@@ -1381,7 +1392,9 @@ async def extract_recipe_constraints(state: WorkflowState) -> WorkflowState:
     # below.
     prior = _prior_constraints_from_state(state)
     session_held = list((prior or {}).get("dietary") or [])
-    stored_dietary = await get_stored_dietary_preferences(state.get("user_id") or "")
+    stored_dietary, diet_unchecked = await diet_or_unchecked(
+        get_stored_dietary_preferences(state.get("user_id") or "")
+    )
 
     constraints = await _extract_constraints(input_text, session_held, stored_dietary)
     # The structured "I no longer follow this diet" (#687). Taken off here so it is a
@@ -1506,6 +1519,7 @@ async def extract_recipe_constraints(state: WorkflowState) -> WorkflowState:
         # entries came from the profile (`constraints_to_persist` leaves them out).
         "profile_allergies": applied.allergies,
         "allergies_unchecked": not food_exclusions.checked,
+        "diet_unchecked": diet_unchecked,
         "dislikes_set_aside": applied.dislikes_set_aside,
         "profile_excluded": applied.profile_excluded,
         # Per-turn markers, never persisted (#544, #685): research_recipe reads
@@ -1824,8 +1838,10 @@ async def brainstorm_recipe_ideas(state: WorkflowState) -> WorkflowState:
     # Extract recipe names from bold text for state
     ideas = re.findall(r"\*\*(.+?)\*\*", response_text)
     # The idea cards carry the warning. A reply with none has to say it itself (#968).
-    if unchecked and not ideas and ai_failure is None:
-        response_text = f"{response_text}\n\n{DIETARY_UNCHECKED_NOTICE}"
+    diet_unchecked = bool(state.get("diet_unchecked"))
+    notice = unchecked_notice(allergies=unchecked, diet=diet_unchecked)
+    if notice and not ideas and ai_failure is None:
+        response_text = f"{response_text}\n\n{notice}"
 
     result: WorkflowState = {
         **state,
@@ -1833,6 +1849,7 @@ async def brainstorm_recipe_ideas(state: WorkflowState) -> WorkflowState:
         "assistant_message": response_text,
         "brainstorm_ideas": ideas,
         "allergies_unchecked": unchecked,
+        "diet_unchecked": diet_unchecked,
         "next_action": NextAction.PICK_RECIPE.value,
         "proposal": None,
         "requires_review": False,
@@ -1872,7 +1889,9 @@ async def research_recipe(state: WorkflowState) -> WorkflowState:
 
     # The stored diet, read once: it drives the diet below and the card's
     # `diets_set_aside` (#544).
-    stored_dietary = await get_stored_dietary_preferences(state.get("user_id") or "")
+    stored_dietary, diet_unchecked = await diet_or_unchecked(
+        get_stored_dietary_preferences(state.get("user_id") or "")
+    )
 
     if not state.get("constraints_extracted"):
         # A brainstorm pick (or the defensive case): extract did not run this
@@ -1947,6 +1966,12 @@ async def research_recipe(state: WorkflowState) -> WorkflowState:
         # extract already folded the profile in and left these in state.
         profile_allergies = list(state.get("profile_allergies") or [])
         unchecked = bool(state.get("allergies_unchecked"))
+        diet_unchecked = bool(state.get("diet_unchecked"))
+        if diet_unchecked:
+            # Extract built the constraints without the saved diet, so a label this
+            # read finds was never set aside: recording it would make every later
+            # refine skip it (issue #976).
+            stored_dietary = []
         dislikes_set_aside = list(state.get("dislikes_set_aside") or [])
         profile_excluded = list(state.get("profile_excluded") or [])
         # The direct path -- extract already combined the stored diet with this
@@ -1971,6 +1996,7 @@ async def research_recipe(state: WorkflowState) -> WorkflowState:
         "stored_dietary": stored_dietary,
         "profile_allergies": profile_allergies,
         "allergies_unchecked": unchecked,
+        "diet_unchecked": diet_unchecked,
         "dislikes_set_aside": dislikes_set_aside,
         "profile_excluded": profile_excluded,
         # Read here on the pick path (extract didn't run) so the card sees the level (#502).
@@ -2182,6 +2208,7 @@ async def generate_grounded_recipe(state: WorkflowState) -> WorkflowState:
         diets_set_aside=list(state.get("dietary_set_aside") or []),
         exclusions_set_aside=list(state.get("dislikes_set_aside") or []),
         allergies_unchecked=unchecked,
+        diet_unchecked=bool(state.get("diet_unchecked")),
     )
     logger.info(
         "Recipe card generated",
@@ -2391,6 +2418,7 @@ async def refine_recipe_node(state: WorkflowState) -> WorkflowState:
         update={
             "id": previous_recipe.id,
             "allergies_unchecked": decision.allergies_unchecked,
+            "diet_unchecked": decision.diet_unchecked,
             "diets_set_aside": _without_labels(
                 _dedupe_labels([*previous_recipe.diets_set_aside, *decision.diets_set_aside_now]),
                 decision.diets_restored,

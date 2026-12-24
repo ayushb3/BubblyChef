@@ -106,8 +106,10 @@ def allergen_refusal_message(allergens: list[str], what: str) -> str:
     )
 
 
-def allergen_card_warning(allergens: list[str]) -> str:
+def allergen_card_warning(allergens: list[str], what: str = "This recipe") -> str:
     """One line for a card that still carries an allergen the user put there.
+
+    `what` names the dish when it isn't the only one on the card (a meal's main).
 
     A refine of the user's own saved recipe keeps its ingredients as the user made
     them (#500): the guard only rejects what the refine would ADD, so an allergen
@@ -117,7 +119,7 @@ def allergen_card_warning(allergens: list[str]) -> str:
         return ""
     listed = ", ".join(allergens)
     return (
-        f"This recipe contains {listed}, which "
+        f"{what} contains {listed}, which "
         f"{'is' if len(allergens) == 1 else 'are'} on your allergy list."
     )
 

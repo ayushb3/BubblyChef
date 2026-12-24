@@ -93,6 +93,7 @@ from bubbly_chef.prompts.recipe import expiring_context_label
 from bubbly_chef.repository.supabase_repo import get_repository
 from bubbly_chef.services.allergen_guard import (
     AllergenViolation,
+    allergen_card_warning,
     allergen_refusal_message,
     card_allergens,
     generate_allergen_safe,
@@ -845,6 +846,18 @@ def option_allergens(option: Any, allergies: list[str], *, skip_main: bool = Fal
     return [a for a in allergies if a in title_hits or a in dish_hits]
 
 
+def _fixed_main_allergy_warning(card: RecipeCard, allergies: list[str]) -> str:
+    """A sentence for a fixed main that names a saved allergen, or "" (issue #976).
+
+    The main is checked again here because the allergies may not have been readable when
+    the recipe was made. As in a refine of the user's own recipe, the dish is kept and
+    the allergen named (`allergen_card_warning`); it is never swapped out.
+    """
+    carried = card_allergens(allergies, card.title, [i.name for i in card.ingredients])
+    warning = allergen_card_warning(carried, card.title)
+    return f" {warning}" if warning else ""
+
+
 def _unknown_option_state(state: WorkflowState, option_id: Any) -> WorkflowState:
     """`context.meal_option_id` didn't resolve against the retained options."""
     logger.info("meal_pick_stage: unresolved option id=%r", option_id)
@@ -1029,8 +1042,12 @@ async def meal_options_stage(state: WorkflowState) -> WorkflowState:
     if fixed_resolved is not None and fresh_fixed:
         # No extraction call: extraction over "Make Lemon Butter Pasta into a
         # meal" would turn the dish title into must_use_ingredients.
-        constraints = await fixed_main_constraints(state, fixed_resolved.card)
-        constraints_state: WorkflowState = {**state, "recipe_constraints": constraints}
+        constraints, diet_unchecked = await fixed_main_constraints(state, fixed_resolved.card)
+        constraints_state: WorkflowState = {
+            **state,
+            "recipe_constraints": constraints,
+            "diet_unchecked": diet_unchecked,
+        }
     elif retained_state is not None:
         retained_constraints = retained_state.constraints.recipe_constraints
         # Pointing session.metadata.recipe_constraints at the retained meal's
@@ -1066,7 +1083,7 @@ async def meal_options_stage(state: WorkflowState) -> WorkflowState:
                 fixed_resolved.card,
                 carried=[
                     *(retained_constraints.get("dietary") or []),
-                    *await stored_dietary_preferences(user_id),
+                    *(await stored_dietary_preferences(user_id))[0],
                 ],
                 input_text=input_text,
             )
@@ -1346,6 +1363,7 @@ async def meal_options_stage(state: WorkflowState) -> WorkflowState:
         kitchen_limits=kitchen_limit_phrases,
         exclusive_tags=exclusive_tags,
         recipe_constraints=constraints,
+        diet_unchecked=bool(constraints_state.get("diet_unchecked")),
     )
     fixed_echo: MealFixedMainEcho | None = None
     assistant_message = {
@@ -1368,9 +1386,11 @@ async def meal_options_stage(state: WorkflowState) -> WorkflowState:
             recipe_id=fixed_resolved.linked_recipe_id, title=outline.name
         )
         assistant_message = f"Here's how I'd make {outline.name} a meal — pick your sides!"
+        assistant_message += _fixed_main_allergy_warning(fixed_resolved.card, allergies)
     proposal = MealOptionsProposal(
         options=options, servings=servings, constraints=constraints_echo, fixed_main=fixed_echo,
         allergies_unchecked=not stored_exclusions.checked,
+        diet_unchecked=constraints_echo.diet_unchecked,
     )
     session_state = MealPlanSessionState(
         options=options,
@@ -1687,6 +1707,7 @@ async def meal_pick_stage(state: WorkflowState) -> WorkflowState:
     ):
         recipe_card = _recipe_card_from_llm_result(llm_result, servings)
         recipe_card.allergies_unchecked = not exclusions.checked
+        recipe_card.diet_unchecked = constraints_echo.diet_unchecked
         meal_dishes.append(MealDish(role=dish_outline.role, position=position, recipe=recipe_card))
         dish_titles.append(recipe_card.title)
         if pantry_grounded:
@@ -1708,6 +1729,8 @@ async def meal_pick_stage(state: WorkflowState) -> WorkflowState:
         dishes=meal_dishes,
         missing_ingredients=missing,
         allergies_unchecked=not exclusions.checked,
+        # The diet is the one read with the options, so its flag comes with them.
+        diet_unchecked=constraints_echo.diet_unchecked,
     )
 
     # Names the dishes so the meal-ready pills have something concrete to
@@ -1725,6 +1748,8 @@ async def meal_pick_stage(state: WorkflowState) -> WorkflowState:
         if side_titles
         else f"Here's your {named}!"
     )
+    if fixed_resolved is not None:
+        assistant_message += _fixed_main_allergy_warning(fixed_resolved.card, allergies)
 
     return {
         **state,

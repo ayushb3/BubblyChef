@@ -316,6 +316,13 @@ class RecipeCard(BaseModel):
             "never saved to the recipes table"
         ),
     )
+    diet_unchecked: bool = Field(
+        default=False,
+        description=(
+            "The saved diet could not be read when this card was made (issue #976); "
+            "never saved to the recipes table"
+        ),
+    )
 
     # Source metadata
     source_type: str = Field(
