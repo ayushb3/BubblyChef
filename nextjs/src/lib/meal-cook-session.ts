@@ -16,7 +16,7 @@
  *
  * `ingredient_amendments` (issue #654) holds one amendment slot per dish,
  * keyed by dish id (= recipe id). `withDishAmendment` (PR B) is the only
- * writer — the mid-cook Ask Bubbles overlay applies a proposal through it —
+ * writer — the mid-cook CookStepHelp applies a proposal through it —
  * and `readDishAmendment` (PR A) is the only reader, validating the shape.
  * A session with no amendments yet still has `{}`, so a pre-PR-B (#653)
  * session restores unchanged.

@@ -3,7 +3,7 @@
 /**
  * PixelPanel: the pixel-framed card (signature component #1, issue #742).
  *
- * Drawn to the Signature "Panel" board: a 3 px text-colour ("ink") border with
+ * Drawn to the Signature "Panel" board: a 3 px outline ("ink") border with
  * 4 px stepped corners, a surface fill, 16 px padding and a hard 4 px offset
  * shadow in the theme's `primary-dark`. Every colour is a theme CSS variable,
  * so switching the kitchen theme recolours the whole frame.
@@ -32,8 +32,8 @@ import {
 import { motion } from 'framer-motion'
 import { useMotionConfig } from '@/lib/motion'
 
-/** Ink: the frame, the ring and the sheet edge all use the text colour. */
-export const PIXEL_INK = 'var(--color-text)'
+/** The pixel frame and sheet edge: ink in light, a dark line in dark (#920). */
+export const PIXEL_INK = 'var(--color-outline)'
 
 /** The hard offset shadow of a panel (4 px, theme `primary-dark`). */
 export const PIXEL_SHADOW = 'drop-shadow(4px 4px 0 var(--color-primary-dark))'
@@ -163,7 +163,8 @@ export default function PixelPanel<T extends Tag = 'div'>({
           className: 'pointer-events-none absolute opacity-0 group-focus-visible:opacity-100',
           style: {
             inset: -6,
-            background: PIXEL_INK,
+            // Focus has to stay visible on a dark page, so the ring is not the outline.
+            background: 'var(--color-text)',
             clipPath: RING_CLIP,
           },
         })

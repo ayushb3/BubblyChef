@@ -47,7 +47,7 @@ describe('TimerDock signature look (issue #745)', () => {
     render(<TimerDock />)
     const badge = screen.getByTestId('timer-badge-t1')
     expect(badge.className).toContain('bg-[var(--color-primary)]')
-    expect(badge.className).toContain('text-[color:var(--color-text)]')
+    expect(badge.className).toContain('text-[color:var(--color-on-fill)]')
     expect(badge.innerHTML).not.toMatch(/#fff|text-white|color: ?white/i)
   })
 

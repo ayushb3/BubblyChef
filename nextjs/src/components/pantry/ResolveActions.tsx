@@ -115,7 +115,7 @@ export default function ResolveActions({
   const icon = `${base} inline-flex items-center justify-center text-lg leading-none`
   const text = `${base} text-xs font-semibold`
   const pill =
-    'rounded-full border-2 border-[var(--color-text)] font-extrabold shadow-[0_2px_0_var(--color-text)] active:translate-y-px'
+    'rounded-full border-2 border-[var(--color-outline)] font-extrabold shadow-[0_2px_0_var(--color-outline)] active:translate-y-px'
   const hairline = 'border-l border-[var(--color-border)]'
 
   const rowClass = pills ? 'flex gap-2 px-2 pt-1 pb-2' : 'border-t border-[var(--color-border)] flex'
@@ -164,7 +164,7 @@ export default function ResolveActions({
             onChange={(e) => setCustom(e.target.value)}
             aria-label={unitWords ? `Amount used, in ${unitWords}` : 'Amount used'}
             placeholder={unitWords || 'Amount'}
-            className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-sm text-[var(--color-text)]"
+            className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-surface)] px-3 text-sm text-[var(--color-text)]"
           />
           <button type="submit" disabled={pending || !valid} className={`${stepKey} flex-none px-4`}>
             Use
@@ -254,7 +254,7 @@ export default function ResolveActions({
           href={cookHref}
           aria-label={`Cook something with ${itemName}`}
           title="Cook this"
-          className={`${icon} text-[var(--color-text)] bg-[var(--color-primary)] ${FOCUS} ${
+          className={`${icon} text-[var(--color-on-fill)] bg-[var(--color-primary)] ${FOCUS} ${
             pills ? pill : 'hover:brightness-95'
           }`}
         >
@@ -270,7 +270,7 @@ export default function ResolveActions({
           onClick={onAddToList}
           aria-label={`Add ${itemName} to grocery list`}
           title="Add to list"
-          className={`${icon} text-[var(--color-text)] bg-[var(--color-accent)] ${FOCUS} ${
+          className={`${icon} text-[var(--color-on-fill)] bg-[var(--color-accent)] ${FOCUS} ${
             pills ? pill : `hover:brightness-95 ${cookHref ? hairline : ''}`
           }`}
         >

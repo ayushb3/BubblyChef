@@ -60,14 +60,14 @@ export default function ConfirmBand({
               : 'cursor-pointer hover:brightness-97 active:brightness-90',
           ].join(' ')}
         >
-          <div className="bg-[var(--color-accent)]/55 px-4 py-2.5 flex items-center justify-between gap-3">
-            <h4 className="text-[var(--color-text)] font-bold text-sm leading-snug flex-1">
+          <div className="bg-[var(--color-accent-band)] px-4 py-2.5 flex items-center justify-between gap-3">
+            <h4 className="text-[color:var(--color-on-fill)] font-bold text-sm leading-snug flex-1">
               {option.label}
             </h4>
             {!disabled && (
               <span
                 aria-hidden
-                className="text-[var(--color-text)] text-xs font-semibold flex-shrink-0"
+                className="text-[color:var(--color-on-fill)] text-xs font-semibold flex-shrink-0"
               >
                 Tap →
               </span>

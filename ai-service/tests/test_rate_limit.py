@@ -98,6 +98,7 @@ def test_exactly_these_routes_are_limited() -> None:
         "/v1/chat",
         "/v1/chat/stream",
         "/v1/import",
+        "/v1/import/preview",
         "/v1/ingest",
         "/v1/meals/expand-dish",
         "/v1/meals/side-alternatives",

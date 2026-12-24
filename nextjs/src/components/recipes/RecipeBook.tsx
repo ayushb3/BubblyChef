@@ -68,9 +68,7 @@ export default function RecipeBook({
   const [resumeStep, setResumeStep] = useState<number | null>(null)
   const resumeCheckedRef = useRef(false)
   // Set when the cook-along's deduction lands. The list refresh (`onMutate`)
-  // waits for the cook-along to close: the loader shows its loading state while
-  // it refetches, which unmounts this book and would drop the cook-along before
-  // its feedback step.
+  // waits for the cook-along to close.
   const cookedInAlongRef = useRef(false)
   // "Resume cooking?" banner (PR #475) — set on a fresh visit that finds a
   // saved session that was NOT left open in this tab (see the fresh-visit
@@ -92,6 +90,8 @@ export default function RecipeBook({
   // for the same recipe doesn't repeat the ensure call.
   const [stepsOverrides, setStepsOverrides] = useState<Record<string, Recipe['steps']>>({})
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  // Deleted here but possibly still in `recipes` until the refresh arrives.
+  const [deletedIds, setDeletedIds] = useState<string[]>([])
   const [thumbError, setThumbError] = useState(false)
 
   useEffect(() => {
@@ -103,11 +103,11 @@ export default function RecipeBook({
   // Merge optimistic favorite + structured-steps overrides into the recipe list
   const recipesWithOverrides = useMemo(
     () =>
-      recipes.map((r) => {
+      recipes.filter((r) => !deletedIds.includes(r.id)).map((r) => {
         const withFavorite = r.id in favoriteOverrides ? { ...r, is_favorite: favoriteOverrides[r.id] } : r
         return r.id in stepsOverrides ? { ...withFavorite, steps: stepsOverrides[r.id] } : withFavorite
       }),
-    [recipes, favoriteOverrides, stepsOverrides],
+    [recipes, deletedIds, favoriteOverrides, stepsOverrides],
   )
 
   // Favorites first narrows the list, then the search ranks what is left. The
@@ -152,8 +152,8 @@ export default function RecipeBook({
   // this can't resurrect an ended session — but that alone isn't enough to
   // avoid auto-opening the guided flow for a cook the user never guided:
   // only `startGuidedCookSession` (called from `handleOpenGuidedCook` below)
-  // ever arms this record, so a chat-started cook (which only calls
-  // `startCookSession`) never has one to find here (PR #475 code review).
+  // (and the `/recipes/[id]/cook` route) ever arms this record (PR #475 code
+  // review).
   useEffect(() => {
     if (resumeCheckedRef.current) return
     if (recipes.length === 0) return
@@ -268,6 +268,8 @@ export default function RecipeBook({
         body: JSON.stringify(updates),
       })
       if (!res.ok) throw new Error('Failed to save')
+      // Steps resolved before the edit no longer describe this recipe.
+      setStepsOverrides((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => id !== editId)))
       setEditId(null)
       onMutate?.()
     } catch {
@@ -302,12 +304,10 @@ export default function RecipeBook({
         return
       }
       if (!res.ok) throw new Error('Failed to import recipe')
-      const saved = await res.json()
       setImportOpen(false)
       setImportDraft(null)
       queryClient.invalidateQueries({ queryKey: ['bubbles'] })
       onMutate?.()
-      setSelectedId(saved.id ?? null)
     } catch {
       setErrorMessage('Could not import recipe. Please try again.')
     } finally {
@@ -324,6 +324,8 @@ export default function RecipeBook({
       setDeleteId(null)
       // If the deleted recipe was the open one, back to the list.
       if (deleteId === selectedId) setSelectedId(null)
+      if (deleteId) setDeletedIds((prev) => [...prev, deleteId])
+      if (deleteId === resumeBanner?.recipeId) setResumeBanner(null)
       onMutate?.()
     } catch {
       setErrorMessage('Could not delete recipe. Please try again.')
@@ -371,7 +373,7 @@ export default function RecipeBook({
   const importButton = (
     <button
       onClick={() => setImportOpen(true)}
-      className="font-sans flex-shrink-0 px-3 py-2 rounded-full text-sm font-bold text-[var(--color-text)] active:scale-95 transition-transform"
+      className="font-sans flex-shrink-0 px-3 py-2 rounded-full text-sm font-bold text-[var(--color-on-fill)] active:scale-95 transition-transform"
       style={{ background: 'var(--color-accent)' }}
       title="Import recipe from URL"
       aria-label="Import recipe from URL"
@@ -417,7 +419,7 @@ export default function RecipeBook({
                 type="button"
                 onClick={handleResumeBanner}
                 className="font-sans rounded-full px-4 py-1.5 text-xs font-bold active:scale-95 transition-transform"
-                style={{ background: 'var(--color-primary)', color: 'var(--color-text)' }}
+                style={{ background: 'var(--color-primary)', color: 'var(--color-on-fill)' }}
               >
                 Resume
               </button>
@@ -509,7 +511,7 @@ export default function RecipeBook({
             <PantryRecipeDetail recipe={selectedRecipe} />
           </div>
         </>
-      ) : recipes.length === 0 ? (
+      ) : recipesWithOverrides.length === 0 ? (
         <>
           {/* Import stays reachable on an empty library: it is how the first recipe arrives. */}
           <div className="flex justify-end">{importButton}</div>
@@ -552,7 +554,7 @@ export default function RecipeBook({
                 ))}
               </ul>
               <p className="font-sans text-center text-xs text-[var(--color-muted)]">
-                {filteredRecipes.length} of {recipes.length} recipe{recipes.length !== 1 ? 's' : ''}
+                {filteredRecipes.length} of {recipesWithOverrides.length} recipe{recipesWithOverrides.length !== 1 ? 's' : ''}
               </p>
             </>
           )}
@@ -611,6 +613,8 @@ export default function RecipeBook({
           onClose={() => {
             if (cookedInAlongRef.current) {
               cookedInAlongRef.current = false
+              // The cook ended the saved session the banner offers to resume.
+              setResumeBanner(null)
               onMutate?.()
             }
             // The cook-along already cleared the resumable session (#441); this

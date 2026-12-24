@@ -64,7 +64,7 @@ describe('MessageBubble', () => {
     expect(bubble).toHaveAttribute('data-bubble', 'user')
     expect(bubble?.className).not.toMatch(/text-white/)
     expect(bubble?.className).toMatch(/--color-primary/)
-    expect(bubble?.className).toMatch(/border-\[color:var\(--color-text\)\]/)
+    expect(bubble?.className).toMatch(/border-\[color:var\(--color-outline\)\]/)
   })
 
   it("draws Bubbles' bubble with an accent edge, distinct from the user's", () => {
@@ -205,7 +205,7 @@ describe('suggestion pills', () => {
     expect(pills).toHaveLength(2)
     for (const pill of pills) {
       expect(pill.className).toMatch(/min-h-\[44px\]/)
-      expect(pill.className).toMatch(/shadow-\[0_2px_0_var\(--color-text\)\]/)
+      expect(pill.className).toMatch(/shadow-\[0_2px_0_var\(--color-outline\)\]/)
       expect((pill as HTMLElement).style.background).toBe('var(--color-surface)')
     }
     expect(screen.queryByText('✎')).not.toBeInTheDocument()

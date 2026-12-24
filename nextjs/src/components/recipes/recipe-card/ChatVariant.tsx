@@ -15,6 +15,7 @@
  */
 
 import { motion } from 'framer-motion'
+import AllergyUncheckedNote from '@/components/recipes/AllergyUncheckedNote'
 import SpringButton from '@/components/ui/SpringButton'
 import { useMotionConfig } from '@/lib/motion'
 import { titleCase } from '@/lib/format'
@@ -61,7 +62,7 @@ const STATUS_PILL = 'shrink-0 rounded-full border-[1.5px] px-2 py-0.5 text-[11px
 function AvailabilityPill({ status }: { status: IngredientAvailability['status'] }) {
   if (status === 'have') {
     return (
-      <span className={`${STATUS_PILL} border-[var(--color-text)] bg-[var(--color-accent)] text-[var(--color-text)]`}>
+      <span className={`${STATUS_PILL} border-[var(--color-outline)] bg-[var(--color-accent)] text-[var(--color-on-fill)]`}>
         In kitchen
       </span>
     )
@@ -135,11 +136,11 @@ export default function ChatVariant({
       transition={{ duration: reduced ? 0.15 : 0.3, ease: 'easeOut' }}
       className={`${CARD_FRAME} w-full overflow-hidden`}
     >
-      <div className="flex items-center justify-between border-b-2 border-[var(--color-text)] bg-[var(--color-primary)] px-3 py-2">
-        <span className="rounded-full border-[1.5px] border-[var(--color-text)] bg-[var(--color-surface)] px-2 py-px text-[11px] leading-4 font-extrabold tracking-[0.06em] uppercase">
+      <div className="flex items-center justify-between border-b-2 border-[var(--color-outline)] bg-[var(--color-primary)] px-3 py-2">
+        <span className="rounded-full border-[1.5px] border-[var(--color-outline)] bg-[var(--color-surface)] px-2 py-px text-[11px] leading-4 font-extrabold tracking-[0.06em] uppercase">
           Recipe
         </span>
-        {minutes != null && <Minutes minutes={minutes} />}
+        {minutes != null && <Minutes minutes={minutes} className="text-[var(--color-on-fill)]" />}
       </div>
 
       <div className="flex flex-col gap-3 px-3 pt-2.5 pb-3">
@@ -150,6 +151,8 @@ export default function ChatVariant({
           )}
         </div>
 
+        {recipe.allergies_unchecked && <AllergyUncheckedNote />}
+
         {(pills.length > 0 || (recipe.dietary_tags?.length ?? 0) > 0) && (
           <div className="flex flex-wrap gap-1.5">
             {pills.map((label) => (
@@ -158,7 +161,7 @@ export default function ChatVariant({
             {recipe.dietary_tags?.map((tag) => (
               <span
                 key={tag}
-                className="inline-block rounded-full border-[1.5px] border-[var(--color-text)] bg-[var(--color-accent)] px-2 py-px text-[11px] leading-4 font-extrabold"
+                className="inline-block rounded-full border-[1.5px] border-[var(--color-outline)] bg-[var(--color-accent)] px-2 py-px text-[11px] leading-4 font-extrabold text-[var(--color-on-fill)]"
               >
                 {tag}
               </span>
@@ -215,7 +218,7 @@ export default function ChatVariant({
                 <li key={i} className="flex gap-2.5 text-sm">
                   <span
                     aria-hidden="true"
-                    className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-[1.5px] border-[var(--color-text)] bg-[var(--color-primary)] text-xs font-extrabold"
+                    className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-[1.5px] border-[var(--color-outline)] bg-[var(--color-primary)] text-xs font-extrabold text-[var(--color-on-fill)]"
                   >
                     {i + 1}
                   </span>

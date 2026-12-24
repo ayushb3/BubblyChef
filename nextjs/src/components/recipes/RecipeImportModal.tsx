@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useRef, useEffect } from 'react'
+import Link from 'next/link'
 import BubblesMascot from '@/components/ui/BubblesMascot'
 import { type Recipe } from './RecipePage'
 import PixelSheet from '@/components/ui/PixelSheet'
@@ -109,7 +110,7 @@ export default function RecipeImportModal({ onImported, onClose }: RecipeImportM
           <button
             onClick={handleImport}
             disabled={state === 'loading' || !url.trim()}
-            className="font-sans flex-1 py-2.5 rounded-full text-sm font-bold text-white disabled:opacity-50 active:scale-95 transition-transform"
+            className="font-sans flex-1 py-2.5 rounded-full text-sm font-bold text-[var(--color-on-primary)] disabled:opacity-50 active:scale-95 transition-transform"
             style={{ background: 'var(--color-primary)' }}
           >
             {state === 'loading' ? 'Importing…' : 'Import'}
@@ -179,7 +180,7 @@ export default function RecipeImportModal({ onImported, onClose }: RecipeImportM
           className="font-sans w-full rounded-xl px-4 py-2.5 text-sm border focus:border-[var(--color-primary)] disabled:opacity-50"
           style={{
             background: 'var(--color-bg)',
-            border: `1.5px solid ${state === 'error' ? 'var(--color-coral)' : 'var(--color-border)'}`,
+            border: `1.5px solid ${state === 'error' ? 'var(--color-coral)' : 'var(--color-border-strong)'}`,
             color: 'var(--color-text)',
           }}
         />
@@ -190,6 +191,18 @@ export default function RecipeImportModal({ onImported, onClose }: RecipeImportM
             style={{ color: 'var(--color-coral)' }}
           >
             {errorMsg}
+          </p>
+        )}
+
+        {state !== 'loading' && (
+          <p className="font-sans text-xs text-[var(--color-muted)]">
+            Have lots of TikTok saves?{' '}
+            <Link
+              href="/recipes/import-saves"
+              className="inline-flex min-h-[44px] items-center font-bold text-[var(--color-text)] underline"
+            >
+              Import them from your TikTok data
+            </Link>
           </p>
         )}
 

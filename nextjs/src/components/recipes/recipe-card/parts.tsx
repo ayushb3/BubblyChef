@@ -19,10 +19,10 @@ import { ROLE_LABEL, type DishRole } from './dishPastel'
 
 /** Board frame: 2 px ink border, 16 px radius, surface fill, ink text. */
 export const CARD_FRAME =
-  'rounded-2xl border-2 border-[var(--color-text)] bg-[var(--color-surface)] text-[var(--color-text)]'
+  'rounded-2xl border-2 border-[var(--color-outline)] bg-[var(--color-surface)] text-[var(--color-text)]'
 
 /** The 3 px bottom "key" shadow shared with the keycap button. */
-export const CARD_KEY_SHADOW = 'shadow-[0_3px_0_var(--color-text)]'
+export const CARD_KEY_SHADOW = 'shadow-[0_3px_0_var(--color-outline)]'
 
 /**
  * A whole card that is one control (option card, compact row). It presses like a
@@ -32,7 +32,7 @@ export const CARD_KEY_SHADOW = 'shadow-[0_3px_0_var(--color-text)]'
 export const CARD_PRESS = [
   'transition-[translate,box-shadow,filter] duration-[180ms] ease-[cubic-bezier(0.34,1.56,0.64,1)]',
   'active:duration-[60ms] active:ease-out',
-  'motion-safe:active:enabled:translate-y-[2px] motion-safe:active:enabled:shadow-[0_1px_0_var(--color-text)]',
+  'motion-safe:active:enabled:translate-y-[2px] motion-safe:active:enabled:shadow-[0_1px_0_var(--color-outline)]',
   'motion-reduce:transition-none motion-reduce:active:enabled:brightness-90',
 ].join(' ')
 
@@ -50,7 +50,7 @@ export const TITLE_FONT = 'font-[family-name:var(--font-heading)]'
 /** A link that looks like a secondary keycap (SpringButton renders only buttons). */
 export const KEYCAP_LINK = [
   'inline-flex min-h-[44px] items-center justify-center gap-2 px-[18px] py-2.5',
-  'rounded-full border-2 border-[var(--color-text)] bg-[var(--color-surface)] text-[var(--color-text)]',
+  'rounded-full border-2 border-[var(--color-outline)] bg-[var(--color-surface)] text-[var(--color-text)]',
   'text-sm leading-5 font-extrabold whitespace-nowrap',
   CARD_KEY_SHADOW,
   CARD_PRESS,
@@ -121,7 +121,7 @@ export function RoleTag({
     <span
       data-testid={testId}
       data-role={role}
-      className="inline-block shrink-0 rounded-full border-[1.5px] border-[var(--color-text)] px-2 py-px text-[11px] leading-4 font-extrabold tracking-[0.06em] text-[var(--color-text)] uppercase"
+      className={`inline-block shrink-0 rounded-full border-[1.5px] border-[var(--color-outline)] px-2 py-px text-[11px] leading-4 font-extrabold tracking-[0.06em] uppercase ${pastel ? 'text-[var(--color-on-fill)]' : 'text-[var(--color-text)]'}`}
       style={{ background: pastel ?? 'var(--color-surface)' }}
     >
       {ROLE_LABEL[role]}
@@ -280,7 +280,7 @@ export function ToBuyLine({
 /** Meta pills (difficulty, servings, cuisine, dietary tags) on the chat card. */
 export function MetaPill({ children }: { children: ReactNode }) {
   return (
-    <span className="inline-block rounded-full border-[1.5px] border-[var(--color-text)] bg-[var(--color-surface)] px-2 py-px text-[11px] leading-4 font-extrabold text-[var(--color-text)]">
+    <span className="inline-block rounded-full border-[1.5px] border-[var(--color-outline)] bg-[var(--color-surface)] px-2 py-px text-[11px] leading-4 font-extrabold text-[var(--color-text)]">
       {children}
     </span>
   )

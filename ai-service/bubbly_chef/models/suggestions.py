@@ -69,6 +69,9 @@ class SuggestionsResponse(BaseModel):
     )
     picks: list[SuggestionPick] = Field(default_factory=list)
     generated_at: datetime
+    allergies_unchecked: bool = Field(
+        default=False, description="The saved allergies could not be read for these picks"
+    )
 
 
 class GeneratedIdea(BaseModel):

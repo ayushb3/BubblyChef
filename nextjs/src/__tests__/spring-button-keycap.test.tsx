@@ -98,8 +98,8 @@ describe('SpringButton keycap (#741)', () => {
     const cls = screen.getByRole('button').className
     expect(cls).not.toContain('text-[color:var(--color-text)]!')
     expect(cls).toContain('text-white')
-    expect(cls).toContain('border-[color:var(--color-text)]!')
-    expect(cls).toContain('shadow-[0_3px_0_var(--color-text)]!')
+    expect(cls).toContain('border-[color:var(--color-outline)]!')
+    expect(cls).toContain('shadow-[0_3px_0_var(--color-outline)]!')
   })
 
   it('full width stretches the key', () => {
@@ -125,7 +125,7 @@ describe('SpringButton keycap (#741)', () => {
     expect(btn.className).toContain('px-4')
     expect(btn.style.background).toBe('tomato')
     // chrome layered on top, and no variant fill competing with the caller's
-    expect(btn.className).toContain('border-[color:var(--color-text)]!')
+    expect(btn.className).toContain('border-[color:var(--color-outline)]!')
     expect(btn.className).toContain('rounded-full!')
     expect(btn.className).not.toContain('bg-[var(--color-primary)]')
   })

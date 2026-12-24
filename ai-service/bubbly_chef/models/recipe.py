@@ -309,6 +309,14 @@ class RecipeCard(BaseModel):
         ),
     )
 
+    allergies_unchecked: bool = Field(
+        default=False,
+        description=(
+            "The saved allergies could not be read when this card was made (issue #968); "
+            "never saved to the recipes table"
+        ),
+    )
+
     # Source metadata
     source_type: str = Field(
         default="chat", description="How the recipe was added: chat | url | video | manual"

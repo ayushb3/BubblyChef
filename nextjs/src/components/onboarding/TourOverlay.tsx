@@ -315,7 +315,7 @@ export function TourOverlay() {
         transition={{ duration: prefersReduced ? 0 : 0.2 }}
       >
         <div
-          className="rounded-2xl p-4 shadow-xl border border-white/20"
+          className="rounded-2xl p-4 shadow-xl border border-[var(--color-tour-edge)]"
           style={{ background: 'var(--color-surface)' }}
         >
           {/* Step copy */}
@@ -361,7 +361,8 @@ export function TourOverlay() {
             </SpringButton>
             <SpringButton
               onClick={() => void goNext()}
-              className="text-xs font-semibold px-4 py-1.5 rounded-full text-white"
+              ink="fill"
+              className="text-xs font-semibold px-4 py-1.5 rounded-full"
               style={{ background: 'var(--color-primary)' }}
             >
               {isLast ? 'Done' : 'Next'}

@@ -56,11 +56,11 @@ export default function TimerSoundToggle() {
       >
         <span
           aria-hidden="true"
-          className="relative inline-block h-7 w-12 rounded-full border-2 border-[color:var(--color-text)] transition-colors motion-reduce:transition-none"
+          className="relative inline-block h-7 w-12 rounded-full border-2 border-[color:var(--color-field-outline)] transition-colors motion-reduce:transition-none"
           style={{ background: enabled ? 'var(--color-primary)' : 'var(--color-surface)' }}
         >
           <span
-            className="absolute top-0.5 h-5 w-5 rounded-full border-2 border-[color:var(--color-text)] bg-[var(--color-bg)] transition-all motion-reduce:transition-none"
+            className="absolute top-0.5 h-5 w-5 rounded-full border-2 border-[color:var(--color-field-outline)] bg-[var(--color-bg)] transition-all motion-reduce:transition-none"
             style={{ left: enabled ? '1.25rem' : '0.125rem' }}
           />
         </span>

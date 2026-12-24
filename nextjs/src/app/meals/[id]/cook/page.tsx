@@ -18,7 +18,7 @@ import MealToBuyLine from '@/components/meal/MealToBuyLine'
 import CookFeedbackStep from '@/components/cook/CookFeedbackStep'
 import { submitFeedback } from '@/lib/api/feedback'
 import SpringButton from '@/components/ui/SpringButton'
-import AskBubblesOverlay, { type AskBubblesAmendment } from '@/components/cook/AskBubblesOverlay'
+import CookStepHelp, { type CookStepHelpAmendment } from '@/components/cook/CookStepHelp'
 import { fetchMeal, requestMealCookProposal, confirmMealCook, MealCookError } from '@/lib/api/meals'
 import { dishStepSignaturesForMeal, schedulerDishesForMeal } from '@/lib/meal-dishes'
 import { formatClockTime } from '@/lib/meal-anchor'
@@ -77,7 +77,7 @@ function hasPlanningConstraints(c: MealConstraints | undefined): boolean {
   )
 }
 
-/** The dish the Ask Bubbles overlay is pinned to (issue #654 PR B, §3). */
+/** The dish CookStepHelp is pinned to (issue #654 PR B, §3). */
 interface AskPin {
   dishId: string
   dishTitle: string
@@ -130,7 +130,7 @@ export default function MealCookPage() {
   // Held here (not in the sheet) so the ticks survive closing and reopening it.
   const [ingredientsOpen, setIngredientsOpen] = useState(false)
   const [checkedIngredients, setCheckedIngredients] = useState<ReadonlySet<string>>(() => new Set())
-  // Issue #654 PR B (§3) — the dish (and step) the Ask Bubbles overlay is
+  // Issue #654 PR B (§3) — the dish (and step) CookStepHelp is
   // pinned to. Captured once, at the tap that opens it, from the Now card's
   // step at that instant: the Now card advancing while the overlay is open
   // (a timer completing) must not move the pin onto a different dish.
@@ -565,7 +565,7 @@ export default function MealCookPage() {
   // amendment if any ingredient has a blank name, so letting one through
   // here would silently discard a real change the model made alongside it.
   // If nothing usable is left, nothing is applied at all.
-  function handleApplyAmendment(a: AskBubblesAmendment) {
+  function handleApplyAmendment(a: CookStepHelpAmendment) {
     if (!askPin || !session || !meal) return
     if (a.recipe_id !== askPin.dishId) return
     const dish = dishByRecipeId.get(a.recipe_id)
@@ -1029,19 +1029,19 @@ export default function MealCookPage() {
         skipped={skipped}
       />
 
-      {/* Issue #654 PR B (§3) — the per-dish Ask Bubbles overlay, mounted
+      {/* Issue #654 PR B (§3) — the per-dish CookStepHelp, mounted
           only while pinned to a dish still in the meal and the cook isn't
           finished. */}
       <AnimatePresence>
         {askPin && askPinDish && stream.now.kind !== 'finished' && (
           <motion.div
-            key="ask-bubbles-meal"
+            key="cook-step-help-meal"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.15 }}
           >
-            <AskBubblesOverlay
+            <CookStepHelp
               stepN={askPin.stepN}
               stepText={askPin.stepText}
               recipeTitle={askPin.dishTitle}

@@ -83,6 +83,19 @@ ALLERGY_NEVER_TEMPLATE = (
     "one, leave it out and make the closest safe version."
 )
 
+# Stands in for the profile blocks when the saved profile can't be read (#964).
+DIETARY_UNCHECKED_TEMPLATE = (
+    "The user's saved allergies and diet could not be checked just now. Do not say you "
+    "know their allergies or diet, and do not claim any dish is safe for them. The app "
+    "tells them about this itself, so you don't need to."
+)
+
+# What the app adds to a chat reply written without the saved profile (#964).
+DIETARY_UNCHECKED_NOTICE = (
+    "I couldn't check your saved allergies just now, "
+    "so check the ingredients before you eat."
+)
+
 # Profile dislikes (issue #500). A preference: the user's message can override it.
 DISLIKES_TEMPLATE = (
     "The user dislikes: {dislikes}. Leave these out of what you suggest, unless "

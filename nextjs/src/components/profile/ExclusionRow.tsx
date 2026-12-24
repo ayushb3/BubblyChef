@@ -108,7 +108,7 @@ export default function ExclusionRow({
             onSelect={(entry) => add(entry.canonical)}
             placeholder={placeholder}
             ariaLabel={inputLabel}
-            className="w-full px-3 py-2 rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] text-sm text-[var(--color-text)]"
+            className="w-full px-3 py-2 rounded-full border border-[var(--color-border-strong)] bg-[var(--color-surface)] text-sm text-[var(--color-text)]"
           />
         </div>
         <button

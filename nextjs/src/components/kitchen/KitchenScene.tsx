@@ -130,7 +130,7 @@ export default function KitchenScene({
 
   return (
     <div
-      className="w-full max-w-[480px] border-y-[3px] border-[color:var(--color-text)]"
+      className="w-full max-w-[480px] border-y-[3px] border-[color:var(--color-outline)]"
       data-testid="kitchen-scene"
       data-kitchen-theme={theme.key}
     >

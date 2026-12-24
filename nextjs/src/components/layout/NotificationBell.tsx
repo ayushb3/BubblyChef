@@ -155,7 +155,7 @@ export default function NotificationBell() {
               className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold flex items-center justify-center"
               style={{
                 background: 'var(--color-accent)',
-                color: 'var(--color-text)',
+                color: 'var(--color-on-fill)',
                 border: '1px solid var(--color-surface)',
               }}
             >
@@ -314,7 +314,7 @@ function InboxRow({
       >
         <span
           aria-hidden="true"
-          className="w-7 h-7 rounded-full flex items-center justify-center border-2 border-[var(--color-text)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-[0_2px_0_var(--color-text)] transition-[translate,box-shadow] group-active:translate-y-[1px] group-active:shadow-[0_1px_0_var(--color-text)] motion-reduce:transition-none"
+          className="w-7 h-7 rounded-full flex items-center justify-center border-2 border-[var(--color-outline)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-[0_2px_0_var(--color-outline)] transition-[translate,box-shadow] group-active:translate-y-[1px] group-active:shadow-[0_1px_0_var(--color-outline)] motion-reduce:transition-none"
         >
           <X size={12} weight="bold" />
         </span>

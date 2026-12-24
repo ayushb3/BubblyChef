@@ -20,6 +20,7 @@ NOT_A_RECIPE = "not_a_recipe"
 VIDEO_UNAVAILABLE = "video_unavailable"
 VIDEO_TIMEOUT = "video_timeout"
 VIDEO_FAILED = "video_failed"
+FETCH_FAILED = "fetch_failed"
 
 
 class RecipeImportError(Exception):
@@ -37,6 +38,14 @@ def not_a_recipe() -> RecipeImportError:
         NOT_A_RECIPE,
         "We couldn't find a recipe in that link. Try one where the ingredients and steps "
         "are written, shown or said.",
+        422,
+    )
+
+
+def fetch_failed() -> RecipeImportError:
+    return RecipeImportError(
+        FETCH_FAILED,
+        "We couldn't reach that page. Check the URL and try again.",
         422,
     )
 

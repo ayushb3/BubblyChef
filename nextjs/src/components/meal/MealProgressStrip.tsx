@@ -30,7 +30,7 @@ export default function MealProgressStrip({ progress }: MealProgressStripProps) 
           <li key={column} className="flex min-w-0 flex-1 flex-col gap-1">
             <span
               aria-hidden="true"
-              className="block h-2 overflow-hidden rounded-full border-[1.5px] border-[color:var(--color-text)] bg-[var(--color-surface)]"
+              className="block h-2 overflow-hidden rounded-full border-[1.5px] border-[color:var(--color-outline)] bg-[var(--color-surface)]"
             >
               <span
                 className={`block h-full ${DISH_BG[column]} ${reduced ? '' : 'transition-[width] duration-300 ease-out'}`}

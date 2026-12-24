@@ -1,8 +1,14 @@
 @import "tailwindcss";
 
+/* `dark:` follows the app's own toggle (data-mode), never the OS (issue #920).
+   Prefer a token; this only stops a stray `dark:` class from disagreeing. */
+@custom-variant dark (&:where([data-mode="dark"], [data-mode="dark"] *));
+
 @theme inline {
-  --color-background: #FFF0F5;
-  --color-foreground: #5C4A5A;
+  /* var() references, not literals: `inline` bakes the value into the utility, so a
+     literal here would never follow data-mode / data-theme. */
+  --color-background: var(--color-bg);
+  --color-foreground: var(--color-text);
   /* Same stack as the body rule below, so `font-sans` (the class that replaced
      the inline Nunito font-family styles, issue #747) falls back to
      the same system sans for glyphs Nunito lacks, such as the arrow in "← Back". */
@@ -46,6 +52,44 @@
        that needs a colour reaches for a token here or at the top, never a hex
        (the eslint token guard fails the build otherwise). --- */
     --color-on-primary: #FFFFFF;  /* text/icons on a primary or primary-dark fill */
+    /* issue #919: names that dark mode splits apart. In light each is the value
+       components already use, so light mode is unchanged. */
+    --color-on-fill: var(--color-text);       /* label ink on a pastel fill */
+    --color-outline: var(--color-text);       /* keycap/panel borders, hard pixel shadows */
+    --color-border-strong: var(--color-border); /* input outlines (3:1 in dark) */
+    /* issue #920: app surfaces off light-only colour. Light values are exactly
+       what components wrote before (literals and Tailwind palette steps), so
+       light mode does not move. */
+    /* Chat card header band, and a link sitting on a faint accent tint. */
+    --color-accent-band: color-mix(in srgb, var(--color-accent) 55%, transparent);
+    --color-link-on-tint: var(--color-primary);
+    /* The typed text marked in a storage search result. */
+    --color-mark-bg: color-mix(in srgb, var(--color-primary) 60%, transparent);
+    --color-mark-text: var(--color-text);
+    --color-field-outline: var(--color-text);  /* ink edge of inputs, checkboxes, switches, segmented controls */
+    --color-paper: #FFFFFF;                    /* white cards and fields */
+    --color-hairline: rgba(0, 0, 0, 0.08);     /* theme swatch edge */
+    --color-track: var(--color-border);        /* unselected tab fill, under muted text */
+    --color-tour-edge: color-mix(in oklab, #fff 20%, transparent);
+    /* Chat proposal actions: add (green), remove (red), use (info), update (orange). */
+    --color-action-add-bg: oklch(96.2% 0.044 156.743);
+    --color-action-add-hover: oklch(92.5% 0.084 155.995);
+    --color-action-add-text: oklch(52.7% 0.154 150.069);
+    --color-action-add-done: oklch(62.7% 0.194 149.214);
+    --color-action-remove-bg: oklch(93.6% 0.032 17.717);
+    --color-action-remove-text: oklch(50.5% 0.213 27.518);
+    --color-info-bg: oklch(93.2% 0.032 255.585);
+    --color-info-text: oklch(54.6% 0.245 262.881);
+    --color-action-update-bg: oklch(95.4% 0.038 75.164);
+    --color-action-update-text: oklch(64.6% 0.222 41.116);
+    /* Failures and destructive controls. */
+    --color-alert-bg: oklch(97.1% 0.013 17.38);
+    --color-alert-line-soft: oklch(88.5% 0.062 18.334);
+    --color-alert-line: oklch(80.8% 0.114 19.571);
+    --color-alert-fill: oklch(70.4% 0.191 22.216);      /* carries on-primary */
+    --color-alert-text-faint: oklch(70.4% 0.191 22.216);
+    --color-alert-text-soft: oklch(63.7% 0.237 25.331);
+    --color-alert-text: oklch(57.7% 0.245 27.325);
     --color-coral: #FF9AA2;       /* soft error text and borders, favourite heart */
     --color-ink: #1A1A1A;         /* dark floating controls (dev prototype switcher) */
     --color-charcoal: #4A4A4A;    /* soft-charcoal body copy on cards */
@@ -103,6 +147,12 @@
       transparent 100%
     );
     --text-shadow-on-image: 0 1px 4px color-mix(in srgb, black 40%, transparent);
+    /* Weave on the chowder panels, and the chat strip's inset shadow. */
+    --color-hatch: rgba(255, 255, 255, 0.08);
+    --color-hatch-soft: rgba(255, 255, 255, 0.06);
+    --color-hatch-chat: rgba(255, 255, 255, 0.14);
+    --color-hatch-chat-soft: rgba(255, 255, 255, 0.12);
+    --color-hatch-inset: rgba(0, 0, 0, 0.06);
   }
 
   /* Theme palettes — applied via data-theme attribute on <html> */
@@ -174,6 +224,235 @@
     --color-accent-dark: #E8849A;
   }
 
+  /* ── Dark mode (issue #919) ─────────────────────────────────────────────
+     A second axis beside data-theme: <html data-mode="dark">. Every :root token
+     is restated here or in the per-palette blocks below (dark-mode-contrast.test
+     fails on a missing one). The palette values in this block are Sakura's, for a
+     document with no data-theme; [data-mode][data-theme] out-specifies it.
+     Pastel fills stay pastel (muted), with dark ink (--color-on-fill) on them. */
+  [data-mode="dark"] {
+    color-scheme: dark;
+    --color-bg: #1F1820;
+    --color-primary: #C88498;
+    --color-accent: #58AD97;
+    --color-text: #EFE2E7;
+    --color-surface: #2B222C;
+    --color-border: #4C3B4E;
+    --color-muted: #B9A5AB;
+    --color-primary-dark: #DF9BAF;
+    --color-accent-dark: #62C3AB;
+    --color-border-strong: #8B6B8E;
+    --color-outline: #0F0A0F;
+
+    --color-on-fill: var(--color-bg);
+    --color-on-primary: var(--color-on-fill);
+
+    --color-field-outline: var(--color-border-strong);
+    --color-paper: var(--color-surface);
+    --color-hairline: var(--color-border);
+    --color-track: var(--color-surface);
+    --color-tour-edge: var(--color-border);
+    --color-action-add-bg: var(--color-success-bg);
+    --color-action-add-hover: color-mix(in srgb, var(--color-success-text) 18%, var(--color-success-bg));
+    --color-action-add-text: var(--color-success-text);
+    --color-action-add-done: var(--color-success-text);
+    --color-action-remove-bg: var(--color-error-bg);
+    --color-action-remove-text: var(--color-error-text);
+    --color-info-bg: #1F2E45;
+    --color-info-text: #9CC4FF;
+    --color-action-update-bg: var(--color-warn-bg);
+    --color-action-update-text: var(--color-warn-text);
+    --color-alert-bg: var(--color-error-bg);
+    --color-alert-line-soft: var(--color-error-border);
+    --color-alert-line: var(--color-error-border);
+    --color-alert-fill: var(--color-error-text);
+    --color-alert-text-faint: var(--color-error-text);
+    --color-alert-text-soft: var(--color-error-text);
+    --color-alert-text: var(--color-error-text);
+
+    /* Signals keep their meaning: red is bad, green is good. */
+    --color-expired: #4A2328;
+    --color-expired-text: #FFB4B4;
+    --color-expiring: #40361A;
+    --color-expiring-text: #F2D27A;
+    --color-fresh: #1F3A2A;
+    --color-fresh-text: #A7E3BC;
+
+    /* 55% accent leaves light text under 4.5:1 on lavender: solid, with dark ink. */
+    --color-accent-band: var(--color-accent);
+    /* Plain primary is only 4.5:1 on the guest banner's tint: this has room. */
+    --color-link-on-tint: color-mix(in srgb, var(--color-primary) 80%, var(--color-text));
+    /* A see-through mark over a ticked row leaves light text at 3.4:1: solid, with dark ink. */
+    --color-mark-bg: var(--color-primary);
+    --color-mark-text: var(--color-on-fill);
+
+    --color-dish-main: #CC8799;
+    --color-dish-side-1: #7FB5A0;
+    --color-dish-side-2: #C9A077;
+
+    --color-coral: #EE959D;
+    --color-ink: #3D3547;
+    --color-charcoal: #D6CDD3;
+    --color-danger: #FF8F8A;
+    --color-error-bg: #3B2225;
+    --color-error-border: #7A3E42;
+    --color-error-text: #FF9D9D;
+    --color-success-bg: #1E3A2C;
+    --color-success-text: #9CDDBA;
+    --color-warn-bg: #3A2D1C;
+    --color-warn-border: #6E5530;
+    --color-warn-text: #F0C27A;
+    --color-warn-icon: #F5B544;
+    --color-tip-bg: #35301A;
+    --color-tip-border: #6B5C2A;
+    --color-tip-title: #EBC85A;
+    --color-tip-text: #E4D8A8;
+
+    --color-cat-produce: #243322;
+    --color-cat-dairy: #38311F;
+    --color-cat-meat: #3D2A26;
+    --color-cat-seafood: #1F3336;
+    --color-cat-frozen: #212F3D;
+    --color-cat-beverages: #262C42;
+    --color-cat-condiments: #3B2C1E;
+    --color-cat-dry-goods: #342F23;
+    --color-cat-snacks: #322A3D;
+    --color-cat-other: #302D2E;
+
+    /* Shadows vanish on dark, so they become darker pools. The scrim is a literal:
+       mixed from the light dark-mode text it would be a veil, not a scrim. */
+    --shadow-soft: 0 4px 24px color-mix(in srgb, #0B080D 40%, transparent);
+    --shadow-pop: 0 8px 32px color-mix(in srgb, #0B080D 60%, transparent);
+    --color-backdrop: color-mix(in srgb, #0B080D 68%, transparent);
+    --color-hero-overlay: linear-gradient(
+      to top,
+      color-mix(in srgb, #0B080D 80%, transparent) 0%,
+      color-mix(in srgb, #0B080D 30%, transparent) 55%,
+      transparent 100%
+    );
+    --text-shadow-on-image: 0 1px 4px color-mix(in srgb, #0B080D 65%, transparent);
+    --color-hatch: rgba(239, 226, 231, 0.08);
+    --color-hatch-soft: rgba(239, 226, 231, 0.06);
+    --color-hatch-chat: rgba(239, 226, 231, 0.14);
+    --color-hatch-chat-soft: rgba(239, 226, 231, 0.12);
+    --color-hatch-inset: rgba(11, 8, 13, 0.3);
+  }
+
+  [data-mode="dark"][data-theme="sakura"] {
+    --color-bg: #1F1820;
+    --color-primary: #C88498;
+    --color-accent: #58AD97;
+    --color-text: #EFE2E7;
+    --color-surface: #2B222C;
+    --color-border: #4C3B4E;
+    --color-muted: #B9A5AB;
+    --color-primary-dark: #DF9BAF;
+    --color-accent-dark: #62C3AB;
+    --color-border-strong: #8B6B8E;
+    --color-outline: #0F0A0F;
+  }
+
+  [data-mode="dark"][data-theme="mint"] {
+    --color-bg: #151B18;
+    --color-primary: #4BA881;
+    --color-accent: #C39286;
+    --color-text: #D7EAE0;
+    --color-surface: #1D2622;
+    --color-border: #34453C;
+    --color-muted: #98AFA4;
+    --color-primary-dark: #3FC38C;
+    --color-accent-dark: #D9A79B;
+    --color-border-strong: #5E7C6D;
+    --color-outline: #080C0A;
+  }
+
+  [data-mode="dark"][data-theme="lavender"] {
+    --color-bg: #1B1921;
+    --color-primary: #A48CCC;
+    --color-accent: #B39C65;
+    --color-text: #E8E3F0;
+    --color-surface: #27222E;
+    --color-border: #453D52;
+    --color-muted: #AEA7BB;
+    --color-primary-dark: #BAA3E2;
+    --color-accent-dark: #CAB174;
+    --color-border-strong: #7C7093;
+    --color-outline: #0C0A10;
+  }
+
+  [data-mode="dark"][data-theme="yuzu"] {
+    --color-bg: #1C1A15;
+    --color-primary: #B79146;
+    --color-accent: #62AE5C;
+    --color-text: #EBE5DB;
+    --color-surface: #28231E;
+    --color-border: #473F35;
+    --color-muted: #B2A89B;
+    --color-primary-dark: #D2A852;
+    --color-accent-dark: #71C66A;
+    --color-border-strong: #817461;
+    --color-outline: #0D0B09;
+  }
+
+  [data-mode="dark"][data-theme="bluebell"] {
+    --color-bg: #181B1F;
+    --color-primary: #7B99C4;
+    --color-accent: #C88E9D;
+    --color-text: #E0E6EE;
+    --color-surface: #21242B;
+    --color-border: #3A404C;
+    --color-muted: #A3ABB8;
+    --color-primary-dark: #90AFDC;
+    --color-accent-dark: #DCA4B2;
+    --color-border-strong: #6A768C;
+    --color-outline: #0A0B0F;
+  }
+
+  /* ── The pixel kitchen at night (issue #921) ───────────────────────────
+     The wall writes both palettes (`lib/kitchen/wall-vars.ts`); dark mode picks
+     the night one here, so there is no day-wall flash and nothing for React to
+     do. `!important` is what beats the day values in the element's own style. */
+  [data-mode="dark"] [data-wall-vars] {
+    --wall-base: var(--wall-dark-base) !important;
+    --wall-stripe: var(--wall-dark-stripe) !important;
+    --wall-trim: var(--wall-dark-trim) !important;
+    --wall-ink: var(--wall-dark-ink) !important;
+    --wall-soft: var(--wall-dark-soft) !important;
+    --wall-appliance: var(--wall-dark-appliance) !important;
+    --wall-appliance-dark: var(--wall-dark-appliance-dark) !important;
+    --wall-floor: var(--wall-dark-floor) !important;
+    --wall-floor-tile: var(--wall-dark-floor-tile) !important;
+    --wall-glass: var(--wall-dark-glass) !important;
+    --wall-rim: var(--wall-dark-rim) !important;
+    --wall-frame: var(--wall-dark-frame) !important;
+    --wall-bulb: var(--wall-dark-bulb) !important;
+    --wall-door: var(--wall-dark-door) !important;
+    --wall-drawer: var(--wall-dark-drawer) !important;
+    --wall-worktop: var(--wall-dark-worktop) !important;
+    --wall-shadow: var(--wall-dark-shadow) !important;
+  }
+
+  [data-wall-dark],
+  [data-mode="dark"] [data-wall-light] {
+    display: none;
+  }
+
+  [data-mode="dark"] [data-wall-dark] {
+    display: inline;
+  }
+
+  /* Decorations are images with a baked dark outline: a hard 1px light rim.
+     Not the rug, whose own bright fill already stands off the floor. */
+  [data-mode="dark"] [data-wall-vars] [data-filled="true"]:not([data-testid="kitchen-slot-rug"]) img {
+    filter: drop-shadow(1px 0 0 var(--wall-rim)) drop-shadow(-1px 0 0 var(--wall-rim)) drop-shadow(0 -1px 0 var(--wall-rim));
+  }
+
+  /* The default placeholder is half the text colour, 4.2:1 on a dark field.
+     Utilities (`placeholder:text-*`) still win: they are in a later layer. */
+  [data-mode="dark"] :is(input, textarea)::placeholder {
+    color: var(--color-muted);
+  }
+
   body {
     background: var(--color-bg);
     color: var(--color-text);
@@ -243,8 +522,8 @@
 .chowder-panel {
   background-color: var(--color-primary);
   background-image:
-    repeating-linear-gradient(0deg, transparent, transparent 5px, rgba(255,255,255,0.08) 5px, rgba(255,255,255,0.08) 6px),
-    repeating-linear-gradient(90deg, transparent, transparent 5px, rgba(255,255,255,0.06) 5px, rgba(255,255,255,0.06) 6px);
+    repeating-linear-gradient(0deg, transparent, transparent 5px, var(--color-hatch) 5px, var(--color-hatch) 6px),
+    repeating-linear-gradient(90deg, transparent, transparent 5px, var(--color-hatch-soft) 5px, var(--color-hatch-soft) 6px);
 }
 
 /*
@@ -267,11 +546,11 @@
   background-color: var(--color-primary-dark);
   background-image:
     linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-dark) 100%),
-    repeating-linear-gradient(0deg, transparent, transparent 5px, rgba(255,255,255,0.14) 5px, rgba(255,255,255,0.14) 6px),
-    repeating-linear-gradient(90deg, transparent, transparent 5px, rgba(255,255,255,0.12) 5px, rgba(255,255,255,0.12) 6px);
+    repeating-linear-gradient(0deg, transparent, transparent 5px, var(--color-hatch-chat) 5px, var(--color-hatch-chat) 6px),
+    repeating-linear-gradient(90deg, transparent, transparent 5px, var(--color-hatch-chat-soft) 5px, var(--color-hatch-chat-soft) 6px);
   background-blend-mode: normal, overlay, overlay;
   border-bottom: 1px solid var(--color-border);
-  box-shadow: inset 0 -2px 6px rgba(0,0,0,0.06);
+  box-shadow: inset 0 -2px 6px var(--color-hatch-inset);
 }
 
 /* --- issue #746: chat bubble caret. Blinks in 2 steps over 1 s (on, then off);

@@ -67,12 +67,28 @@ USER = "user-500"
 
 
 def _exclusions(allergies: tuple[str, ...] = (), dislikes: tuple[str, ...] = ()) -> Any:
-    """Patch the profile read everywhere it's imported."""
+    """Patch the profile read everywhere it's imported.
+
+    Chat reads the profile row itself, so there the row is faked instead.
+    """
     value = FoodExclusions(allergies=allergies, dislikes=dislikes)
     return [
         patch(f"bubbly_chef.workflows.{mod}.get_stored_food_exclusions", AsyncMock(return_value=value))
-        for mod in ("recipe.nodes", "chat.nodes", "meal.nodes", "meal.sides")
+        for mod in ("recipe.nodes", "meal.nodes", "meal.sides")
     ] + [
+        patch(
+            "bubbly_chef.services.dietary_preferences.get_repository",
+            AsyncMock(
+                return_value=MagicMock(
+                    get_profile=AsyncMock(
+                        return_value={
+                            "allergies": list(allergies),
+                            "disliked_ingredients": list(dislikes),
+                        }
+                    )
+                )
+            ),
+        ),
         patch(
             "bubbly_chef.api.routes.recipes_ai.get_stored_food_exclusions",
             AsyncMock(return_value=value),
@@ -197,7 +213,7 @@ class TestStoredFoodExclusions:
             "bubbly_chef.services.food_exclusions.get_repository",
             AsyncMock(side_effect=RuntimeError("db down")),
         ):
-            assert await get_stored_food_exclusions(USER) == FoodExclusions()
+            assert await get_stored_food_exclusions(USER) == FoodExclusions(checked=False)
 
     @pytest.mark.asyncio
     async def test_empty_user_id_reads_as_empty(self) -> None:
@@ -1054,7 +1070,7 @@ class TestMealEngine:
             ),
             profile(("peanut",)),
         ):
-            alternatives = await generate_side_alternatives(
+            alternatives, _ = await generate_side_alternatives(
                 user_id=USER, meal_id="m1", position=None, repo=repo, ai_manager=ai
             )
         assert [a.name for a in alternatives] == ["Cucumber Salad"]
@@ -1093,7 +1109,7 @@ class TestMealEngine:
             ),
             profile(("peanut",)),
         ):
-            alternatives = await generate_side_alternatives(
+            alternatives, _ = await generate_side_alternatives(
                 user_id=USER, meal_id="m1", position=None, repo=repo, ai_manager=ai
             )
         assert [a.name for a in alternatives] == ["Cucumber Salad"]

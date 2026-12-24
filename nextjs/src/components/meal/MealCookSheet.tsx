@@ -184,7 +184,7 @@ export default function MealCookSheet({
       footer={
         state === 'review' || state === 'confirming' ? (
           <div className="flex flex-col gap-2.5">
-            {summary && <CookDeductionSummary summary={summary} mode="confirm" />}
+            {summary && <CookDeductionSummary summary={summary} />}
 
             <div className="flex gap-2">
               <button
@@ -203,7 +203,7 @@ export default function MealCookSheet({
                   'font-sans flex-1 min-h-[44px] py-2 rounded-full text-sm font-bold active:scale-95 transition-transform disabled:opacity-50',
                   hasUnresolved
                     ? 'border-2 border-[var(--color-primary-dark)] text-[var(--color-primary-dark)]'
-                    : 'text-white',
+                    : 'text-[var(--color-on-primary)]',
                 ].join(' ')}
                 style={{
                   background: hasUnresolved ? 'transparent' : 'var(--color-primary-dark)',
@@ -218,7 +218,7 @@ export default function MealCookSheet({
             {errorKind ? (
               <button
                 onClick={onBackToMeal}
-                className="font-sans flex-1 min-h-[44px] py-2 rounded-full text-sm font-bold text-white active:scale-95 transition-transform"
+                className="font-sans flex-1 min-h-[44px] py-2 rounded-full text-sm font-bold text-[var(--color-on-primary)] active:scale-95 transition-transform"
                 style={{ background: 'var(--color-primary-dark)' }}
               >
                 Back to meal
@@ -226,7 +226,7 @@ export default function MealCookSheet({
             ) : (
               <button
                 onClick={onRetry}
-                className="font-sans flex-1 min-h-[44px] py-2 rounded-full text-sm font-bold text-white active:scale-95 transition-transform"
+                className="font-sans flex-1 min-h-[44px] py-2 rounded-full text-sm font-bold text-[var(--color-on-primary)] active:scale-95 transition-transform"
                 style={{ background: 'var(--color-primary-dark)' }}
               >
                 Retry
@@ -253,7 +253,7 @@ export default function MealCookSheet({
 
       {state === 'error' && (
         <div className="py-8 text-center" role="alert">
-          <p className="font-sans text-sm font-semibold text-red-500">
+          <p className="font-sans text-sm font-semibold text-[var(--color-alert-text-soft)]">
             {errorMessage || 'Something went wrong. Please try again.'}
           </p>
         </div>
@@ -274,7 +274,7 @@ export default function MealCookSheet({
                 type="button"
                 ref={backToMealRef}
                 onClick={onBackToMeal}
-                className="font-sans min-h-[44px] px-6 rounded-full text-sm font-bold text-white active:scale-95 transition-transform"
+                className="font-sans min-h-[44px] px-6 rounded-full text-sm font-bold text-[var(--color-on-primary)] active:scale-95 transition-transform"
                 style={{ background: 'var(--color-primary-dark)' }}
                 data-testid="meal-cook-sheet-back-to-meal"
               >

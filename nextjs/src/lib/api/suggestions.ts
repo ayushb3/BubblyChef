@@ -38,6 +38,8 @@ export interface Suggestions {
    */
   use?: string | null
   picks: SuggestionPick[]
+  /** The saved allergies couldn't be read for these picks (#968). */
+  allergies_unchecked?: boolean
 }
 
 /** The browser's IANA zone, or null where Intl cannot say. */
@@ -84,6 +86,7 @@ export function normalizeSuggestions(raw: unknown): Suggestions {
     variant: body.variant ?? 0,
     generated_at: body.generated_at ?? '',
     use: typeof body.use === 'string' ? body.use : null,
+    ...(body.allergies_unchecked === true ? { allergies_unchecked: true } : {}),
     picks: picks
       .filter((p): p is SuggestionPick => !!p && typeof p.title === 'string')
       .map((p) => ({
@@ -108,7 +111,8 @@ export function useSuggestions(variant: number, use: string | null = null) {
   return useQuery({
     queryKey: [...SUGGESTIONS_KEY, variant, use],
     queryFn: () => fetchSuggestions(variant, use),
-    staleTime: 10 * 60 * 1000,
+    // Picks made without the saved allergies are stale at once, so the next look asks again (#968).
+    staleTime: (query) => (query.state.data?.allergies_unchecked ? 0 : 10 * 60 * 1000),
     placeholderData: keepPreviousData,
     retry: 1,
   })

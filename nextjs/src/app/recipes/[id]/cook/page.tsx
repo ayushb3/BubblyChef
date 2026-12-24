@@ -12,7 +12,7 @@
  * is over; anything else goes to the recipe.
  */
 
-import { Suspense, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import BubblesMascot from '@/components/ui/BubblesMascot'
@@ -33,21 +33,35 @@ function Centered({ children }: { children: React.ReactNode }) {
 
 function RecipeCookRoute() {
   const params = useParams()
+  const id = typeof params?.id === 'string' ? params.id : Array.isArray(params?.id) ? params.id[0] : ''
+  // One visit per recipe: a different id starts over.
+  return <RecipeCookVisit key={id} id={id} />
+}
+
+function RecipeCookVisit({ id }: { id: string }) {
   const router = useRouter()
   const searchParams = useSearchParams()
   const queryClient = useQueryClient()
-  const id = typeof params?.id === 'string' ? params.id : Array.isArray(params?.id) ? params.id[0] : ''
   const backTo = searchParams.get('from') === 'chat' ? '/chat' : `/recipes/${encodeURIComponent(id)}`
 
-  // Resume or start, decided once per visit. Lazy state rather than an effect, so
-  // the step is known on the first render; the session write itself is idempotent.
-  const [initialStep] = useState<number | undefined>(() => {
-    if (typeof window === 'undefined' || !id) return undefined
-    const active = getActiveCookSession(id)
-    if (active) return active.step
-    startGuidedCookSession(id)
-    return undefined
+  // Resume or start, decided once per visit. Read during render so the step is
+  // known from the first one; nothing is written until the effect below.
+  const [visit] = useState(() => {
+    const active = typeof window !== 'undefined' && id ? getActiveCookSession(id) : null
+    return { resume: active !== null, step: active?.step }
   })
+
+  // The cook-along waits for this: starting clears the last cook's records, and
+  // child effects (which save the step) run before this one.
+  const startedRef = useRef(false)
+  const [sessionReady, setSessionReady] = useState(false)
+  useEffect(() => {
+    if (startedRef.current || !id) return
+    startedRef.current = true
+    if (!visit.resume) startGuidedCookSession(id)
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSessionReady(true)
+  }, [id, visit])
 
   const recipe = useQuery({
     queryKey: ['recipe', id],
@@ -56,7 +70,7 @@ function RecipeCookRoute() {
     retry: false,
   })
 
-  if (recipe.isLoading) {
+  if (recipe.isLoading || (recipe.data && !sessionReady)) {
     return (
       <Centered>
         <BubblesMascot state="thinking" size={80} />
@@ -85,7 +99,7 @@ function RecipeCookRoute() {
     <Centered>
       <RecipeCookAlong
         recipe={recipe.data}
-        initialStep={initialStep}
+        initialStep={visit.step}
         onStepsResolved={(steps) =>
           queryClient.setQueryData(['recipe', id], { ...recipe.data, steps })
         }

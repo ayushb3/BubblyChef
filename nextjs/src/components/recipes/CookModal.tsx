@@ -45,23 +45,9 @@ interface CookModalProps {
   /** Called when user taps "Add to library" in the draft success state. */
   onAddToLibrary?: () => Promise<void>
   /**
-   * Which question the modal is answering (#267).
-   *
-   * - 'confirm' (default) — "I already cooked this." Deducts on confirm. This is
-   *   the original behaviour, reached from "I already made this" and from
-   *   "Finished cooking" at the end of a cook session.
-   * - 'preview' — "What will this cost me?" Shows the same pantry match as a
-   *   plan, deducts nothing, and hands off to cooking. The substitute/shortfall
-   *   information is most useful before you start, not as an audit afterwards.
-   */
-  mode?: 'confirm' | 'preview'
-  /** Called when the user starts cooking from a preview. Required for 'preview'. */
-  onStartCooking?: () => void
-  /**
    * The list that was actually cooked, when the cook was amended mid-way (#489).
    * The pantry is matched against this instead of the saved recipe, so a
-   * confirmed swap deducts the substitute. Ignored in 'preview' (that is a plan
-   * for the recipe as saved, before any amendment).
+   * confirmed swap deducts the substitute.
    */
   amendedIngredients?: MealCookIngredient[] | null
   /**
@@ -113,8 +99,6 @@ export default function CookModal({
   onCooked,
   isDraft = false,
   onAddToLibrary,
-  mode = 'confirm',
-  onStartCooking,
   amendedIngredients = null,
   onDone,
   layer = 'sheet',
@@ -144,21 +128,20 @@ export default function CookModal({
     }
   }, [])
 
-  // The amendment is snapshotted when the sheet opens for this recipe (and mode),
+  // The amendment is snapshotted when the sheet opens for this recipe,
   // and never re-read. Confirming ends the cook, which clears the stored
   // amendment and so changes what the caller passes in; following that would
   // re-run the proposal fetch below, flip the success sheet back to review and
   // cancel the redirect timer. What was matched is what was cooked.
-  const amendedFor = mode === 'preview' || !amendedIngredients?.length ? null : amendedIngredients
+  const amendedFor = amendedIngredients?.length ? amendedIngredients : null
   const [amendedSnapshot, setAmendedSnapshot] = useState(() => ({
     recipeId,
-    mode,
     list: amendedFor,
   }))
   let amendedList = amendedSnapshot.list
-  if (amendedSnapshot.recipeId !== recipeId || amendedSnapshot.mode !== mode) {
+  if (amendedSnapshot.recipeId !== recipeId) {
     amendedList = amendedFor
-    setAmendedSnapshot({ recipeId, mode, list: amendedFor })
+    setAmendedSnapshot({ recipeId, list: amendedFor })
   }
 
   const skippedCount = skippedTotal(skipped)
@@ -278,16 +261,14 @@ export default function CookModal({
       open
       layer={layer}
       onClose={dismiss}
-      title={mode === 'preview' ? "What you'll use" : 'Mark as cooked'}
+      title="Mark as cooked"
       titleId="cook-modal-title"
       subtitle={recipeTitle}
       footer={
         state === 'review' || state === 'confirming' ? (
           <div className="flex flex-col gap-2.5">
-            {/* What will actually happen, stated before the button that does it.
-                In confirm mode a partial deduction is a warning; in preview
-                nothing is being written, so the same numbers are just a plan. */}
-            {summary && <CookDeductionSummary summary={summary} mode={mode} />}
+            {/* What will actually happen, stated before the button that does it. */}
+            {summary && <CookDeductionSummary summary={summary} />}
 
             <div className="flex gap-2">
               <button
@@ -295,41 +276,31 @@ export default function CookModal({
                 disabled={state === 'confirming'}
                 className="font-sans flex-1 py-2 rounded-full text-sm font-bold border border-[var(--color-border)] text-[var(--color-muted)] active:scale-95 transition-transform disabled:opacity-50"
               >
-                {mode === 'preview' ? 'Back' : 'Cancel'}
+                Cancel
               </button>
-              {mode === 'preview' ? (
-                <button
-                  onClick={onStartCooking}
-                  className="font-sans flex-1 py-2 rounded-full text-sm font-bold text-white active:scale-95 transition-transform"
-                  style={{ background: 'var(--color-primary-dark)' }}
-                >
-                  Start cooking →
-                </button>
-              ) : (
-                <button
-                  onClick={handleConfirm}
-                  disabled={state === 'confirming'}
-                  /* Demoted to a secondary treatment while rows are unresolved:
-                     confirming then silently drops them, so it should not look
-                     like the obviously-correct action (#245). Still reachable —
-                     some quantities genuinely cannot be measured. */
-                  className={[
-                    'font-sans flex-1 py-2 rounded-full text-sm font-bold active:scale-95 transition-transform disabled:opacity-50',
-                    hasUnresolved
-                      ? 'border-2 border-[var(--color-primary-dark)] text-[var(--color-primary-dark)]'
-                      : 'text-white',
-                  ].join(' ')}
-                  style={{
-                    background: hasUnresolved ? 'transparent' : 'var(--color-primary-dark)',
-                  }}
-                >
-                  {state === 'confirming'
-                    ? 'Saving...'
-                    : hasUnresolved
-                    ? 'Cook anyway'
-                    : 'Yes, I cooked this'}
-                </button>
-              )}
+              <button
+                onClick={handleConfirm}
+                disabled={state === 'confirming'}
+                /* Demoted to a secondary treatment while rows are unresolved:
+                   confirming then silently drops them, so it should not look
+                   like the obviously-correct action (#245). Still reachable —
+                   some quantities genuinely cannot be measured. */
+                className={[
+                  'font-sans flex-1 py-2 rounded-full text-sm font-bold active:scale-95 transition-transform disabled:opacity-50',
+                  hasUnresolved
+                    ? 'border-2 border-[var(--color-primary-dark)] text-[var(--color-primary-dark)]'
+                    : 'text-[var(--color-on-primary)]',
+                ].join(' ')}
+                style={{
+                  background: hasUnresolved ? 'transparent' : 'var(--color-primary-dark)',
+                }}
+              >
+                {state === 'confirming'
+                  ? 'Saving...'
+                  : hasUnresolved
+                  ? 'Cook anyway'
+                  : 'Yes, I cooked this'}
+              </button>
             </div>
           </div>
         ) : null
@@ -378,7 +349,7 @@ export default function CookModal({
 
       {state === 'error' && (
         <div className="py-8 text-center">
-          <p className="font-sans text-sm font-semibold text-red-500">
+          <p className="font-sans text-sm font-semibold text-[var(--color-alert-text-soft)]">
             {errorMsg || 'Something went wrong. Please try again.'}
           </p>
         </div>
@@ -417,7 +388,7 @@ export default function CookModal({
                     onCooked(); onClose(); onDone?.()
                   }}
                   disabled={addingToLibrary}
-                  className="font-sans flex-1 py-2 rounded-full text-sm font-bold text-white disabled:opacity-50 active:scale-95 transition-transform"
+                  className="font-sans flex-1 py-2 rounded-full text-sm font-bold text-[var(--color-on-primary)] disabled:opacity-50 active:scale-95 transition-transform"
                   style={{ background: 'var(--color-primary-dark)' }}
                 >
                   {addingToLibrary ? 'Saving...' : 'Add to library'}
@@ -429,7 +400,7 @@ export default function CookModal({
               type="button"
               ref={continueRef}
               onClick={continueToChat}
-              className="font-sans min-h-[44px] px-6 rounded-full text-sm font-bold text-white active:scale-95 transition-transform"
+              className="font-sans min-h-[44px] px-6 rounded-full text-sm font-bold text-[var(--color-on-primary)] active:scale-95 transition-transform"
               style={{ background: 'var(--color-primary-dark)' }}
               data-testid="cook-modal-continue"
             >

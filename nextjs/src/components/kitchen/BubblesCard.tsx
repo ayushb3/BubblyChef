@@ -43,7 +43,7 @@ export interface BubblesCardProps {
 /** The options' look: outlined keys that fill the column, label to the left. */
 const OPTION_CLASS = `${KEYCAP_LINK} w-full justify-start! text-left whitespace-normal!`
 /** The primary: a link key in the theme's primary fill, label centred. */
-const PRIMARY_CLASS = `${KEYCAP_LINK} w-full bg-[var(--color-primary)]! whitespace-normal!`
+const PRIMARY_CLASS = `${KEYCAP_LINK} w-full bg-[var(--color-primary)]! text-[color:var(--color-on-fill)]! whitespace-normal!`
 
 function Key({
   action,
@@ -94,7 +94,7 @@ export default function BubblesCard({ card, mood = 'happy', onAction, onDismiss 
             onClick={onDismiss}
             className="-mt-2 -mr-2 flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full"
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-[color:var(--color-text)] bg-[var(--color-surface)] text-[color:var(--color-text)]">
+            <span className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-[color:var(--color-outline)] bg-[var(--color-surface)] text-[color:var(--color-text)]">
               <svg
                 width="14"
                 height="14"

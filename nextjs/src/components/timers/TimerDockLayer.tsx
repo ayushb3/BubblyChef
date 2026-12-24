@@ -5,7 +5,8 @@
  * dock to rise above it.
  *
  * The dock is mounted once in `Providers` at `z-40`, so every `z-[60]` sheet
- * and modal covers it, which is right. Guided cook is `z-[9990]` and used to
+ * and modal covers it, which is right (the Ask Bubbles sheet is the exception:
+ * the dock goes over it while it is open, issue #936). Guided cook is `z-[9990]` and used to
  * cover it too, which hid a timer the cook had just started. Rather than bump
  * the dock's z-index everywhere, a layer that wants the dock visible holds a
  * "raise" while it is mounted. Ref-counted, so two overlapping holders (or a
@@ -16,6 +17,9 @@
  */
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+
+/** The dock's DOM id, for a modal that keeps the dock inside its Tab cycle. */
+export const TIMER_DOCK_ID = 'cooking-timer-dock'
 
 interface TimerDockLayerValue {
   raised: boolean

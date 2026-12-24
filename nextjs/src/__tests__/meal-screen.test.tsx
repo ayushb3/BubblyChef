@@ -950,3 +950,47 @@ describe('meal screen — add a side waiting states (issue #887)', () => {
     expect(expandMealDish).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('meal screen — a dish built while allergies could not be checked (issue #968)', () => {
+  const NOTE = "I couldn't check your saved allergies just now, so check the ingredients before you eat."
+
+  async function swapSide(flag: boolean) {
+    const before = baseMeal()
+    const after = baseMeal({
+      dishes: [
+        before.dishes[0],
+        { role: 'side', position: 1, recipe: { ...SIDE1_RECIPE, id: 'r-new', title: 'Charred broccolini' } },
+        before.dishes[2],
+      ],
+    })
+    fetchMeal.mockResolvedValueOnce(before)
+    fetchMeal.mockResolvedValue(after)
+    fetchSideAlternatives.mockResolvedValue([
+      { role: 'side', name: 'Charred broccolini', blurb: '', key_ingredients: [], est_total_minutes: 10, est_hands_on_minutes: 5 },
+    ])
+    expandMealDish.mockResolvedValue({
+      proposal_type: 'meal_dish',
+      role: 'side',
+      position: 1,
+      recipe: { title: 'Charred broccolini', ...(flag ? { allergies_unchecked: true } : {}) },
+    })
+    updateMeal.mockResolvedValue(after)
+
+    renderPage()
+    await screen.findByRole('heading', { name: 'Green salad', level: 3 })
+    fireEvent.click(screen.getAllByRole('button', { name: 'Swap' })[0])
+    fireEvent.click(await screen.findByRole('listitem', { name: 'Pick Charred broccolini' }))
+    await screen.findByRole('heading', { name: 'Charred broccolini', level: 3 })
+  }
+
+  it('shows the note on that dish', async () => {
+    await swapSide(true)
+    expect(screen.getAllByText(NOTE)).toHaveLength(1)
+    expect(JSON.stringify(updateMeal.mock.calls)).not.toContain('allergies_unchecked')
+  })
+
+  it('shows none when they were checked', async () => {
+    await swapSide(false)
+    expect(screen.queryByText(NOTE)).not.toBeInTheDocument()
+  })
+})

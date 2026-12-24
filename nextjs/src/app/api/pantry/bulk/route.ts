@@ -4,6 +4,7 @@ import { requireAuth, errorResponse } from '@/lib/response-helpers'
 import { enrichPantryItem } from '@/lib/pantry-helpers'
 import { estimateExpiry, estimateCategory, normalizeBaseUnit } from '@/lib/api/ai-proxy'
 import { awardBubbles } from '@/lib/bubbles'
+import { milkKind } from '@/lib/milk'
 import type { PantryItemRow } from '@/lib/pantry-helpers'
 
 interface BulkItemInput {
@@ -46,6 +47,9 @@ export async function POST(request: Request) {
           ? item.category
           : (await estimateCategory(item.name)) || item.category || 'other'
 
+      // With no location from the client, a milk goes in the fridge (#956).
+      const location = item.storage_location || (milkKind(item.name) ? 'fridge' : undefined)
+
       const skipEstimate = item.no_expiry === true && !item.expiry_date
       const expiry = skipEstimate
         ? null
@@ -53,7 +57,7 @@ export async function POST(request: Request) {
           (await estimateExpiry({
             name: item.name,
             category,
-            location: item.storage_location,
+            location,
           }))
 
       const qty = item.quantity ?? 1.0
@@ -70,7 +74,7 @@ export async function POST(request: Request) {
         name: item.name,
         name_normalized: item.name.toLowerCase().trim(),
         category,
-        location: item.storage_location || 'pantry',
+        location: location || 'pantry',
         quantity: qty,
         unit,
         expiry_date: expiry || null,

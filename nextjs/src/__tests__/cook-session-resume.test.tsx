@@ -14,9 +14,8 @@
  *
  * PR #475 code review (Bug 2): only `startGuidedCookSession` — called from
  * `RecipeBook.handleOpenGuidedCook`, the actual entry point to the guided
- * flow — arms the resumable step record. `startCookSession` (the chat cook
- * path) deliberately does not, so a cook started from chat can never cause
- * `/recipes` to auto-open the guided flow it was never asked to enter.
+ * flow — arms the resumable step record. `startCookSession` alone deliberately
+ * does not, so it can never cause `/recipes` to auto-open the guided flow.
  */
 
 import React from 'react'
@@ -148,18 +147,18 @@ describe('cook-session resume (#441)', () => {
     expect(getActiveCookSession()).toBeNull()
   })
 
-  // ─── PR #475 code review — Bug 2: chat-started cook must not auto-resume ──
+  // ─── PR #475 code review — Bug 2: no auto-resume without a step record ──
 
-  it('startCookSession (chat cook path) does NOT arm a resumable record', () => {
+  it('startCookSession alone does NOT arm a resumable record', () => {
     startCookSession('r1')
     expect(getActiveCookSession()).toBeNull()
     expect(getActiveCookSession('r1')).toBeNull()
   })
 
-  it('a chat-started cook does not leak into an unrelated guided-flow resumable record', () => {
+  it('a session started without the step record does not leak into an unrelated guided-flow resumable record', () => {
     startGuidedCookSession('r1')
     saveCookProgress('r1', 1)
-    // A second, unrelated recipe is started from the chat cook path.
+    // A second, unrelated recipe is started without a step record.
     startCookSession('r2')
     // r1's genuinely-guided session is still resumable and untouched.
     expect(getActiveCookSession('r1')).toEqual({ recipeId: 'r1', step: 1 })
@@ -276,9 +275,8 @@ describe('RecipeBook resume gating (#441 / PR #475 Bug 2)', () => {
     window.localStorage.clear()
   })
 
-  it('a chat-started cook session is not visible to the no-argument resume lookup RecipeBook uses on mount', () => {
-    // Mirrors components/ask/ChatSurface.tsx's onStartCooking handler, which only calls
-    // startCookSession — never startGuidedCookSession.
+  it('a session started without the step record is not visible to the no-argument resume lookup RecipeBook uses on mount', () => {
+    // startCookSession alone, without startGuidedCookSession.
     startCookSession('r1')
     expect(getActiveCookSession()).toBeNull()
   })

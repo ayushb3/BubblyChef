@@ -1,7 +1,7 @@
 /**
  * Issue #489 — CookModal matches the pantry against the list that was COOKED.
  * The caller hands it the amended list; the modal passes it to `cookRecipe` and
- * says so, and never applies it to a "what will this cost me?" preview.
+ * says so.
  */
 import React from 'react'
 import { render, screen, waitFor, fireEvent } from '@testing-library/react'
@@ -75,12 +75,6 @@ describe('CookModal with an amended list', () => {
   it('an empty amendment is no amendment', async () => {
     open({ amendedIngredients: [] })
     await waitFor(() => expect(mockCookRecipe).toHaveBeenCalledWith('r1'))
-  })
-
-  it('a preview (not yet cooking) never uses an amendment', async () => {
-    open({ amendedIngredients: ROUX, mode: 'preview', onStartCooking: jest.fn() })
-    await waitFor(() => expect(mockCookRecipe).toHaveBeenCalledWith('r1'))
-    expect(screen.queryByTestId('cook-modal-amended-note')).not.toBeInTheDocument()
   })
 })
 

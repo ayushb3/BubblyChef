@@ -17,6 +17,7 @@ import PantryProposalCard from '@/components/chat/PantryProposalCard'
 import ClarificationCard from '@/components/chat/ClarificationCard'
 import BrainstormOptions from '@/components/chat/BrainstormOptions'
 import SavedRecipeMatches from '@/components/chat/SavedRecipeMatches'
+import AllergyUncheckedNote from '@/components/recipes/AllergyUncheckedNote'
 import ConfirmBand from '@/components/chat/ConfirmBand'
 import CookingAmendmentCard from '@/components/chat/CookingAmendmentCard'
 import type {
@@ -304,6 +305,7 @@ export default function MessageRenderer({
                 ideas={ideas}
                 onSelect={onPickIdea}
                 disabled={!isLastSettledAssistant}
+                allergiesUnchecked={message.response?.metadata?.allergies_unchecked === true}
               />
             </div>
           </div>
@@ -391,6 +393,7 @@ export default function MessageRenderer({
             <BubblesMascot size={36} state={mascotState} animate={false} className="flex-shrink-0 mb-1" />
             <div className="flex min-w-0 flex-1 flex-col gap-2 items-start">
               {message.content && <MessageBubble message={message} />}
+              {proposal.allergies_unchecked && proposal.options.length > 0 && <AllergyUncheckedNote />}
               {proposal.options.length > 0 && (
                 <div
                   className="flex w-full flex-col gap-3"

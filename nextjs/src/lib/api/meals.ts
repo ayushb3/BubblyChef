@@ -187,8 +187,15 @@ export async function fetchSideAlternatives(request: {
     body: JSON.stringify(request),
   })
   if (!res.ok) throw new Error(await aiErrorMessage(res, 'Failed to fetch side alternatives'))
-  const data = (await res.json()) as { alternatives?: SideAlternativeOutline[] }
-  return data.alternatives ?? []
+  const data = (await res.json()) as {
+    alternatives?: SideAlternativeOutline[]
+    allergies_unchecked?: boolean
+  }
+  const alternatives = data.alternatives ?? []
+  // The flag is for the whole set; it travels on each outline to the row that draws it.
+  return data.allergies_unchecked
+    ? alternatives.map((alternative) => ({ ...alternative, allergies_unchecked: true }))
+    : alternatives
 }
 
 export interface ExpandMealDishResponse {

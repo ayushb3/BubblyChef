@@ -10,6 +10,7 @@ import SpringButton from '@/components/ui/SpringButton'
 import MealTimelineTable, { timelineNotes } from '@/components/meal/MealTimelineTable'
 import MealToBuyLine from '@/components/meal/MealToBuyLine'
 import ServeAtControl, { type ServeAtMode } from '@/components/meal/ServeAtControl'
+import AllergyUncheckedNote from '@/components/recipes/AllergyUncheckedNote'
 import SideAlternativesRow from '@/components/meal/SideAlternativesRow'
 import RecipeCard from '@/components/recipes/RecipeCard'
 import RecipeDeleteConfirm from '@/components/recipes/RecipeDeleteConfirm'
@@ -126,6 +127,9 @@ export default function MealDetailPage() {
   const [row, setRow] = useState<RowUiState | null>(null)
   const [confirmRemovePosition, setConfirmRemovePosition] = useState<number | null>(null)
   const [removeError, setRemoveError] = useState<string | null>(null)
+  // Dishes built while the saved allergies couldn't be read (issue #968). Held
+  // for this visit only: the recipes table has no column for it.
+  const [uncheckedDishIds, setUncheckedDishIds] = useState<string[]>([])
   // Issue #654 §5 — bumped after the finish banner's Skip ends the session, so
   // `activeCookSession` / `otherMealCookSession` (both read localStorage, an
   // external system `useMemo` wouldn't otherwise re-poll) recompute without a
@@ -560,6 +564,10 @@ export default function MealDetailPage() {
             })
           : await updateMeal(id, { add_side: { recipe } })
 
+      if (expanded.recipe.allergies_unchecked) {
+        const added = updated.dishes.find((d) => d.position === position)?.recipe.id
+        if (added) setUncheckedDishIds((ids) => [...ids, added])
+      }
       queryClient.setQueryData(['meal', id], updated)
       if (rowOpIdRef.current === opId) setRow(null)
     } catch (err) {
@@ -654,7 +662,7 @@ export default function MealDetailPage() {
         </p>
         <Link
           href="/recipes"
-          className="font-sans mt-2 px-6 py-2 rounded-full font-bold text-white text-sm"
+          className="font-sans mt-2 px-6 py-2 rounded-full font-bold text-[color:var(--color-on-primary)] text-sm"
           style={{ background: 'var(--color-primary)' }}
         >
           Back to Recipes
@@ -685,7 +693,8 @@ export default function MealDetailPage() {
 
             {meal.is_draft && (
               <SpringButton
-                className="px-4 py-2 rounded-full text-sm font-bold text-white active:scale-95 disabled:opacity-60"
+                ink="fill"
+                className="px-4 py-2 rounded-full text-sm font-bold active:scale-95 disabled:opacity-60"
                 style={{ background: 'var(--color-primary)' } as React.CSSProperties}
                 onClick={() => promoteMutation.mutate()}
                 disabled={promoteMutation.isPending || promoteMutation.isSuccess}
@@ -798,7 +807,8 @@ export default function MealDetailPage() {
           {!activeCookSession && (
             <div className="flex flex-col gap-2">
               <SpringButton
-                className="w-full py-3 rounded-full text-sm font-bold text-white active:scale-95 disabled:opacity-60"
+                ink="fill"
+                className="w-full py-3 rounded-full text-sm font-bold active:scale-95 disabled:opacity-60"
                 style={{ background: 'var(--color-primary)' } as React.CSSProperties}
                 onClick={handleStartCookingClick}
                 disabled={dishOpInFlight || stepsUpgrading}
@@ -828,7 +838,7 @@ export default function MealDetailPage() {
                     <button
                       type="button"
                       onClick={handleStartAnyway}
-                      className="min-h-[44px] px-4 rounded-full text-sm font-bold text-white"
+                      className="min-h-[44px] px-4 rounded-full text-sm font-bold text-[color:var(--color-on-primary)]"
                       style={{ background: 'var(--color-primary-dark)' }}
                     >
                       Start anyway
@@ -852,7 +862,7 @@ export default function MealDetailPage() {
                 type="button"
                 onClick={handleStartOverCooking}
                 className="min-h-[44px] px-4 rounded-full text-sm font-bold"
-                style={{ background: 'var(--color-primary)', color: 'var(--color-text)' }}
+                style={{ background: 'var(--color-primary)', color: 'var(--color-on-fill)' }}
               >
                 Start over
               </button>
@@ -872,7 +882,7 @@ export default function MealDetailPage() {
                   type="button"
                   onClick={handleResumeCooking}
                   className="min-h-[44px] px-4 rounded-full text-sm font-bold"
-                  style={{ background: 'var(--color-primary)', color: 'var(--color-text)' }}
+                  style={{ background: 'var(--color-primary)', color: 'var(--color-on-fill)' }}
                 >
                   Update pantry
                 </button>
@@ -901,7 +911,7 @@ export default function MealDetailPage() {
                   type="button"
                   onClick={handleResumeCooking}
                   className="min-h-[44px] px-4 rounded-full text-sm font-bold"
-                  style={{ background: 'var(--color-primary)', color: 'var(--color-text)' }}
+                  style={{ background: 'var(--color-primary)', color: 'var(--color-on-fill)' }}
                 >
                   Resume
                 </button>
@@ -951,6 +961,7 @@ export default function MealDetailPage() {
               onPick={handlePick}
               onRetryRow={handleRetryRow}
               onCancelRow={handleCancelRow}
+              allergiesUnchecked={uncheckedDishIds.includes(dish.recipe.id)}
             />
           ))}
         </div>
@@ -1061,7 +1072,9 @@ function DishSection({
   onPick,
   onRetryRow,
   onCancelRow,
+  allergiesUnchecked,
 }: {
+  allergiesUnchecked: boolean
   dish: MealDishFull
   /** This dish's missing foods; undefined while unknown. */
   toBuy?: string[]
@@ -1126,6 +1139,8 @@ function DishSection({
           }
         />
 
+        {allergiesUnchecked && <AllergyUncheckedNote />}
+
         {removeIsHere && (
           <div
             className="rounded-2xl p-3 flex flex-col gap-2"
@@ -1152,7 +1167,7 @@ function DishSection({
                   onClick={onConfirmRemove}
                   // controlsDisabled covers a pending remove and any swap/add in flight.
                   disabled={controlsDisabled}
-                  className="min-h-[44px] px-4 rounded-full text-xs font-bold text-white disabled:opacity-60"
+                  className="min-h-[44px] px-4 rounded-full text-xs font-bold text-[color:var(--color-on-primary)] disabled:opacity-60"
                   style={{ background: 'var(--color-coral)' }}
                 >
                   {removePending ? 'Removing…' : 'Remove'}

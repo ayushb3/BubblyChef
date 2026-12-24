@@ -48,7 +48,7 @@ const BUBBLE_ROWS = [
   '..XXXX..',
 ]
 const BUBBLE_FILL: Record<string, string> = {
-  X: 'var(--color-text)',
+  X: 'var(--color-outline)',
   a: 'var(--color-accent)',
   W: 'var(--color-surface)',
 }
@@ -99,7 +99,7 @@ export default function BubblesCounter({ value, className, testId }: BubblesCoun
           key={riseKey}
           aria-hidden="true"
           data-testid="bubbles-counter-rise"
-          className="font-pixel pointer-events-none absolute top-[calc(100%+8px)] right-0 border-2 border-[color:var(--color-text)] px-[5px] text-sm leading-[18px] font-bold whitespace-nowrap text-[color:var(--color-text)] shadow-[2px_2px_0_var(--color-text)]"
+          className="font-pixel pointer-events-none absolute top-[calc(100%+8px)] right-0 border-2 border-[color:var(--color-outline)] px-[5px] text-sm leading-[18px] font-bold whitespace-nowrap text-[color:var(--color-on-fill)] shadow-[2px_2px_0_var(--color-outline)]"
           style={{ background: 'var(--color-accent)' }}
           initial={reduced ? { opacity: 0 } : { opacity: 1, y: 0 }}
           animate={reduced ? { opacity: [0, 1, 1, 0] } : { opacity: 0, y: -16 }}
@@ -114,14 +114,14 @@ export default function BubblesCounter({ value, className, testId }: BubblesCoun
         aria-label={`${value} bubbles`}
         data-testid={testId}
         className="inline-flex"
-        style={{ filter: 'drop-shadow(2px 2px 0 var(--color-text))' }}
+        style={{ filter: 'drop-shadow(2px 2px 0 var(--color-outline))' }}
         variants={reactions.pop}
         initial="idle"
         animate={controls}
       >
         <div
           className="p-0.5"
-          style={{ background: 'var(--color-text)', clipPath: STEPPED_CLIP }}
+          style={{ background: 'var(--color-outline)', clipPath: STEPPED_CLIP }}
         >
           <div
             className="font-pixel flex items-center gap-1.5 py-1 pr-2.5 pl-2 text-[17px] leading-5 font-bold text-[color:var(--color-text)] tabular-nums"

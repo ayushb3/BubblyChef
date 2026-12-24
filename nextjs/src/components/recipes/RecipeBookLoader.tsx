@@ -43,14 +43,20 @@ export default function RecipeBookLoader() {
   useEffect(() => {
     // Every page, not the route's default 50 (issue #869) — search and the
     // Favorites filter run client-side over this list.
+    // A refresh leaves the book mounted and swaps the list in when it arrives;
+    // a failed one keeps the list already there. A superseded fetch is ignored.
+    let stale = false
     fetchAllRecipes()
       .then((all) => {
-        setRecipes(all)
+        if (!stale) setRecipes(all)
       })
-      .catch(() => {
-        setRecipes([])
+      .catch(() => {})
+      .finally(() => {
+        if (!stale) setLoading(false)
       })
-      .finally(() => setLoading(false))
+    return () => {
+      stale = true
+    }
   }, [refreshKey])
 
   return (
@@ -92,7 +98,7 @@ export default function RecipeBookLoader() {
           }
           disabled={!favoritesAvailable}
           onClick={() => setFavoritesOnly((on) => !on)}
-          className="ml-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 border-[var(--color-text)] shadow-[0_3px_0_var(--color-text)] transition-colors active:translate-y-[2px] active:shadow-[0_1px_0_var(--color-text)] disabled:opacity-40 disabled:shadow-none motion-reduce:transition-none"
+          className="ml-auto [[data-mode=dark]_&]:aria-pressed:[&_svg]:fill-[var(--color-on-fill)] flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 border-[var(--color-outline)] shadow-[0_3px_0_var(--color-outline)] transition-colors active:translate-y-[2px] active:shadow-[0_1px_0_var(--color-outline)] disabled:opacity-40 disabled:shadow-none motion-reduce:transition-none"
           style={{ background: favoritesActive ? 'var(--color-primary)' : 'var(--color-surface)' }}
         >
           <Heart
@@ -113,7 +119,7 @@ export default function RecipeBookLoader() {
           </p>
         </div>
       ) : (
-        <RecipeBook recipes={recipes} resumeRecipeId={resumeRecipeId} initialSearch={queries.recipes} favoritesOnly={favoritesOnly} onSearchChange={setRecipesQuery} onMutate={() => { setLoading(true); setRefreshKey(k => k + 1) }} />
+        <RecipeBook recipes={recipes} resumeRecipeId={resumeRecipeId} initialSearch={queries.recipes} favoritesOnly={favoritesOnly} onSearchChange={setRecipesQuery} onMutate={() => setRefreshKey(k => k + 1)} />
       )}
     </div>
   )

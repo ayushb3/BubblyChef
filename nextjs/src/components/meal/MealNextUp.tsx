@@ -33,7 +33,7 @@ export default function MealNextUp({ step, clockLabel }: MealNextUpProps) {
     >
       <span
         aria-hidden="true"
-        className={`w-2 flex-shrink-0 self-stretch rounded-full border-[1.5px] border-[color:var(--color-text)] ${DISH_BG[step.column]}`}
+        className={`w-2 flex-shrink-0 self-stretch rounded-full border-[1.5px] border-[color:var(--color-outline)] ${DISH_BG[step.column]}`}
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="text-[11px] leading-4 font-extrabold tracking-wide uppercase">Next up</span>

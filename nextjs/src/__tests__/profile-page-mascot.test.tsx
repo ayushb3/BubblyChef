@@ -45,6 +45,10 @@ jest.mock('@/components/profile/SetUpStaplesButton', () => ({
   __esModule: true,
   default: () => <button>Staples &amp; household size</button>,
 }))
+jest.mock('@/components/ui/ColorModeToggle', () => ({
+  __esModule: true,
+  default: () => null,
+}))
 jest.mock('@/components/ui/ThemePicker', () => ({
   __esModule: true,
   default: () => <div data-testid="theme-picker" />,

@@ -60,7 +60,7 @@ export default function ScannedItemCard({
       initial={reduced ? false : { opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2, delay: reduced ? 0 : index * 0.04 }}
-      className="list-none rounded-xl border-2 border-dashed border-[color:var(--color-text)] bg-[var(--color-surface)] px-3 py-2"
+      className="list-none rounded-xl border-2 border-dashed border-[color:var(--color-field-outline)] bg-[var(--color-surface)] px-3 py-2"
     >
       <div className="flex items-center gap-2.5">
         <span aria-hidden="true" className="text-2xl leading-7">

@@ -3,6 +3,7 @@ import { requireAuth, errorResponse } from '@/lib/response-helpers'
 import { enrichPantryItem, buildPantryListResponse } from '@/lib/pantry-helpers'
 import { estimateExpiry, estimateCategory, normalizeBaseUnit } from '@/lib/api/ai-proxy'
 import { awardBubbles } from '@/lib/bubbles'
+import { milkKind } from '@/lib/milk'
 import type { PantryItemRow } from '@/lib/pantry-helpers'
 
 export async function GET(request: Request) {
@@ -46,6 +47,10 @@ export async function POST(request: Request) {
   const category =
     body.category || (await estimateCategory(body.name as string)) || 'other'
 
+  // With no location from the client, a milk goes in the fridge (#956).
+  const location =
+    body.storage_location || body.location || (milkKind(body.name ?? '') ? 'fridge' : undefined)
+
   // Estimate an expiry when the user didn't supply one (#158) — same Python
   // heuristic as the AI paths, via the AI service. If that call fails, a local
   // deterministic estimate by category/location stands in (#705), so the row is
@@ -55,7 +60,7 @@ export async function POST(request: Request) {
     (await estimateExpiry({
       name: body.name,
       category,
-      location: body.storage_location || body.location,
+      location,
     }))
 
   // Derive base unit at write time so cook-flow deduction works immediately
@@ -77,7 +82,7 @@ export async function POST(request: Request) {
       name: body.name,
       name_normalized: (body.name as string).toLowerCase().trim(),
       category,
-      location: body.storage_location || body.location || 'pantry',
+      location: location || 'pantry',
       quantity: qty,
       unit,
       expiry_date: expiry || null,

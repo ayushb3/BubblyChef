@@ -60,8 +60,8 @@ const TONE_BG: Record<ChipTone, string> = {
 
 // Ink text on every fill (board: never white on primary).
 const TONE_TEXT: Record<ChipTone, string> = {
-  primary: 'var(--color-text)',
-  accent: 'var(--color-text)',
+  primary: 'var(--color-on-fill)',
+  accent: 'var(--color-on-fill)',
   fresh: 'var(--color-fresh-text)',
   expiring: 'var(--color-expiring-text)',
   expired: 'var(--color-expired-text)',
@@ -135,7 +135,7 @@ export default function Chip({
     'inline-flex items-center gap-1 rounded-full font-semibold whitespace-nowrap transition-colors duration-150 motion-reduce:transition-none',
     clickable ? 'py-0 pl-2.5 pr-3.5 text-sm' : SIZE_CLASS[size],
     clickable
-      ? 'min-h-[44px] border-2 border-[color:var(--color-text)]'
+      ? 'min-h-[44px] border-2 border-[color:var(--color-outline)]'
       : urgent
         ? 'border-2'
         : 'border',
@@ -149,7 +149,7 @@ export default function Chip({
 
   const style = {
     background: selected ? 'var(--color-primary)' : TONE_BG[tone],
-    color: selected ? 'var(--color-text)' : TONE_TEXT[tone],
+    color: selected ? 'var(--color-on-fill)' : TONE_TEXT[tone],
     ...(clickable ? {} : { borderColor: urgent ? TONE_TEXT[tone] : TONE_EDGE[tone] }),
     ...(droops ? { transformOrigin: 'top left' } : {}),
   } as const

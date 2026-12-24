@@ -52,7 +52,7 @@ export default function SpeechBubble({ text, testId, className = '', announce = 
 
   return (
     <div
-      className={`relative rounded-2xl border-2 border-[color:var(--color-text)] bg-[var(--color-surface)] px-4 py-3 text-[15px] leading-[22px] font-semibold text-[color:var(--color-text)] ${className}`}
+      className={`relative rounded-2xl border-2 border-[color:var(--color-outline)] bg-[var(--color-surface)] px-4 py-3 text-[15px] leading-[22px] font-semibold text-[color:var(--color-text)] ${className}`}
       // While typing, the bubble is a control: tap, Enter or Space shows the whole line.
       {...(done
         ? {}
@@ -72,7 +72,7 @@ export default function SpeechBubble({ text, testId, className = '', announce = 
       {/* The tail, pointing at Bubbles beside it. */}
       <span
         aria-hidden="true"
-        className="absolute top-4 -left-[9px] h-4 w-4 rotate-45 border-b-2 border-l-2 border-[color:var(--color-text)] bg-[var(--color-surface)]"
+        className="absolute top-4 -left-[9px] h-4 w-4 rotate-45 border-b-2 border-l-2 border-[color:var(--color-outline)] bg-[var(--color-surface)]"
       />
       {announce && (
         <p className="sr-only" aria-live="polite" data-testid={testId}>

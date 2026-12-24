@@ -119,6 +119,7 @@ export default function KitchenAnswers({ rescue, onScan, onAddByHand }: KitchenA
         window={data?.window ?? null}
         state={data?.state ?? null}
         picks={picks}
+        allergiesUnchecked={data?.allergies_unchecked}
         focusItem={focus}
         loadingOthers={loadingNext}
         onPickOpen={openPick}

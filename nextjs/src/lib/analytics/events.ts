@@ -35,7 +35,7 @@ export interface AnalyticsEvents {
     /** 0-based position of the tapped pick on the card. */
     position: number
   }
-  /** A cook began (guided recipe cook, chat "Start cooking", or a meal cook-along). */
+  /** A cook began (recipe cook-along or meal cook-along). */
   cook_started: {
     kind: CookKind
     /** Recipe id for a recipe cook, meal id for a meal cook. */
@@ -51,26 +51,25 @@ export interface AnalyticsEvents {
     kind: CookKind
     target_id: string
   }
-  /** The user rated a pick or a cooked recipe. */
-  feedback_submitted: {
-    recipe_id: string
-    /** The thumbs; the PRD's feedback is thumbs plus "would make again". */
-    rating: 'up' | 'down'
+  /** The user rated a pick or a cooked recipe or meal. */
+  feedback_submitted: ({ recipe_id: string; meal_id?: never } | { meal_id: string; recipe_id?: never }) & {
+    /** The thumbs; absent when only "would make again" was answered. */
+    rating?: 'up' | 'down'
     would_make_again?: boolean
   }
-  /** A link shared into the app (Android share target) was imported and saved. */
+  /** A shared link, or a pick from a saved-posts export, was imported and saved. */
   recipe_imported: {
-    /** How the link arrived. Only the share target sends this today. */
-    entry: 'share'
+    /** How the link arrived: the share target, or the saved-posts importer. */
+    entry: 'share' | 'saves'
     /** Null when the import answered without a known platform. */
     source_platform: SourcePlatform | null
     /** The link was already in the book, so nothing new was saved. */
     already_saved: boolean
   }
-  /** A shared link could not be imported or saved. */
+  /** A shared or picked link could not be imported or saved. */
   recipe_import_failed: {
-    entry: 'share'
-    /** The AI service's typed reason (`not_a_recipe`, `video_timeout`, ...), `timeout` (the browser's 90s backstop), `save_failed` or `no_link`. */
+    entry: 'share' | 'saves'
+    /** The AI service's typed reason (`not_a_recipe`, `video_timeout`, ...), `timeout` (the browser's 90s backstop), `save_failed`, `signed_out` or `no_link`. */
     reason: string
   }
 }

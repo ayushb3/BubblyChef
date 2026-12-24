@@ -33,3 +33,16 @@ export const pwaColors = {
   themeColor: '#ffb5c5',
   backgroundColor: '#fff9f5',
 } as const
+
+/**
+ * Dark page background per palette, for the `theme-color` meta tag in dark mode
+ * (issue #919). Mirrors `--color-bg` in the `[data-mode="dark"]` blocks of
+ * globals.css; dark-mode-contrast.test fails if they drift.
+ */
+export const darkThemeColors = {
+  sakura: '#1F1820',
+  mint: '#151B18',
+  lavender: '#1B1921',
+  yuzu: '#1C1A15',
+  bluebell: '#181B1F',
+} as const

@@ -2,47 +2,37 @@
 
 import { useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { createRecipe } from '@/lib/api/recipes'
 import { getAmendedCook } from '@/lib/cook-session'
 import type { ChatRecipeData } from '@/types/chat'
 
 export type RecipeSaveState = 'idle' | 'saving' | 'saved' | 'error'
 
-/**
- * When set, the CookModal is open for this recipe. `mode` decides which
- * question it asks: 'preview' (what will this cost me, deducts nothing) or
- * 'confirm' (I cooked it, deduct now). `msgId` is carried so a preview that
- * proceeds to cooking can mark the originating card as started.
- */
+/** When set, the CookModal is open for this recipe: "I cooked it, deduct now". */
 export interface CookTarget {
   recipeId: string
   recipeTitle: string
   isDraft: boolean
-  mode: 'preview' | 'confirm'
-  msgId?: string
 }
 
-function persistRecipe(recipe: ChatRecipeData, options: { draft: boolean }): Promise<Response> {
-  return fetch('/api/recipes', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      title: recipe.title,
-      description: recipe.description,
-      ingredients: recipe.ingredients,
-      instructions: recipe.instructions,
-      // Structured steps (issue #648) carried through from the proposal so
-      // guided cook mode doesn't have to derive them again on first open.
-      steps: recipe.steps,
-      cuisine: recipe.cuisine,
-      meal_type: recipe.meal_type,
-      dietary_tags: recipe.dietary_tags,
-      difficulty: recipe.difficulty,
-      prep_time_minutes: recipe.prep_time_minutes,
-      cook_time_minutes: recipe.cook_time_minutes,
-      total_time_minutes: recipe.total_time_minutes,
-      servings: recipe.servings,
-      is_draft: options.draft,
-    }),
+function persistRecipe(recipe: ChatRecipeData, options: { draft: boolean }) {
+  return createRecipe({
+    title: recipe.title,
+    description: recipe.description,
+    ingredients: recipe.ingredients,
+    instructions: recipe.instructions,
+    // Structured steps (issue #648) carried through from the proposal so
+    // guided cook mode doesn't have to derive them again on first open.
+    steps: recipe.steps,
+    cuisine: recipe.cuisine,
+    meal_type: recipe.meal_type,
+    dietary_tags: recipe.dietary_tags,
+    difficulty: recipe.difficulty,
+    prep_time_minutes: recipe.prep_time_minutes,
+    cook_time_minutes: recipe.cook_time_minutes,
+    total_time_minutes: recipe.total_time_minutes,
+    servings: recipe.servings,
+    is_draft: options.draft,
   })
 }
 
@@ -61,9 +51,9 @@ export function useChatRecipeCards() {
   /** In-flight POST promises keyed by msgId — prevents double-tap from creating two rows. */
   const ensureInFlight = useRef<Map<string, Promise<{ id: string; isDraft: boolean }>>>(new Map())
   /**
-   * msgIds whose recipe the user has started cooking. Once a card is in here it
-   * stays inert for the life of the conversation (#269) — re-entering cook mode
-   * or re-running the deduction on the same card is never what the user wants.
+   * msgIds whose card opened the deduction sheet ("I already made this"). Once a
+   * card is in here it stays inert for the life of the conversation (#269):
+   * re-running the deduction on the same card is never what the user wants.
    */
   const [cookStartedIds, setCookStartedIds] = useState<Set<string>>(new Set())
   /** msgIds whose cook button is pending (draft POST in flight). Re-renders on change. */
@@ -73,16 +63,11 @@ export function useChatRecipeCards() {
   const handleSaveRecipe = async (msgId: string, recipe: ChatRecipeData) => {
     setSaveStates((prev) => ({ ...prev, [msgId]: 'saving' }))
     try {
-      const res = await persistRecipe(recipe, { draft: false })
-      if (res.ok) {
-        setSaveStates((prev) => ({ ...prev, [msgId]: 'saved' }))
-        queryClient.invalidateQueries({ queryKey: ['bubbles'] })
-        const saved = (await res.json().catch(() => null)) as { id?: string } | null
-        if (saved?.id) {
-          setSavedRecipeIds((prev) => ({ ...prev, [msgId]: saved.id as string }))
-        }
-      } else {
-        setSaveStates((prev) => ({ ...prev, [msgId]: 'error' }))
+      const saved = await persistRecipe(recipe, { draft: false })
+      setSaveStates((prev) => ({ ...prev, [msgId]: 'saved' }))
+      queryClient.invalidateQueries({ queryKey: ['bubbles'] })
+      if (saved?.id) {
+        setSavedRecipeIds((prev) => ({ ...prev, [msgId]: saved.id }))
       }
     } catch {
       setSaveStates((prev) => ({ ...prev, [msgId]: 'error' }))
@@ -112,9 +97,9 @@ export function useChatRecipeCards() {
     if (inflight) return inflight
 
     const promise = persistRecipe(recipe, { draft: true })
-      .then(async (res) => {
-        if (!res.ok) throw new Error('Failed to persist draft recipe')
-        const saved = (await res.json()) as { id: string }
+      .then((saved) => {
+        // Cooking needs the new row's id, so an unreadable body is a failure here.
+        if (!saved) throw new Error('Failed to persist draft recipe')
         setSavedRecipeIds((prev) => ({ ...prev, [msgId]: saved.id }))
         setDraftRecipeIds((prev) => new Set(prev).add(msgId))
         return { id: saved.id, isDraft: true }
@@ -151,7 +136,7 @@ export function useChatRecipeCards() {
   // sheet's confirm ends the cook and clears the record mid-render (#489).
   const cookTargetAmended = useMemo(
     () =>
-      cookTarget?.mode === 'confirm'
+      cookTarget
         ? (getAmendedCook(cookTarget.recipeId)?.ingredients ?? null)
         : null,
     [cookTarget],

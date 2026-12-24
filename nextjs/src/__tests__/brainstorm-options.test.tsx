@@ -53,8 +53,8 @@ describe('BrainstormOptions', () => {
     render(<BrainstormOptions ideas={IDEAS} onSelect={jest.fn()} />)
     const affordances = screen.getAllByText(/Tap to make/)
     affordances.forEach((el) => {
-      expect(el.className).toContain('text-[var(--color-text)]')
-      expect(el.className).not.toMatch(/text-\[var\(--color-text\)\]\/\d+/)
+      expect(el.className).toContain('text-[color:var(--color-on-fill)]')
+      expect(el.className).not.toMatch(/text-\[color:var\(--color-on-fill\)\]\/\d+/)
     })
   })
 

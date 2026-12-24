@@ -70,12 +70,14 @@ from bubbly_chef.workflows.chat.nodes import (
     cooking_help_response,
     detect_mode_suggestion,
     format_cooking_recipe_context,
+    format_dietary_context,
     format_history_context,
     general_chat_response,
     get_mode_prefix,
     normalize_cooking_recipe,
     saved_recipe_lookup_response,
     suggest_follow_ups,
+    with_unchecked_notice,
 )
 from bubbly_chef.workflows.meal.fixed_main import has_fixed_main
 from bubbly_chef.workflows.meal.nodes import (
@@ -2222,6 +2224,7 @@ async def run_chat_workflow(
         envelope.suggested_mode = final_state.get("suggested_mode")
         envelope.suggested_action = final_state.get("suggested_action")
         envelope.metadata["brainstorm_ideas"] = final_state.get("brainstorm_ideas", [])
+        envelope.metadata["allergies_unchecked"] = bool(final_state.get("allergies_unchecked"))
         envelope.metadata["saved_recipe_matches"] = final_state.get("saved_recipe_matches", [])
         envelope.metadata["saved_meal_matches"] = final_state.get("saved_meal_matches", [])
         # Confirm band (#416 Q5) — surface the CONFIRM_CHOICE decision + options.
@@ -2400,6 +2403,7 @@ def _build_envelope_from_state(
         Intent.RECIPE_BRAINSTORM.value,
     ):
         envelope.metadata["brainstorm_ideas"] = final_state.get("brainstorm_ideas", [])
+        envelope.metadata["allergies_unchecked"] = bool(final_state.get("allergies_unchecked"))
     if intent == Intent.SAVED_RECIPE_LOOKUP.value:
         envelope.metadata["saved_recipe_matches"] = final_state.get("saved_recipe_matches", [])
         envelope.metadata["saved_meal_matches"] = final_state.get("saved_meal_matches", [])
@@ -2439,7 +2443,12 @@ def _wants_follow_ups(envelope: Any) -> bool:
 
 
 async def _envelope_then_follow_ups(
-    envelope: Any, message: str, ai_manager: Any | None = None, *, allowed: bool = True
+    envelope: Any,
+    message: str,
+    ai_manager: Any | None = None,
+    *,
+    allowed: bool = True,
+    reply_text: str | None = None,
 ) -> AsyncIterator[str]:
     """Yield the envelope, then (when wanted) the follow-up chips as their own event.
 
@@ -2450,7 +2459,8 @@ async def _envelope_then_follow_ups(
     pass runs, so a turn costs at most one extra model call.
 
     ``allowed=False`` skips the pass outright: a caller that renders no chips,
-    or a reply that is the streaming error fallback.
+    or a reply that is the streaming error fallback. ``reply_text`` is what the
+    chips are derived from, when it isn't the whole envelope message.
     """
     import json as _json
 
@@ -2460,7 +2470,9 @@ async def _envelope_then_follow_ups(
     if not wants:
         return
     suggestions = await suggest_follow_ups(
-        ai_manager or get_ai_manager(), message, envelope.assistant_message
+        ai_manager or get_ai_manager(),
+        message,
+        envelope.assistant_message if reply_text is None else reply_text,
     )
     yield _json.dumps({"type": "follow_ups", "data": {"suggestions": suggestions}})
 
@@ -2621,6 +2633,8 @@ async def run_chat_workflow_streaming(
     history_context = format_history_context(classified_state)
     # Cook handoff — empty string unless a recipe is pinned for this conversation.
     recipe_context = format_cooking_recipe_context(classified_state)
+    # Saved allergies, diet and dislikes; never raises.
+    dietary_context = await format_dietary_context(classified_state)
 
     if intent == Intent.COOKING_HELP.value:
         system = (
@@ -2646,6 +2660,7 @@ async def run_chat_workflow_streaming(
         mode_prefix
         + system
         + pantry_context
+        + dietary_context
         + recipe_context
         + "\n\n"
         + history_context
@@ -2676,8 +2691,16 @@ async def run_chat_workflow_streaming(
         collected_text = "Sorry, I ran into an error. Please try again."
         yield _json.dumps({"type": "token", "content": collected_text})
 
-    # Detect mode suggestion from collected text
-    suggested_mode = detect_mode_suggestion(collected_text, mode)
+    # The model's own words. An unreadable profile adds the app's sentence to the
+    # reply the user sees and keeps; chips and detection read this instead.
+    model_text = collected_text
+    if not stream_failed:
+        collected_text = with_unchecked_notice(model_text, dietary_context)
+        if added := collected_text[len(model_text):]:
+            yield _json.dumps({"type": "token", "content": added})
+
+    # Detect mode suggestion from the model's text
+    suggested_mode = detect_mode_suggestion(model_text, mode)
 
     # Update session state after streaming
     stream_final_state = WorkflowState(
@@ -2715,7 +2738,7 @@ async def run_chat_workflow_streaming(
         )
     ):
         try:
-            amendment = await _detect_amendment(stream_final_state, ai_manager, collected_text)
+            amendment = await _detect_amendment(stream_final_state, ai_manager, model_text)
             proposal = _build_amendment_proposal(stream_final_state, amendment)
         except Exception as e:  # _detect_amendment re-raises provider errors; never break the stream
             logger.warning(f"Stream amendment detection failed (prose only): {e}")
@@ -2748,6 +2771,10 @@ async def run_chat_workflow_streaming(
     yield _json.dumps({"type": "done"})
 
     async for chunk in _envelope_then_follow_ups(
-        envelope, message, ai_manager, allowed=follow_up_chips and not stream_failed
+        envelope,
+        message,
+        ai_manager,
+        allowed=follow_up_chips and not stream_failed,
+        reply_text=model_text,
     ):
         yield chunk

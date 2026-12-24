@@ -105,7 +105,7 @@ export default function SavedVariant({
     <>
       <span
         aria-hidden="true"
-        className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-[var(--color-text)] bg-[var(--color-primary)] text-[26px]"
+        className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-[var(--color-outline)] bg-[var(--color-primary)] text-[26px]"
       >
         {thumbnailUrl && !photoFailed ? (
           // eslint-disable-next-line @next/next/no-img-element -- user-supplied, arbitrary hosts
@@ -206,7 +206,7 @@ export default function SavedVariant({
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.9, y: -4 }}
                   transition={springs.snappy}
-                  className="absolute top-12 right-0 z-20 min-w-[140px] overflow-hidden rounded-2xl border-2 border-[var(--color-text)] bg-[var(--color-surface)] shadow-[0_3px_0_var(--color-text)]"
+                  className="absolute top-12 right-0 z-20 min-w-[140px] overflow-hidden rounded-2xl border-2 border-[var(--color-outline)] bg-[var(--color-surface)] shadow-[0_3px_0_var(--color-outline)]"
                 >
                   {onEdit && (
                     <button

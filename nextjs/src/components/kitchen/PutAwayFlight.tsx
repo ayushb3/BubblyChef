@@ -167,7 +167,7 @@ export default function PutAwayFlight({ hops, onLanded, onDone }: PutAwayFlightP
             data-item-id={first.id}
             data-place={step.place}
             data-batch={batch ? 'true' : undefined}
-            className="pointer-events-none absolute top-0 left-0 flex h-7 w-7 items-center justify-center border-2 border-[color:var(--color-text)] bg-[color:var(--color-surface)] text-[16px] leading-none shadow-[2px_2px_0_var(--color-text)]"
+            className="pointer-events-none absolute top-0 left-0 flex h-7 w-7 items-center justify-center border-2 border-[color:var(--color-outline)] bg-[color:var(--color-surface)] text-[16px] leading-none shadow-[2px_2px_0_var(--color-outline)]"
             initial={{ x: path.x[0] - half, y: path.y[0] - half }}
             animate={{
               x: path.x.map((v) => v - half),
@@ -177,7 +177,7 @@ export default function PutAwayFlight({ hops, onLanded, onDone }: PutAwayFlightP
           >
             <span aria-hidden="true">{first.emoji}</span>
             {batch && (
-              <span className="absolute -right-2 -bottom-2 border-2 border-[color:var(--color-text)] bg-[color:var(--color-surface)] px-0.5 font-sans text-[10px] leading-3 font-extrabold tabular-nums text-[color:var(--color-text)]">
+              <span className="absolute -right-2 -bottom-2 border-2 border-[color:var(--color-outline)] bg-[color:var(--color-surface)] px-0.5 font-sans text-[10px] leading-3 font-extrabold tabular-nums text-[color:var(--color-text)]">
                 ×{step.items.length}
               </span>
             )}

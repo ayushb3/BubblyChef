@@ -84,7 +84,7 @@ export default function RecipeEditModal({ recipe, onSave, onClose, disabled = fa
           <button
             onClick={handleSave}
             disabled={saving || disabled || !title.trim()}
-            className="font-sans flex-1 py-2.5 rounded-full text-sm font-bold text-white disabled:opacity-50 active:scale-95 transition-transform"
+            className="font-sans flex-1 py-2.5 rounded-full text-sm font-bold text-[var(--color-on-primary)] disabled:opacity-50 active:scale-95 transition-transform"
             style={{ background: 'var(--color-primary)' }}
           >
             {saving ? 'Saving...' : 'Save'}
@@ -121,7 +121,7 @@ export default function RecipeEditModal({ recipe, onSave, onClose, disabled = fa
             className="font-sans w-full rounded-xl px-4 py-2.5 text-sm border focus:border-[var(--color-primary)]"
             style={{
               background: 'var(--color-bg)',
-              border: '1.5px solid var(--color-border)',
+              border: '1.5px solid var(--color-border-strong)',
               color: 'var(--color-text)',
             }}
           />
@@ -142,7 +142,7 @@ export default function RecipeEditModal({ recipe, onSave, onClose, disabled = fa
             className="font-sans w-full rounded-xl px-4 py-2.5 text-sm resize-none border focus:border-[var(--color-primary)]"
             style={{
               background: 'var(--color-bg)',
-              border: '1.5px solid var(--color-border)',
+              border: '1.5px solid var(--color-border-strong)',
               color: 'var(--color-text)',
             }}
           />
@@ -164,7 +164,7 @@ export default function RecipeEditModal({ recipe, onSave, onClose, disabled = fa
             className="font-sans w-full rounded-xl px-4 py-2.5 text-sm border focus:border-[var(--color-primary)]"
             style={{
               background: 'var(--color-bg)',
-              border: '1.5px solid var(--color-border)',
+              border: '1.5px solid var(--color-border-strong)',
               color: 'var(--color-text)',
             }}
           />
@@ -188,7 +188,7 @@ export default function RecipeEditModal({ recipe, onSave, onClose, disabled = fa
                   className="font-sans flex-1 rounded-xl px-3 py-2 text-sm border focus:border-[var(--color-primary)]"
                   style={{
                     background: 'var(--color-bg)',
-                    border: '1.5px solid var(--color-border)',
+                    border: '1.5px solid var(--color-border-strong)',
                     color: 'var(--color-text)',
                   }}
                 />
@@ -236,7 +236,7 @@ export default function RecipeEditModal({ recipe, onSave, onClose, disabled = fa
                   className="font-sans flex-1 rounded-xl px-3 py-2 text-sm resize-none border focus:border-[var(--color-primary)]"
                   style={{
                     background: 'var(--color-bg)',
-                    border: '1.5px solid var(--color-border)',
+                    border: '1.5px solid var(--color-border-strong)',
                     color: 'var(--color-text)',
                   }}
                 />

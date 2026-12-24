@@ -88,7 +88,7 @@ export default function ThemePicker() {
             height: 24,
             borderRadius: '50%',
             backgroundColor: 'var(--color-primary)',
-            border: '1px solid rgba(0,0,0,0.08)',
+            border: '1px solid var(--color-hairline)',
           }}
         />
       </button>
@@ -141,7 +141,7 @@ export default function ThemePicker() {
                       height: 20,
                       borderRadius: '50%',
                       backgroundColor: 'var(--color-primary)',
-                      border: '1px solid rgba(0,0,0,0.08)',
+                      border: '1px solid var(--color-hairline)',
                       flexShrink: 0,
                     }}
                   />

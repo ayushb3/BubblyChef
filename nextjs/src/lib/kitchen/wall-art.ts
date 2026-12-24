@@ -23,11 +23,26 @@
  * The board's pixel Bubbles is not here: the pixel Bubbles ticket (issue #752)
  * draws it into the scene's floor layer.
  *
+ * Night (#921): a few things that are fixed near-white by day read a `--wall-*`
+ * var with the day colour as its fallback, so only dark mode (which sets the var)
+ * changes them. Entries marked `dark` are the lamp glow, the moon and stars.
+ *
  * Generated from the board once and then edited by hand; there is no build step.
  */
 export type WallLayer = 'base' | 'herbs' | 'fridge' | 'freezer' | 'shelves' | 'basket'
 
-export type WallPaint = readonly [fill: string, layer: WallLayer, rects: string]
+/** `light` paint is hidden in dark mode, `dark` paint in light (#921; see globals.css). */
+export type WallMode = 'light' | 'dark'
+
+export type WallPaint = readonly [fill: string, layer: WallLayer, rects: string, mode?: WallMode]
+
+/** The attribute that lets CSS hide a paint entry in the other mode. */
+export function wallModeAttrs(mode: WallMode | undefined): Record<string, boolean> {
+  return mode ? { [`data-wall-${mode}`]: true } : {}
+}
+
+/** Warm lamplight, one step of it: the cone's three shapes overlap to make the gradient. */
+const GLOW = 'rgba(255, 184, 90, 0.065)'
 
 export const WALL_PAINT: readonly WallPaint[] = [
   ['var(--wall-base)', 'base', '0,0,96,56'],
@@ -35,11 +50,24 @@ export const WALL_PAINT: readonly WallPaint[] = [
   ['var(--wall-trim)', 'base', '0,54,96,2'],
   ['var(--wall-floor)', 'base', '0,56,96,24'],
   ['var(--wall-floor-tile)', 'base', '8,56,8,8 24,56,8,8 40,56,8,8 56,56,8,8 72,56,8,8 88,56,8,8 0,64,8,8 16,64,8,8 32,64,8,8 48,64,8,8 64,64,8,8 80,64,8,8 8,72,8,8 24,72,8,8 40,72,8,8 56,72,8,8 72,72,8,8 88,72,8,8'],
+  // Lamp cone: three stepped shapes, widest first.
+  [GLOW, 'base', '27,10,9,6 25,16,13,8 23,24,17,10 21,34,21,10 19,44,25,10', 'dark'],
+  [GLOW, 'base', '28,10,7,6 27,16,9,8 26,24,11,10 24,34,15,10 23,44,17,10', 'dark'],
+  [GLOW, 'base', '29,10,5,6 29,16,5,8 28,24,7,10 27,34,9,10 26,44,11,10', 'dark'],
+  // Hotter under the shade, above the height anything stands on the plank.
+  [GLOW, 'base', '27,10,9,4 26,14,11,4 25,18,13,3', 'dark'],
+  [GLOW, 'base', '28,10,7,4 27,14,9,4', 'dark'],
   ['var(--wall-ink)', 'base', '31,0,1,6'],
   ['var(--wall-trim)', 'base', '28,6,7,3'],
-  ['#ffffff', 'base', '30,9,3,1 40,5,24,17'],
+  ['var(--wall-bulb, #ffffff)', 'base', '30,9,3,1'],
+  ['rgba(255, 214, 130, 0.3)', 'base', '29,9,1,2 33,9,1,2 30,10,3,1', 'dark'],
+  ['var(--wall-frame, #ffffff)', 'base', '40,5,24,17'],
   ['var(--wall-glass)', 'base', '42,7,20,13'],
-  ['#ffffff', 'base', '45,9,5,2 55,15,4,2 51,7,2,13 42,12,20,2'],
+  // Clouds by day; a crescent moon and three stars by night.
+  ['#ffffff', 'base', '45,9,5,2 55,15,4,2', 'light'],
+  ['#fdf0b8', 'base', '57,8,3,1 56,9,2,1 56,10,2,1 57,11,3,1', 'dark'],
+  ['#fff6d6', 'base', '45,9,1,1 49,11,1,1 58,17,1,1', 'dark'],
+  ['var(--wall-frame, #ffffff)', 'base', '51,7,2,13 42,12,20,2'],
   ['#6fbf73', 'herbs', '45,14,1,1 48,14,1,1 44,15,6,1 45,16,4,1'],
   ['var(--wall-ink)', 'herbs', '44,17,6,1 44,18,1,1'],
   ['#e08f6a', 'herbs', '45,18,4,1'],
@@ -140,7 +168,10 @@ export const WALL_PAINT: readonly WallPaint[] = [
   ['#9aa6b2', 'shelves', '65,29,1,1'],
   ['#c9d3dc', 'shelves', '66,29,1,1'],
   ['var(--wall-ink)', 'shelves', '67,29,1,1 63,30,5,1'],
-  ['#fff9f5', 'base', '26,44,46,3'],
+  ['var(--wall-worktop, #fff9f5)', 'base', '26,44,46,3'],
+  // Lamplight on the counter.
+  ['rgba(255, 196, 110, 0.22)', 'base', '26,44,16,3', 'dark'],
+  ['rgba(255, 196, 110, 0.14)', 'base', '26,44,11,3', 'dark'],
   ['var(--wall-ink)', 'base', '26,47,46,1'],
   ['var(--wall-soft)', 'base', '26,48,46,10'],
   ['var(--wall-trim)', 'base', '27,49,14,1 61,49,10,1'],
@@ -186,7 +217,7 @@ export const WALL_PAINT: readonly WallPaint[] = [
   ['var(--wall-ink)', 'base', '4,12,20,46'],
   ['var(--wall-appliance)', 'base', '5,13,18,44'],
   ['var(--wall-appliance-dark)', 'base', '21,13,2,44'],
-  ['#f6fbff', 'base', '6,14,15,26'],
+  ['var(--wall-door, #f6fbff)', 'base', '6,14,15,26'],
   ['#9aa6b2', 'base', '6,26,15,1'],
   ['var(--wall-ink)', 'fridge', '9,18,1,1 8,19,1,1'],
   ['#ffffff', 'fridge', '9,19,1,1'],
@@ -238,7 +269,7 @@ export const WALL_PAINT: readonly WallPaint[] = [
   ['#9aa6b2', 'base', '6,39,15,1'],
   ['var(--wall-ink)', 'base', '5,40,18,1 9,42,10,1'],
   ['#c9d3dc', 'base', '9,43,10,1'],
-  ['#dff1fb', 'base', '6,45,15,11'],
+  ['var(--wall-drawer, #dff1fb)', 'base', '6,45,15,11'],
   ['var(--wall-ink)', 'freezer', '8,48,4,1 7,49,1,1'],
   ['#9fd3f0', 'freezer', '8,49,4,1'],
   ['var(--wall-ink)', 'freezer', '12,49,1,1 7,50,1,1'],

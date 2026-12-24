@@ -34,10 +34,10 @@ export interface CookFeedbackStepProps {
 }
 
 const TOGGLE =
-  'min-h-[44px] flex-1 rounded-full border-2 border-[color:var(--color-text)] px-4 text-sm font-extrabold text-[color:var(--color-text)] transition-transform active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2'
+  'min-h-[44px] flex-1 rounded-full border-2 border-[color:var(--color-outline)] px-4 text-sm font-extrabold text-[color:var(--color-text)] transition-transform active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2'
 
 function toggleClass(on: boolean): string {
-  return `${TOGGLE} ${on ? 'bg-[var(--color-primary)] shadow-[0_2px_0_var(--color-text)]' : 'bg-[var(--color-surface)]'}`
+  return `${TOGGLE} ${on ? 'bg-[var(--color-primary)] text-[color:var(--color-on-fill)]! shadow-[0_2px_0_var(--color-outline)]' : 'bg-[var(--color-surface)]'}`
 }
 
 export default function CookFeedbackStep({ title, headline, onSubmit, onSkip }: CookFeedbackStepProps) {

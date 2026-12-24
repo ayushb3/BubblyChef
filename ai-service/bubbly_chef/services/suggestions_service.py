@@ -11,6 +11,8 @@ the chat intent router:
   rule caps invention, it never pads the card with more of it.
 * An empty pantry (no usable stock) returns `state: empty_pantry` and no picks,
   so the card can prompt a scan or an add instead of inventing recipes.
+* Picks made while the profile can't be read are marked `allergies_unchecked`
+  and never cached, so the next request reads the profile again (#968).
 * Picks are fixed per meal window: cached by user + window + the window's date
   + variant. `variant` > 0 is "show me others". The empty-pantry answer is not
   cached, so adding food shows picks straight away.
@@ -298,10 +300,11 @@ async def get_suggestions(
     recipes = await repo.get_user_recipes(user_id)
     try:
         profile = await repo.get_profile(user_id)
-    except Exception as e:  # noqa: BLE001 — a missing profile (a guest) must not break the card
+        exclusions = exclusions_from_profile(profile)
+    except Exception as e:  # noqa: BLE001 — an unreadable profile must not break the card
         logger.warning("Suggestions: could not read profile for %s: %s", user_id, e)
         profile = None
-    exclusions = exclusions_from_profile(profile)
+        exclusions = FoodExclusions(checked=False)
     priority = coerce_expiry_priority((profile or {}).get("expiry_priority"))
 
     taste_repo = TasteRepository(repo.client)
@@ -348,6 +351,8 @@ async def get_suggestions(
         use=focus,
         picks=picks,
         generated_at=now,
+        allergies_unchecked=not exclusions.checked,
     )
-    _cache_put(cache_key, response)
+    if exclusions.checked:
+        _cache_put(cache_key, response)
     return response

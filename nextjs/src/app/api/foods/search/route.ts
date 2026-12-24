@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { requireAuth, errorResponse } from '@/lib/response-helpers'
+import { correctMilkEntry } from '@/lib/milk'
 
 export async function GET(request: Request) {
   const result = await requireAuth()
@@ -22,5 +23,5 @@ export async function GET(request: Request) {
 
   if (error) return errorResponse(error.message)
 
-  return NextResponse.json({ results: data || [] })
+  return NextResponse.json({ results: (data || []).map(correctMilkEntry) })
 }
