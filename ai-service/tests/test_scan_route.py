@@ -246,4 +246,5 @@ async def test_scan_receipt_preprocesses_only_when_asked(
 
     assert resp.status_code == 200
     assert preprocessor.preprocess.await_count == int(preprocessed)
-    ocr.extract_text.assert_awaited_once_with(processed if preprocessed else uploaded)
+    ocr.extract_text.assert_awaited_once()
+    assert ocr.extract_text.await_args.args[0] == (processed if preprocessed else uploaded)
