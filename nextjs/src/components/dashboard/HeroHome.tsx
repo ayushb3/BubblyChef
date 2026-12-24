@@ -37,7 +37,6 @@ import { usePendingPutAway } from '@/hooks/usePendingPutAway'
 import { incomingByPlace } from '@/lib/kitchen/pending-putaway'
 import HomeCardSlot from '@/components/kitchen/HomeCardSlot'
 import { DEFAULT_EXPIRY_PRIORITY, type ExpiryPriority } from '@/lib/expiry-priority'
-import DinnerInput from '@/components/kitchen/DinnerInput'
 import WeeklyRecapCard from '@/components/kitchen/WeeklyRecapCard'
 import KitchenAnswers from '@/components/kitchen/KitchenAnswers'
 import { rescueItems } from '@/lib/kitchen/answer-card'
@@ -418,11 +417,11 @@ export default function HeroHome({
       </div>
 
       {/* Directly under the wall: the pantry count on the left and the rescue streak
-          (#524) on the right. It belongs to the scene, so it sits before the answers
-          and the dinner input. Nothing to show (loaded, empty pantry, no streak)
-          means no row at all, rather than an empty strip. Trade-off (#939 review):
-          a new account sees this ~20px skeleton collapse once when the pantry
-          loads; the alternative was a permanent empty strip, which is the bug. */}
+          (#524) on the right. It belongs to the scene, so it sits before the answers.
+          Nothing to show (loaded, empty pantry, no streak) means no row at all,
+          rather than an empty strip. Trade-off (#939 review): a new account sees this
+          ~20px skeleton collapse once when the pantry loads; the alternative was a
+          permanent empty strip, which is the bug. */}
       {(loading || totalCount > 0 || hasStreak) && (
         <div className="flex items-center justify-between gap-2 px-4 pt-2" data-testid="kitchen-meta-row">
           <div className="min-w-0">
@@ -497,9 +496,6 @@ export default function HeroHome({
         onScan={() => setAddSheet({ tab: 'scan' })}
         onAddByHand={() => setAddSheet({ tab: 'type' })}
       />
-
-      {/* A place to type straight away (#854); the door on the wall still works. */}
-      <DinnerInput />
 
       {/* Last week's recap, Monday to Wednesday until it is put away. */}
       <WeeklyRecapCard />
