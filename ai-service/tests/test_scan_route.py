@@ -206,3 +206,44 @@ async def test_scan_receipt_maps_unreadable_image_to_422(app: FastAPI) -> None:
     body = resp.json()
     assert body["detail"]["code"] == "unreadable_image"
     assert "cannot identify" not in body["detail"]["message"]
+
+
+@pytest.mark.parametrize(("query", "preprocessed"), [("", False), ("?preprocess=true", True)])
+@pytest.mark.asyncio
+async def test_scan_receipt_preprocesses_only_when_asked(
+    app: FastAPI, _envelope: object, query: str, preprocessed: bool
+) -> None:
+    """By default OCR gets the photo as uploaded; preprocessing is opt-in (issue #965)."""
+    from bubbly_chef.api.auth import get_current_user_id
+
+    app.dependency_overrides[get_current_user_id] = lambda: "test-user"
+
+    uploaded = b"\x89PNG fake"
+    processed = b"processed"
+    preprocessor = MagicMock()
+    preprocessor.preprocess = AsyncMock(return_value=processed)
+    ocr = MagicMock()
+    ocr.extract_text = AsyncMock(return_value="MILK 1.99")
+
+    with (
+        patch(
+            "bubbly_chef.services.image_preprocessor.get_image_preprocessor",
+            return_value=preprocessor,
+        ),
+        patch("bubbly_chef.services.ocr.get_ocr_service", return_value=ocr),
+        patch(
+            "bubbly_chef.api.ingest_dispatcher.dispatcher.dispatch",
+            AsyncMock(return_value=_envelope),
+        ),
+    ):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            resp = await ac.post(
+                f"/v1/scan/receipt{query}",
+                files={"file": ("receipt.png", uploaded, "image/png")},
+            )
+
+    app.dependency_overrides.clear()
+
+    assert resp.status_code == 200
+    assert preprocessor.preprocess.await_count == int(preprocessed)
+    ocr.extract_text.assert_awaited_once_with(processed if preprocessed else uploaded)
